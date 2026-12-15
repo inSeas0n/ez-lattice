@@ -1,0 +1,43 @@
+{
+  "title": "EZ-Lattice v1.0.0: Anisotropic SVD + Bin-Packed Mixed-Lattice Quantization & Covering-Bound Progressive Retrieval for ANNS/MaxSim and Long-Context LLM KV Cache",
+  "description": "Anisotropic SVD + metadata-exact Extended-Zador (EZ) bin-packed mixed-lattice quantization combining top-r scalar/FP8 outlier protection, algebraic zero-codebook E8/BW16/NR16/Golay/Leech-24 lattice bands, offline-fused orthogonal rotations (including zero-online-FLOP W_V/W_O folding for LLM Values), adaptive OOD tail-energy guards, covering-bound progressive Split-Slab AVX-512+GFNI+VBMI and zero-header sm_89 CUDA NVRTC engines, pure Init-only Lean 4.37.0 formal proofs with >=6 failing negative controls, Z3/SymPy analytic certificates, and a standalone CC-BY-4.0 technical monograph. Code is MIT-licensed; formal certificates and benchmark tables are CC0-1.0; technical monograph is CC-BY-4.0.",
+  "upload_type": "software",
+  "access_right": "open",
+  "license": "MIT",
+  "creators": [
+    {
+      "name": "Endres, Jordan D.",
+      "orcid": "0009-0007-1081-324X"
+    }
+  ],
+  "keywords": [
+    "vector quantization",
+    "lattice quantization",
+    "anisotropic SVD",
+    "Extended-Zador",
+    "approximate nearest neighbors",
+    "MaxSim",
+    "KV cache compression",
+    "Leech lattice",
+    "E8 lattice",
+    "Barnes-Wall lattice",
+    "Golay code",
+    "AVX-512",
+    "GFNI",
+    "CUDA",
+    "Lean 4",
+    "formal verification"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/inSeas0n/ez-lattice",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://jordanendres.com",
+      "relation": "isDocumentedBy",
+      "scheme": "url"
+    }
+  ]
+}

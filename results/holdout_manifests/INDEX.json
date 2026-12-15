@@ -1,0 +1,15 @@
+{
+  "schema_version": "ez_lattice_holdout_index_v1",
+  "sealed_before_svd_fit": true,
+  "master_seed": 20261215,
+  "manifests": {
+    "colbert_maxsim.manifest.json": "988d119e24db2be1e5f7d642802abe356835d4c91183c4f65653a15141805048",
+    "gist_1000k.manifest.json": "7bce4416215290c9a87b51ff39a296ab67233dc41dfc69c42a44218f9c8c7239",
+    "hippo_768d.manifest.json": "c24ac92743edf2c7f0301684af296bdf649e5858aa14452a15474d5e01489a84",
+    "neg_control_iso_128d.manifest.json": "fa20cd93ed290536cdf5fed89d8ff2df6cd13b604482421022091e29874b38a8",
+    "neg_control_iso_768d.manifest.json": "9d8e9c42cd53a354aceb9b28f4ea41119d1736bb5bffcfc3eb7e6ffabafa2c2b",
+    "openai1536_100k.manifest.json": "bb48bc49d7f35d4bedd628aafb6b3d8f891928a60f1c57384b14d1b60f22fe5f",
+    "qwen25_kv_cache.manifest.json": "de340f2302b91d61af00b831d29ce176b0702e0d53262c44af90d3248f101b72",
+    "t2i_200k.manifest.json": "146b0eef79794c61f88838ec1e8ddf91ada94c2dcaa81534ec44c2fa6dccb6bf"
+  }
+}

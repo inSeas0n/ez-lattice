@@ -1,0 +1,95 @@
+{
+  "schema_version": "ez_lattice_phase2_cuda_v1",
+  "gpu_quiescence_gate": {
+    "quiescent": true,
+    "ollama_size_vram": 0,
+    "sample_1": {
+      "gpu_name": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "pstate": "P8",
+      "clock_gr_mhz": 210.0,
+      "sm_util_pct": 10.0,
+      "mem_used_mib": 1204.0,
+      "mem_free_mib": 14858.0,
+      "power_w": 13.81,
+      "competing_compute_apps": []
+    },
+    "sample_2": {
+      "gpu_name": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "pstate": "P8",
+      "clock_gr_mhz": 210.0,
+      "sm_util_pct": 5.0,
+      "mem_used_mib": 1204.0,
+      "mem_free_mib": 14858.0,
+      "power_w": 13.4,
+      "competing_compute_apps": []
+    }
+  },
+  "nvrtc_arch": "compute_89",
+  "nvrtc_compile_ms": 179.73,
+  "ptx_bytes": 73633,
+  "zero_includes_verified": true,
+  "parity_100k": {
+    "n_vecs": 100003,
+    "codecs_tested": 9,
+    "bit_mismatches": 0,
+    "max_abs_diff": 0.0
+  },
+  "cold_l2_anns_1m": {
+    "iso_960d_twogolay_40blk": {
+      "n_vecs": 1000000,
+      "n_blocks_24d": 40,
+      "cold_l2_median_ms": 0.9349,
+      "cold_l2_bv_per_sec": 1.07,
+      "cold_l2_qps_1m": 1069.6
+    },
+    "ez_primary_slab_12blk": {
+      "n_vecs": 1000000,
+      "n_blocks_24d": 12,
+      "cold_l2_median_ms": 0.2926,
+      "cold_l2_bv_per_sec": 3.418,
+      "cold_l2_qps_1m": 3417.6
+    }
+  },
+  "fused_kv_decode_kernel_b": {
+    "parity_s2048_max_abs_err": 1.6298145055770874e-08,
+    "timings": {
+      "S_2048": {
+        "seq_len": 2048,
+        "kernel_median_us_1head": 142.95,
+        "ez_kv_bytes_per_tok_head": 43,
+        "fp16_kv_bytes_per_tok_head": 512,
+        "compression_ratio_vs_fp16": 11.91
+      },
+      "S_4096": {
+        "seq_len": 4096,
+        "kernel_median_us_1head": 284.45,
+        "ez_kv_bytes_per_tok_head": 43,
+        "fp16_kv_bytes_per_tok_head": 512,
+        "compression_ratio_vs_fp16": 11.91
+      },
+      "S_8192": {
+        "seq_len": 8192,
+        "kernel_median_us_1head": 547.35,
+        "ez_kv_bytes_per_tok_head": 43,
+        "fp16_kv_bytes_per_tok_head": 512,
+        "compression_ratio_vs_fp16": 11.91
+      },
+      "S_16384": {
+        "seq_len": 16384,
+        "kernel_median_us_1head": 1071.4,
+        "ez_kv_bytes_per_tok_head": 43,
+        "fp16_kv_bytes_per_tok_head": 512,
+        "compression_ratio_vs_fp16": 11.91
+      },
+      "S_32768": {
+        "seq_len": 32768,
+        "kernel_median_us_1head": 1932.4,
+        "ez_kv_bytes_per_tok_head": 43,
+        "fp16_kv_bytes_per_tok_head": 512,
+        "compression_ratio_vs_fp16": 11.91
+      }
+    }
+  },
+  "peak_vram_mib": 1522.5,
+  "elapsed_sec": 17.61
+}

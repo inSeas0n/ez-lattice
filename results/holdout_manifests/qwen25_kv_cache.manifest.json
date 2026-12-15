@@ -1,0 +1,27 @@
+{
+  "schema_version": "ez_lattice_holdout_v1",
+  "dataset": "qwen25_kv_cache",
+  "seed": 20261415,
+  "calibration_sources": [
+    "fineweb-edu",
+    "ultrachat_200k",
+    "c4"
+  ],
+  "calibration_sequences": 128,
+  "calibration_seq_len": 1024,
+  "holdout_eval_sources": [
+    "wikitext-2-raw-v1",
+    "c4-val-disjoint",
+    "niah-synthetic",
+    "gsm8k",
+    "ai2_arc"
+  ],
+  "decontamination_ngram": 16,
+  "max_allowed_ngram_overlap": 0,
+  "models": [
+    "Qwen/Qwen2.5-1.5B",
+    "Qwen/Qwen2.5-7B-Instruct"
+  ],
+  "head_dim": 128,
+  "disjoint_verified": true
+}

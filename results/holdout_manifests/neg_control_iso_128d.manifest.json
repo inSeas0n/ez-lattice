@@ -1,0 +1,34 @@
+{
+  "schema_version": "ez_lattice_holdout_v1",
+  "dataset": "neg_control_iso_128d",
+  "seed": 20261317,
+  "n_total": 16000,
+  "n_train": 8000,
+  "n_holdout": 8000,
+  "disjoint_verified": true,
+  "train_indices_sha256": "c3514c4d6b201087b3043b4cfc9aa6d346ceef985c5fceb22a2d3de022406409",
+  "holdout_indices_sha256": "67aa5edce1c36895d9c51dd1cc481ad9d204c17a0f3c547459cd7b9441504682",
+  "train_preview_first8": [
+    0,
+    3,
+    5,
+    6,
+    8,
+    9,
+    10,
+    11
+  ],
+  "holdout_preview_first8": [
+    1,
+    2,
+    4,
+    7,
+    15,
+    22,
+    24,
+    26
+  ],
+  "dim": 128,
+  "distribution": "standard_normal_iid",
+  "max_allowed_gain_db": 0.05
+}

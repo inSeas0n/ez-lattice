@@ -1,0 +1,34 @@
+{
+  "schema_version": "ez_lattice_holdout_v1",
+  "dataset": "t2i_200k",
+  "seed": 20261218,
+  "n_total": 200000,
+  "n_train": 20000,
+  "n_holdout": 20000,
+  "disjoint_verified": true,
+  "train_indices_sha256": "a92aa45cad27dbacc42309735fc2faea7852bd92751888368da8aa2bfc9ec98b",
+  "holdout_indices_sha256": "5426451e07c1c8bd2ee8bdda807822a031bbb954ca98e3ada6b6bba31c0dd56c",
+  "train_preview_first8": [
+    0,
+    15,
+    24,
+    43,
+    48,
+    64,
+    74,
+    77
+  ],
+  "holdout_preview_first8": [
+    4,
+    17,
+    21,
+    25,
+    42,
+    46,
+    51,
+    57
+  ],
+  "dim": 200,
+  "metric": "cosine",
+  "n_queries": 1000
+}

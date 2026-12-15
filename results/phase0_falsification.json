@@ -1,0 +1,3508 @@
+{
+  "schema_version": "ez_lattice_phase0_v1",
+  "gpu_vram_bytes": 0,
+  "algebraic_invariants": {
+    "nr16_weight_enum": true,
+    "e8_norm2_similarity": true,
+    "bw16_norm2_similarity": true,
+    "e8_spherical_norm": true
+  },
+  "calibrated_gaussian_psi": {
+    "DROP_0b": 1.0,
+    "TopScalar_4b": 0.005261962589297086,
+    "TopScalar_8b": 1.59133646230426e-05,
+    "E8Q_100b": 0.30906938048617766,
+    "NV_E8_150b": 0.15016989673209932,
+    "NV_E8_200b": 0.08783659738717715,
+    "HNV_E8_225b": 0.059663263448172764,
+    "NV_E8_300b": 0.027756355252096885,
+    "NR16_050b": 0.5673634736374839,
+    "NV_BW16_150b": 0.14134837809354803,
+    "NV_BW16_200b": 0.08068661680613028,
+    "HNV_BW16_2125b": 0.06809570216354299,
+    "NV_BW16_250b": 0.04394548317710686,
+    "NV_BW16_300b": 0.025137247552377617,
+    "NV_BW16_400b": 0.007288442958279424,
+    "GolayG8_033b": 0.7014346192676332,
+    "GolayG24_050b": 0.5589002534596539,
+    "LeechShape3_075b": 0.43614744492192076,
+    "TwoGolay_100b": 0.31798193871354885,
+    "NV_Leech24_200b": 0.07644092650057165,
+    "HNV_Leech24_208b": 0.06768842229796856,
+    "NV_Leech24_300b": 0.022934680640460916,
+    "NV_Leech24_400b": 0.00692938296758806
+  },
+  "datasets": {
+    "neg_control_iso_768d": {
+      "name": "neg_control_iso_768d",
+      "dim": 768,
+      "n_train": 8000,
+      "n_holdout_eval": 1024,
+      "query_mode": "none",
+      "eff_rank": 768.0000000000008,
+      "eff_rank_ratio": 1.000000000000001,
+      "top16_var_frac": 0.020833333333333332,
+      "ledoit_wolf_alpha": 1.0,
+      "rates": {
+        "1.0b": {
+          "iso_baseline": {
+            "codec": "TwoGolay_100b",
+            "total_bits_per_vec": 784,
+            "total_bytes_per_vec": 98,
+            "effective_bpd": 1.0208333333333333,
+            "mse": 246.32684696975838,
+            "sqnr_db": 4.939923114451357
+          },
+          "ez_lattice": {
+            "schedule": "768d@TwoGolay_100b | exact=784b (98B, 1.0208 bpd; meta=16b)",
+            "cv_fallback_to_uniform": true,
+            "bands": [
+              {
+                "start": 0,
+                "end": 768,
+                "width": 768,
+                "codec": "TwoGolay_100b"
+              }
+            ],
+            "payload_bits_per_vec": 768,
+            "metadata_bits_per_vec": 16,
+            "total_bits_per_vec": 784,
+            "total_bytes_per_vec": 98,
+            "effective_bpd": 1.0208333333333333,
+            "predicted_sqnr_db": 4.9759754712186846,
+            "mse": 246.0631801911987,
+            "sqnr_db": 4.9445742662464
+          },
+          "gain_db": 0.0046511517950431625,
+          "mse_cut_pct": 0.10703939980688526
+        },
+        "2.0b": {
+          "iso_baseline": {
+            "codec": "NV_Leech24_200b",
+            "total_bits_per_vec": 1552,
+            "total_bytes_per_vec": 194,
+            "effective_bpd": 2.0208333333333335,
+            "mse": 60.07079067839085,
+            "sqnr_db": 11.068407109170586
+          },
+          "ez_lattice": {
+            "schedule": "768d@NV_Leech24_200b | exact=1552b (194B, 2.0208 bpd; meta=16b)",
+            "cv_fallback_to_uniform": true,
+            "bands": [
+              {
+                "start": 0,
+                "end": 768,
+                "width": 768,
+                "codec": "NV_Leech24_200b"
+              }
+            ],
+            "payload_bits_per_vec": 1536,
+            "metadata_bits_per_vec": 16,
+            "total_bits_per_vec": 1552,
+            "total_bytes_per_vec": 194,
+            "effective_bpd": 2.0208333333333335,
+            "predicted_sqnr_db": 11.166740577283898,
+            "mse": 60.064206752205926,
+            "sqnr_db": 11.068883134121744
+          },
+          "gain_db": 0.0004760249511583936,
+          "mse_cut_pct": 0.010960278881910757
+        }
+      }
+    },
+    "neg_control_iso_128d": {
+      "name": "neg_control_iso_128d",
+      "dim": 128,
+      "n_train": 8000,
+      "n_holdout_eval": 1024,
+      "query_mode": "none",
+      "eff_rank": 127.99999999999997,
+      "eff_rank_ratio": 0.9999999999999998,
+      "top16_var_frac": 0.125,
+      "ledoit_wolf_alpha": 1.0,
+      "rates": {
+        "1.0b": {
+          "iso_baseline": {
+            "codec": "E8Q_100b",
+            "total_bits_per_vec": 144,
+            "total_bytes_per_vec": 18,
+            "effective_bpd": 1.125,
+            "mse": 40.4885478355814,
+            "sqnr_db": 4.993784149977312
+          },
+          "ez_lattice": {
+            "schedule": "128d@E8Q_100b | exact=144b (18B, 1.1250 bpd; meta=16b)",
+            "cv_fallback_to_uniform": true,
+            "bands": [
+              {
+                "start": 0,
+                "end": 128,
+                "width": 128,
+                "codec": "E8Q_100b"
+              }
+            ],
+            "payload_bits_per_vec": 128,
+            "metadata_bits_per_vec": 16,
+            "total_bits_per_vec": 144,
+            "total_bytes_per_vec": 18,
+            "effective_bpd": 1.125,
+            "predicted_sqnr_db": 5.099440183743555,
+            "mse": 40.50084353528436,
+            "sqnr_db": 4.992465469966813
+          },
+          "gain_db": -0.0013186800104989516,
+          "mse_cut_pct": -0.03036833959293439
+        },
+        "2.0b": {
+          "iso_baseline": {
+            "codec": "NV_BW16_200b",
+            "total_bits_per_vec": 272,
+            "total_bytes_per_vec": 34,
+            "effective_bpd": 2.125,
+            "mse": 10.695508736585209,
+            "sqnr_db": 10.77509168809171
+          },
+          "ez_lattice": {
+            "schedule": "128d@NV_BW16_200b | exact=272b (34B, 2.1250 bpd; meta=16b)",
+            "cv_fallback_to_uniform": true,
+            "bands": [
+              {
+                "start": 0,
+                "end": 128,
+                "width": 128,
+                "codec": "NV_BW16_200b"
+              }
+            ],
+            "payload_bits_per_vec": 256,
+            "metadata_bits_per_vec": 16,
+            "total_bits_per_vec": 272,
+            "total_bytes_per_vec": 34,
+            "effective_bpd": 2.125,
+            "predicted_sqnr_db": 10.93198494140994,
+            "mse": 10.702489883421368,
+            "sqnr_db": 10.772257896287428
+          },
+          "gain_db": -0.00283379180428156,
+          "mse_cut_pct": -0.0652717604004982
+        }
+      }
+    },
+    "hippo_768d_global": {
+      "name": "hippo_768d_global",
+      "dim": 768,
+      "n_train": 9812,
+      "n_holdout_eval": 512,
+      "query_mode": "none",
+      "eff_rank": 13.170434968498794,
+      "eff_rank_ratio": 0.017149003865232805,
+      "top16_var_frac": 0.7500944137587553,
+      "ledoit_wolf_alpha": 0.00014278731707484675,
+      "rates": {
+        "1.0b": {
+          "iso_baseline": {
+            "codec": "TwoGolay_100b",
+            "total_bits_per_vec": 784,
+            "total_bytes_per_vec": 98,
+            "effective_bpd": 1.0208333333333333,
+            "mse": 0.31923184619486267,
+            "sqnr_db": 4.958955792061236
+          },
+          "ez_lattice": {
+            "schedule": "8d@TopScalar_8b + 96d@NV_BW16_250b + 288d@NV_BW16_150b + 376d@DROP_0b | exact=784b (98B, 1.0208 bpd; meta=48b)",
+            "cv_fallback_to_uniform": false,
+            "bands": [
+              {
+                "start": 0,
+                "end": 8,
+                "width": 8,
+                "codec": "TopScalar_8b"
+              },
+              {
+                "start": 8,
+                "end": 104,
+                "width": 96,
+                "codec": "NV_BW16_250b"
+              },
+              {
+                "start": 104,
+                "end": 392,
+                "width": 288,
+                "codec": "NV_BW16_150b"
+              },
+              {
+                "start": 392,
+                "end": 768,
+                "width": 376,
+                "codec": "DROP_0b"
+              }
+            ],
+            "payload_bits_per_vec": 736,
+            "metadata_bits_per_vec": 48,
+            "total_bits_per_vec": 784,
+            "total_bytes_per_vec": 98,
+            "effective_bpd": 1.0208333333333333,
+            "predicted_sqnr_db": 14.80336396974607,
+            "mse": 0.0374670345115694,
+            "sqnr_db": 14.26352468391666
+          },
+          "gain_db": 9.304568891855425,
+          "mse_cut_pct": 88.26337818166829
+        },
+        "2.0b": {
+          "iso_baseline": {
+            "codec": "NV_Leech24_200b",
+            "total_bits_per_vec": 1552,
+            "total_bytes_per_vec": 194,
+            "effective_bpd": 2.0208333333333335,
+            "mse": 0.07965284407573806,
+            "sqnr_db": 10.988005014692597
+          },
+          "ez_lattice": {
+            "schedule": "8d@TopScalar_8b + 120d@NV_Leech24_400b + 168d@NV_Leech24_300b + 168d@HNV_Leech24_208b + 48d@NV_BW16_150b + 256d@DROP_0b | exact=1550b (194B, 2.0182 bpd; meta=94b)",
+            "cv_fallback_to_uniform": false,
+            "bands": [
+              {
+                "start": 0,
+                "end": 8,
+                "width": 8,
+                "codec": "TopScalar_8b"
+              },
+              {
+                "start": 8,
+                "end": 128,
+                "width": 120,
+                "codec": "NV_Leech24_400b"
+              },
+              {
+                "start": 128,
+                "end": 296,
+                "width": 168,
+                "codec": "NV_Leech24_300b"
+              },
+              {
+                "start": 296,
+                "end": 464,
+                "width": 168,
+                "codec": "HNV_Leech24_208b"
+              },
+              {
+                "start": 464,
+                "end": 512,
+                "width": 48,
+                "codec": "NV_BW16_150b"
+              },
+              {
+                "start": 512,
+                "end": 768,
+                "width": 256,
+                "codec": "DROP_0b"
+              }
+            ],
+            "payload_bits_per_vec": 1456,
+            "metadata_bits_per_vec": 94,
+            "total_bits_per_vec": 1550,
+            "total_bytes_per_vec": 194,
+            "effective_bpd": 2.0182291666666665,
+            "predicted_sqnr_db": 22.88596154214751,
+            "mse": 0.005721388319923917,
+            "sqnr_db": 22.42500363716192
+          },
+          "gain_db": 11.436998622469325,
+          "mse_cut_pct": 92.8170947487026
+        }
+      }
+    },
+    "hippo_768d_ivf64": {
+      "name": "hippo_768d_ivf64",
+      "dim": 768,
+      "n_train": 9812,
+      "n_holdout_eval": 512,
+      "query_mode": "none",
+      "eff_rank": 320.9097448665754,
+      "eff_rank_ratio": 0.4178512302950201,
+      "top16_var_frac": 0.19045864802642629,
+      "ledoit_wolf_alpha": 0.02734691779531177,
+      "rates": {
+        "1.0b": {
+          "iso_baseline": {
+            "codec": "TwoGolay_100b",
+            "total_bits_per_vec": 784,
+            "total_bytes_per_vec": 98,
+            "effective_bpd": 1.0208333333333333,
+            "mse": 0.0914883843442792,
+            "sqnr_db": 4.949721819617342
+          },
+          "ez_lattice": {
+            "schedule": "128d@NV_BW16_250b + 288d@NV_BW16_150b + 352d@DROP_0b | exact=784b (98B, 1.0208 bpd; meta=32b)",
+            "cv_fallback_to_uniform": false,
+            "bands": [
+              {
+                "start": 0,
+                "end": 128,
+                "width": 128,
+                "codec": "NV_BW16_250b"
+              },
+              {
+                "start": 128,
+                "end": 416,
+                "width": 288,
+                "codec": "NV_BW16_150b"
+              },
+              {
+                "start": 416,
+                "end": 768,
+                "width": 352,
+                "codec": "DROP_0b"
+              }
+            ],
+            "payload_bits_per_vec": 752,
+            "metadata_bits_per_vec": 32,
+            "total_bits_per_vec": 784,
+            "total_bytes_per_vec": 98,
+            "effective_bpd": 1.0208333333333333,
+            "predicted_sqnr_db": 9.567778123623139,
+            "mse": 0.031353245707672256,
+            "sqnr_db": 9.60055634190785
+          },
+          "gain_db": 4.650834522290508,
+          "mse_cut_pct": 65.72980719641183
+        },
+        "2.0b": {
+          "iso_baseline": {
+            "codec": "NV_Leech24_200b",
+            "total_bits_per_vec": 1552,
+            "total_bytes_per_vec": 194,
+            "effective_bpd": 2.0208333333333335,
+            "mse": 0.02239530673102288,
+            "sqnr_db": 11.061811251083402
+          },
+          "ez_lattice": {
+            "schedule": "120d@NV_Leech24_400b + 216d@NV_Leech24_300b + 176d@HNV_BW16_2125b + 256d@DROP_0b | exact=1550b (194B, 2.0182 bpd; meta=70b)",
+            "cv_fallback_to_uniform": false,
+            "bands": [
+              {
+                "start": 0,
+                "end": 120,
+                "width": 120,
+                "codec": "NV_Leech24_400b"
+              },
+              {
+                "start": 120,
+                "end": 336,
+                "width": 216,
+                "codec": "NV_Leech24_300b"
+              },
+              {
+                "start": 336,
+                "end": 512,
+                "width": 176,
+                "codec": "HNV_BW16_2125b"
+              },
+              {
+                "start": 512,
+                "end": 768,
+                "width": 256,
+                "codec": "DROP_0b"
+              }
+            ],
+            "payload_bits_per_vec": 1480,
+            "metadata_bits_per_vec": 70,
+            "total_bits_per_vec": 1550,
+            "total_bytes_per_vec": 194,
+            "effective_bpd": 2.0182291666666665,
+            "predicted_sqnr_db": 15.985127394985202,
+            "mse": 0.004999005911865478,
+            "sqnr_db": 17.57454489768946
+          },
+          "gain_db": 6.512733646606058,
+          "mse_cut_pct": 77.67833246534349
+        }
+      }
+    },
+    "gist_960d_global": {
+      "name": "gist_960d_global",
+      "dim": 960,
+      "n_train": 20000,
+      "n_holdout_eval": 512,
+      "query_mode": "none",
+      "eff_rank": 5.445545524813659,
+      "eff_rank_ratio": 0.005672443255014229,
+      "top16_var_frac": 0.8767326437450831,
+      "ledoit_wolf_alpha": 5.9239772765515545e-05,
+      "rates": {
+        "1.0b": {
+          "iso_baseline": {
+            "codec": "TwoGolay_100b",
+            "total_bits_per_vec": 976,
+            "total_bytes_per_vec": 122,
+            "effective_bpd": 1.0166666666666666,
+            "mse": 2.1419659678167786,
+            "sqnr_db": 4.89370559199677,
+            "ip_mse": 2.5545688516505547,
+            "ip_sqnr_db": 9.714148963817921
+          },
+          "ez_lattice": {
+            "schedule": "8d@TopScalar_8b + 48d@NV_Leech24_400b + 96d@NV_BW16_250b + 224d@NV_BW16_150b + 128d@NR16_050b + 456d@DROP_0b | exact=976b (122B, 1.0167 bpd; meta=80b)",
+            "cv_fallback_to_uniform": false,
+            "bands": [
+              {
+                "start": 0,
+                "end": 8,
+                "width": 8,
+                "codec": "TopScalar_8b"
+              },
+              {
+                "start": 8,
+                "end": 56,
+                "width": 48,
+                "codec": "NV_Leech24_400b"
+              },
+              {
+                "start": 56,
+                "end": 152,
+                "width": 96,
+                "codec": "NV_BW16_250b"
+              },
+              {
+                "start": 152,
+                "end": 376,
+                "width": 224,
+                "codec": "NV_BW16_150b"
+              },
+              {
+                "start": 376,
+                "end": 504,
+                "width": 128,
+                "codec": "NR16_050b"
+              },
+              {
+                "start": 504,
+                "end": 960,
+                "width": 456,
+                "codec": "DROP_0b"
+              }
+            ],
+            "payload_bits_per_vec": 896,
+            "metadata_bits_per_vec": 80,
+            "total_bits_per_vec": 976,
+            "total_bytes_per_vec": 122,
+            "effective_bpd": 1.0166666666666666,
+            "predicted_sqnr_db": 18.756573279535807,
+            "mse": 0.09240732208248856,
+            "sqnr_db": 18.54476740760394,
+            "ip_mse": 0.00011043643378410306,
+            "ip_sqnr_db": 53.35620134871437
+          },
+          "gain_db": 13.651061815607168,
+          "mse_cut_pct": 95.68586413272122,
+          "ip_gain_db": 43.64205238489645,
+          "ip_mse_cut_pct": 99.99567690517667
+        },
+        "2.0b": {
+          "iso_baseline": {
+            "codec": "NV_Leech24_200b",
+            "total_bits_per_vec": 1936,
+            "total_bytes_per_vec": 242,
+            "effective_bpd": 2.0166666666666666,
+            "mse": 0.5222517841222102,
+            "sqnr_db": 11.023031932558853,
+            "ip_mse": 0.20621030198070983,
+            "ip_sqnr_db": 20.644221505780372
+          },
+          "ez_lattice": {
+            "schedule": "16d@TopScalar_8b + 120d@NV_Leech24_400b + 144d@NV_Leech24_300b + 192d@HNV_Leech24_208b + 224d@NV_BW16_150b + 128d@NR16_050b + 136d@DROP_0b | exact=1936b (242B, 2.0167 bpd; meta=112b)",
+            "cv_fallback_to_uniform": false,
+            "bands": [
+              {
+                "start": 0,
+                "end": 16,
+                "width": 16,
+                "codec": "TopScalar_8b"
+              },
+              {
+                "start": 16,
+                "end": 136,
+                "width": 120,
+                "codec": "NV_Leech24_400b"
+              },
+              {
+                "start": 136,
+                "end": 280,
+                "width": 144,
+                "codec": "NV_Leech24_300b"
+              },
+              {
+                "start": 280,
+                "end": 472,
+                "width": 192,
+                "codec": "HNV_Leech24_208b"
+              },
+              {
+                "start": 472,
+                "end": 696,
+                "width": 224,
+                "codec": "NV_BW16_150b"
+              },
+              {
+                "start": 696,
+                "end": 824,
+                "width": 128,
+                "codec": "NR16_050b"
+              },
+              {
+                "start": 824,
+                "end": 960,
+                "width": 136,
+                "codec": "DROP_0b"
+              }
+            ],
+            "payload_bits_per_vec": 1824,
+            "metadata_bits_per_vec": 112,
+            "total_bits_per_vec": 1936,
+            "total_bytes_per_vec": 242,
+            "effective_bpd": 2.0166666666666666,
+            "predicted_sqnr_db": 24.642789344954522,
+            "mse": 0.02458538914337712,
+            "sqnr_db": 24.295060387555203,
+            "ip_mse": 4.360081517448667e-05,
+            "ip_sqnr_db": 57.39237899767499
+          },
+          "gain_db": 13.27202845499635,
+          "mse_cut_pct": 95.29242601158371,
+          "ip_gain_db": 36.74815749189462,
+          "ip_mse_cut_pct": 99.97885614115508
+        }
+      }
+    },
+    "gist_960d_ivf1024": {
+      "name": "gist_960d_ivf1024",
+      "dim": 960,
+      "n_train": 20000,
+      "n_holdout_eval": 512,
+      "query_mode": "none",
+      "eff_rank": 240.72847320658994,
+      "eff_rank_ratio": 0.2507588262568645,
+      "top16_var_frac": 0.2923530686857379,
+      "ledoit_wolf_alpha": 0.009102782952737648,
+      "rates": {
+        "1.0b": {
+          "iso_baseline": {
+            "codec": "TwoGolay_100b",
+            "total_bits_per_vec": 976,
+            "total_bytes_per_vec": 122,
+            "effective_bpd": 1.0166666666666666,
+            "mse": 0.3500805495401289,
+            "sqnr_db": 4.945121378580966
+          },
+          "ez_lattice": {
+            "schedule": "48d@NV_Leech24_400b + 96d@NV_BW16_250b + 272d@NV_BW16_150b + 144d@GolayG24_050b + 400d@DROP_0b | exact=976b (122B, 1.0167 bpd; meta=64b)",
+            "cv_fallback_to_uniform": false,
+            "bands": [
+              {
+                "start": 0,
+                "end": 48,
+                "width": 48,
+                "codec": "NV_Leech24_400b"
+              },
+              {
+                "start": 48,
+                "end": 144,
+                "width": 96,
+                "codec": "NV_BW16_250b"
+              },
+              {
+                "start": 144,
+                "end": 416,
+                "width": 272,
+                "codec": "NV_BW16_150b"
+              },
+              {
+                "start": 416,
+                "end": 560,
+                "width": 144,
+                "codec": "GolayG24_050b"
+              },
+              {
+                "start": 560,
+                "end": 960,
+                "width": 400,
+                "codec": "DROP_0b"
+              }
+            ],
+            "payload_bits_per_vec": 912,
+            "metadata_bits_per_vec": 64,
+            "total_bits_per_vec": 976,
+            "total_bytes_per_vec": 122,
+            "effective_bpd": 1.0166666666666666,
+            "predicted_sqnr_db": 11.075618632059847,
+            "mse": 0.08550512571435076,
+            "sqnr_db": 11.066879700633072
+          },
+          "gain_db": 6.121758322052106,
+          "mse_cut_pct": 75.57558515413906
+        },
+        "2.0b": {
+          "iso_baseline": {
+            "codec": "NV_Leech24_200b",
+            "total_bits_per_vec": 1936,
+            "total_bytes_per_vec": 242,
+            "effective_bpd": 2.0166666666666666,
+            "mse": 0.08541338674350701,
+            "sqnr_db": 11.07154177404642
+          },
+          "ez_lattice": {
+            "schedule": "16d@TopScalar_4b + 120d@NV_Leech24_400b + 168d@NV_Leech24_300b + 144d@HNV_Leech24_208b + 272d@NV_BW16_150b + 168d@GolayG24_050b + 72d@DROP_0b | exact=1936b (242B, 2.0167 bpd; meta=108b)",
+            "cv_fallback_to_uniform": false,
+            "bands": [
+              {
+                "start": 0,
+                "end": 16,
+                "width": 16,
+                "codec": "TopScalar_4b"
+              },
+              {
+                "start": 16,
+                "end": 136,
+                "width": 120,
+                "codec": "NV_Leech24_400b"
+              },
+              {
+                "start": 136,
+                "end": 304,
+                "width": 168,
+                "codec": "NV_Leech24_300b"
+              },
+              {
+                "start": 304,
+                "end": 448,
+                "width": 144,
+                "codec": "HNV_Leech24_208b"
+              },
+              {
+                "start": 448,
+                "end": 720,
+                "width": 272,
+                "codec": "NV_BW16_150b"
+              },
+              {
+                "start": 720,
+                "end": 888,
+                "width": 168,
+                "codec": "GolayG24_050b"
+              },
+              {
+                "start": 888,
+                "end": 960,
+                "width": 72,
+                "codec": "DROP_0b"
+              }
+            ],
+            "payload_bits_per_vec": 1828,
+            "metadata_bits_per_vec": 108,
+            "total_bits_per_vec": 1936,
+            "total_bytes_per_vec": 242,
+            "effective_bpd": 2.0166666666666666,
+            "predicted_sqnr_db": 16.558131640812384,
+            "mse": 0.024498809630142386,
+            "sqnr_db": 16.495351369188928
+          },
+          "gain_db": 5.423809595142508,
+          "mse_cut_pct": 71.31736538710105
+        }
+      }
+    },
+    "openai_1536d_global": {
+      "name": "openai_1536d_global",
+      "dim": 1536,
+      "n_train": 20000,
+      "n_holdout_eval": 512,
+      "query_mode": "none",
+      "eff_rank": 388.6340858592064,
+      "eff_rank_ratio": 0.25301698298125413,
+      "top16_var_frac": 0.24145001006222658,
+      "ledoit_wolf_alpha": 0.004557645244379314,
+      "rates": {
+        "1.0b": {
+          "iso_baseline": {
+            "codec": "TwoGolay_100b",
+            "total_bits_per_vec": 1552,
+            "total_bytes_per_vec": 194,
+            "effective_bpd": 1.0104166666666667,
+            "mse": 0.32073355277258664,
+            "sqnr_db": 4.9385560466535265,
+            "ip_mse": 0.0013134868120525957,
+            "ip_sqnr_db": 9.398320210163106
+          },
+          "ez_lattice": {
+            "schedule": "16d@TopScalar_4b + 96d@NV_Leech24_300b + 192d@HNV_Leech24_208b + 368d@NV_BW16_150b + 336d@GolayG24_050b + 528d@DROP_0b | exact=1552b (194B, 1.0104 bpd; meta=96b)",
+            "cv_fallback_to_uniform": false,
+            "bands": [
+              {
+                "start": 0,
+                "end": 16,
+                "width": 16,
+                "codec": "TopScalar_4b"
+              },
+              {
+                "start": 16,
+                "end": 112,
+                "width": 96,
+                "codec": "NV_Leech24_300b"
+              },
+              {
+                "start": 112,
+                "end": 304,
+                "width": 192,
+                "codec": "HNV_Leech24_208b"
+              },
+              {
+                "start": 304,
+                "end": 672,
+                "width": 368,
+                "codec": "NV_BW16_150b"
+              },
+              {
+                "start": 672,
+                "end": 1008,
+                "width": 336,
+                "codec": "GolayG24_050b"
+              },
+              {
+                "start": 1008,
+                "end": 1536,
+                "width": 528,
+                "codec": "DROP_0b"
+              }
+            ],
+            "payload_bits_per_vec": 1456,
+            "metadata_bits_per_vec": 96,
+            "total_bits_per_vec": 1552,
+            "total_bytes_per_vec": 194,
+            "effective_bpd": 1.0104166666666667,
+            "predicted_sqnr_db": 10.092956051302924,
+            "mse": 0.10526114355351027,
+            "sqnr_db": 9.777319157801472,
+            "ip_mse": 8.272690693914814e-05,
+            "ip_sqnr_db": 21.406109507894463
+          },
+          "gain_db": 4.838763111147945,
+          "mse_cut_pct": 67.18112506671704,
+          "ip_gain_db": 12.007789297731357,
+          "ip_mse_cut_pct": 93.7017329614547
+        },
+        "2.0b": {
+          "iso_baseline": {
+            "codec": "NV_Leech24_200b",
+            "total_bits_per_vec": 3088,
+            "total_bytes_per_vec": 386,
+            "effective_bpd": 2.0104166666666665,
+            "mse": 0.07824953440947967,
+            "sqnr_db": 11.065182375057582,
+            "ip_mse": 0.00013654842121791516,
+            "ip_sqnr_db": 19.229710545026105
+          },
+          "ez_lattice": {
+            "schedule": "8d@TopScalar_8b + 144d@NV_Leech24_400b + 264d@NV_Leech24_300b + 288d@HNV_Leech24_208b + 560d@NV_BW16_150b + 240d@GolayG24_050b + 32d@DROP_0b | exact=3088b (386B, 2.0104 bpd; meta=120b)",
+            "cv_fallback_to_uniform": false,
+            "bands": [
+              {
+                "start": 0,
+                "end": 8,
+                "width": 8,
+                "codec": "TopScalar_8b"
+              },
+              {
+                "start": 8,
+                "end": 152,
+                "width": 144,
+                "codec": "NV_Leech24_400b"
+              },
+              {
+                "start": 152,
+                "end": 416,
+                "width": 264,
+                "codec": "NV_Leech24_300b"
+              },
+              {
+                "start": 416,
+                "end": 704,
+                "width": 288,
+                "codec": "HNV_Leech24_208b"
+              },
+              {
+                "start": 704,
+                "end": 1264,
+                "width": 560,
+                "codec": "NV_BW16_150b"
+              },
+              {
+                "start": 1264,
+                "end": 1504,
+                "width": 240,
+                "codec": "GolayG24_050b"
+              },
+              {
+                "start": 1504,
+                "end": 1536,
+                "width": 32,
+                "codec": "DROP_0b"
+              }
+            ],
+            "payload_bits_per_vec": 2968,
+            "metadata_bits_per_vec": 120,
+            "total_bits_per_vec": 3088,
+            "total_bytes_per_vec": 386,
+            "effective_bpd": 2.0104166666666665,
+            "predicted_sqnr_db": 15.534227511176205,
+            "mse": 0.030498648259046232,
+            "sqnr_db": 15.157194083876105,
+            "ip_mse": 1.7821174914022805e-05,
+            "ip_sqnr_db": 28.0732140486355
+          },
+          "gain_db": 4.092011708818523,
+          "mse_cut_pct": 61.02385977219128,
+          "ip_gain_db": 8.843503503609394,
+          "ip_mse_cut_pct": 86.94882390065696
+        }
+      }
+    },
+    "openai_1536d_ivf256": {
+      "name": "openai_1536d_ivf256",
+      "dim": 1536,
+      "n_train": 20000,
+      "n_holdout_eval": 512,
+      "query_mode": "none",
+      "eff_rank": 624.1732683062924,
+      "eff_rank_ratio": 0.40636280488690907,
+      "top16_var_frac": 0.12676905064964222,
+      "ledoit_wolf_alpha": 0.02156604215242379,
+      "rates": {
+        "1.0b": {
+          "iso_baseline": {
+            "codec": "TwoGolay_100b",
+            "total_bits_per_vec": 1552,
+            "total_bytes_per_vec": 194,
+            "effective_bpd": 1.0104166666666667,
+            "mse": 0.2357407271257999,
+            "sqnr_db": 4.940423627816239
+          },
+          "ez_lattice": {
+            "schedule": "120d@NV_Leech24_300b + 144d@HNV_Leech24_208b + 432d@NV_BW16_150b + 360d@GolayG24_050b + 480d@DROP_0b | exact=1552b (194B, 1.0104 bpd; meta=76b)",
+            "cv_fallback_to_uniform": false,
+            "bands": [
+              {
+                "start": 0,
+                "end": 120,
+                "width": 120,
+                "codec": "NV_Leech24_300b"
+              },
+              {
+                "start": 120,
+                "end": 264,
+                "width": 144,
+                "codec": "HNV_Leech24_208b"
+              },
+              {
+                "start": 264,
+                "end": 696,
+                "width": 432,
+                "codec": "NV_BW16_150b"
+              },
+              {
+                "start": 696,
+                "end": 1056,
+                "width": 360,
+                "codec": "GolayG24_050b"
+              },
+              {
+                "start": 1056,
+                "end": 1536,
+                "width": 480,
+                "codec": "DROP_0b"
+              }
+            ],
+            "payload_bits_per_vec": 1476,
+            "metadata_bits_per_vec": 76,
+            "total_bits_per_vec": 1552,
+            "total_bytes_per_vec": 194,
+            "effective_bpd": 1.0104166666666667,
+            "predicted_sqnr_db": 8.942685091760406,
+            "mse": 0.09602680827574195,
+            "sqnr_db": 8.840844874395131
+          },
+          "gain_db": 3.900421246578892,
+          "mse_cut_pct": 59.26592343778658
+        },
+        "2.0b": {
+          "iso_baseline": {
+            "codec": "NV_Leech24_200b",
+            "total_bits_per_vec": 3088,
+            "total_bytes_per_vec": 386,
+            "effective_bpd": 2.0104166666666665,
+            "mse": 0.05767290241404463,
+            "sqnr_db": 11.05505173509452
+          },
+          "ez_lattice": {
+            "schedule": "120d@NV_Leech24_400b + 240d@NV_Leech24_300b + 384d@HNV_Leech24_208b + 480d@NV_BW16_150b + 288d@E8Q_100b + 24d@DROP_0b | exact=3088b (386B, 2.0104 bpd; meta=112b)",
+            "cv_fallback_to_uniform": false,
+            "bands": [
+              {
+                "start": 0,
+                "end": 120,
+                "width": 120,
+                "codec": "NV_Leech24_400b"
+              },
+              {
+                "start": 120,
+                "end": 360,
+                "width": 240,
+                "codec": "NV_Leech24_300b"
+              },
+              {
+                "start": 360,
+                "end": 744,
+                "width": 384,
+                "codec": "HNV_Leech24_208b"
+              },
+              {
+                "start": 744,
+                "end": 1224,
+                "width": 480,
+                "codec": "NV_BW16_150b"
+              },
+              {
+                "start": 1224,
+                "end": 1512,
+                "width": 288,
+                "codec": "E8Q_100b"
+              },
+              {
+                "start": 1512,
+                "end": 1536,
+                "width": 24,
+                "codec": "DROP_0b"
+              }
+            ],
+            "payload_bits_per_vec": 2976,
+            "metadata_bits_per_vec": 112,
+            "total_bits_per_vec": 3088,
+            "total_bytes_per_vec": 386,
+            "effective_bpd": 2.0104166666666665,
+            "predicted_sqnr_db": 14.407272427622154,
+            "mse": 0.027440485080987537,
+            "sqnr_db": 14.28085197158159
+          },
+          "gain_db": 3.2258002364870713,
+          "mse_cut_pct": 52.420488769600794
+        }
+      }
+    },
+    "t2i_200d_unweighted": {
+      "name": "t2i_200d_unweighted",
+      "dim": 200,
+      "n_train": 20000,
+      "n_holdout_eval": 1024,
+      "query_mode": "none",
+      "eff_rank": 121.00003071743316,
+      "eff_rank_ratio": 0.6050001535871659,
+      "top16_var_frac": 0.33808904341964574,
+      "ledoit_wolf_alpha": 0.0024874605897944814,
+      "rates": {
+        "1.0b": {
+          "iso_baseline": {
+            "codec": "E8Q_100b",
+            "total_bits_per_vec": 216,
+            "total_bytes_per_vec": 27,
+            "effective_bpd": 1.08,
+            "mse": 0.3194274021327831,
+            "sqnr_db": 4.956278305208494,
+            "ip_mse": 0.0035661085175498868,
+            "ip_sqnr_db": 8.282293966868334
+          },
+          "ez_lattice": {
+            "schedule": "16d@NV_BW16_200b + 152d@E8Q_100b + 32d@DROP_0b | exact=216b (27B, 1.0800 bpd; meta=32b)",
+            "cv_fallback_to_uniform": false,
+            "bands": [
+              {
+                "start": 0,
+                "end": 16,
+                "width": 16,
+                "codec": "NV_BW16_200b"
+              },
+              {
+                "start": 16,
+                "end": 168,
+                "width": 152,
+                "codec": "E8Q_100b"
+              },
+              {
+                "start": 168,
+                "end": 200,
+                "width": 32,
+                "codec": "DROP_0b"
+              }
+            ],
+            "payload_bits_per_vec": 184,
+            "metadata_bits_per_vec": 32,
+            "total_bits_per_vec": 216,
+            "total_bytes_per_vec": 27,
+            "effective_bpd": 1.08,
+            "predicted_sqnr_db": 5.654509436684286,
+            "mse": 0.27542522928105184,
+            "sqnr_db": 5.599962803077049,
+            "ip_mse": 0.0014126519788735274,
+            "ip_sqnr_db": 12.303887692336508
+          },
+          "gain_db": 0.6436844978685548,
+          "mse_cut_pct": 13.775328152166466,
+          "ip_gain_db": 4.021593725468174,
+          "ip_mse_cut_pct": 60.38673607599308
+        },
+        "2.0b": {
+          "iso_baseline": {
+            "codec": "NV_E8_200b",
+            "total_bits_per_vec": 416,
+            "total_bytes_per_vec": 52,
+            "effective_bpd": 2.08,
+            "mse": 0.09149992468198717,
+            "sqnr_db": 10.385792633679197,
+            "ip_mse": 0.000597270439388995,
+            "ip_sqnr_db": 16.04252930602865
+          },
+          "ez_lattice": {
+            "schedule": "8d@TopScalar_4b + 64d@HNV_E8_225b + 128d@NV_BW16_150b | exact=416b (52B, 2.0800 bpd; meta=64b)",
+            "cv_fallback_to_uniform": false,
+            "bands": [
+              {
+                "start": 0,
+                "end": 8,
+                "width": 8,
+                "codec": "TopScalar_4b"
+              },
+              {
+                "start": 8,
+                "end": 72,
+                "width": 64,
+                "codec": "HNV_E8_225b"
+              },
+              {
+                "start": 72,
+                "end": 200,
+                "width": 128,
+                "codec": "NV_BW16_150b"
+              }
+            ],
+            "payload_bits_per_vec": 352,
+            "metadata_bits_per_vec": 64,
+            "total_bits_per_vec": 416,
+            "total_bytes_per_vec": 52,
+            "effective_bpd": 2.08,
+            "predicted_sqnr_db": 11.227874045190617,
+            "mse": 0.07648325243597867,
+            "sqnr_db": 11.164336519935237,
+            "ip_mse": 0.00031903379057282523,
+            "ip_sqnr_db": 18.76587267472394
+          },
+          "gain_db": 0.7785438862560401,
+          "mse_cut_pct": 16.41167716607389,
+          "ip_gain_db": 2.7233433686952893,
+          "ip_mse_cut_pct": 46.58470107792454
+        }
+      }
+    },
+    "t2i_200d_query_weighted": {
+      "name": "t2i_200d_query_weighted",
+      "dim": 200,
+      "n_train": 20000,
+      "n_holdout_eval": 1024,
+      "query_mode": "biorthogonal",
+      "eff_rank": 3.7830076109938195,
+      "eff_rank_ratio": 0.018915038054969097,
+      "top16_var_frac": 0.9136868833958987,
+      "ledoit_wolf_alpha": 0.046677185596156995,
+      "rates": {
+        "1.0b": {
+          "iso_baseline": {
+            "codec": "E8Q_100b",
+            "total_bits_per_vec": 216,
+            "total_bytes_per_vec": 27,
+            "effective_bpd": 1.08,
+            "mse": 0.3194274021327831,
+            "sqnr_db": 4.956278305208494,
+            "ip_mse": 0.0035661085175498868,
+            "ip_sqnr_db": 8.282293966868334
+          },
+          "ez_lattice": {
+            "schedule": "16d@TopScalar_4b + 80d@NV_BW16_150b + 104d@DROP_0b | exact=216b (27B, 1.0800 bpd; meta=32b)",
+            "cv_fallback_to_uniform": false,
+            "bands": [
+              {
+                "start": 0,
+                "end": 16,
+                "width": 16,
+                "codec": "TopScalar_4b"
+              },
+              {
+                "start": 16,
+                "end": 96,
+                "width": 80,
+                "codec": "NV_BW16_150b"
+              },
+              {
+                "start": 96,
+                "end": 200,
+                "width": 104,
+                "codec": "DROP_0b"
+              }
+            ],
+            "payload_bits_per_vec": 184,
+            "metadata_bits_per_vec": 32,
+            "total_bits_per_vec": 216,
+            "total_bytes_per_vec": 27,
+            "effective_bpd": 1.08,
+            "predicted_sqnr_db": 14.525580804916771,
+            "mse": 0.43354438711535415,
+            "sqnr_db": 3.6296643194567624,
+            "ip_mse": 0.0013861891870635766,
+            "ip_sqnr_db": 12.386014445936969
+          },
+          "gain_db": -1.3266139857517318,
+          "mse_cut_pct": -35.72548385662093,
+          "ip_gain_db": 4.103720479068635,
+          "ip_mse_cut_pct": 61.128799635745104
+        },
+        "2.0b": {
+          "iso_baseline": {
+            "codec": "NV_E8_200b",
+            "total_bits_per_vec": 416,
+            "total_bytes_per_vec": 52,
+            "effective_bpd": 2.08,
+            "mse": 0.09149992468198717,
+            "sqnr_db": 10.385792633679197,
+            "ip_mse": 0.000597270439388995,
+            "ip_sqnr_db": 16.04252930602865
+          },
+          "ez_lattice": {
+            "schedule": "8d@TopScalar_8b + 64d@NV_BW16_250b + 96d@NV_BW16_150b + 32d@DROP_0b | exact=416b (52B, 2.0800 bpd; meta=48b)",
+            "cv_fallback_to_uniform": false,
+            "bands": [
+              {
+                "start": 0,
+                "end": 8,
+                "width": 8,
+                "codec": "TopScalar_8b"
+              },
+              {
+                "start": 8,
+                "end": 72,
+                "width": 64,
+                "codec": "NV_BW16_250b"
+              },
+              {
+                "start": 72,
+                "end": 168,
+                "width": 96,
+                "codec": "NV_BW16_150b"
+              },
+              {
+                "start": 168,
+                "end": 200,
+                "width": 32,
+                "codec": "DROP_0b"
+              }
+            ],
+            "payload_bits_per_vec": 368,
+            "metadata_bits_per_vec": 48,
+            "total_bits_per_vec": 416,
+            "total_bytes_per_vec": 52,
+            "effective_bpd": 2.08,
+            "predicted_sqnr_db": 19.67803521635591,
+            "mse": 0.16168166764020903,
+            "sqnr_db": 7.913392199530401,
+            "ip_mse": 0.0003972111482159974,
+            "ip_sqnr_db": 17.81402522414563
+          },
+          "gain_db": -2.4724004341487955,
+          "mse_cut_pct": -76.70142156088349,
+          "ip_gain_db": 1.7714959181169796,
+          "ip_mse_cut_pct": 33.49559562627231
+        }
+      }
+    },
+    "colbert_96d_tokens": {
+      "name": "colbert_96d_tokens",
+      "dim": 96,
+      "n_train": 83570,
+      "n_holdout_eval": 2048,
+      "query_mode": "none",
+      "eff_rank": 3.6410660591771675,
+      "eff_rank_ratio": 0.037927771449762164,
+      "top16_var_frac": 0.8903554406551086,
+      "ledoit_wolf_alpha": 6.406175358990635e-06,
+      "rates": {
+        "1.0b": {
+          "iso_baseline": {
+            "codec": "TwoGolay_100b",
+            "total_bits_per_vec": 112,
+            "total_bytes_per_vec": 14,
+            "effective_bpd": 1.1666666666666667,
+            "mse": 0.30194723852003574,
+            "sqnr_db": 5.200689390104998
+          },
+          "ez_lattice": {
+            "schedule": "8d@TopScalar_4b + 32d@NV_BW16_150b + 56d@DROP_0b | exact=112b (14B, 1.1667 bpd; meta=32b)",
+            "cv_fallback_to_uniform": false,
+            "bands": [
+              {
+                "start": 0,
+                "end": 8,
+                "width": 8,
+                "codec": "TopScalar_4b"
+              },
+              {
+                "start": 8,
+                "end": 40,
+                "width": 32,
+                "codec": "NV_BW16_150b"
+              },
+              {
+                "start": 40,
+                "end": 96,
+                "width": 56,
+                "codec": "DROP_0b"
+              }
+            ],
+            "payload_bits_per_vec": 80,
+            "metadata_bits_per_vec": 32,
+            "total_bits_per_vec": 112,
+            "total_bytes_per_vec": 14,
+            "effective_bpd": 1.1666666666666667,
+            "predicted_sqnr_db": 11.85699057501808,
+            "mse": 0.06555743813074917,
+            "sqnr_db": 11.833780273354996
+          },
+          "gain_db": 6.633090883249999,
+          "mse_cut_pct": 78.28844587151305
+        },
+        "2.0b": {
+          "iso_baseline": {
+            "codec": "NV_Leech24_200b",
+            "total_bits_per_vec": 208,
+            "total_bytes_per_vec": 26,
+            "effective_bpd": 2.1666666666666665,
+            "mse": 0.07186580179136325,
+            "sqnr_db": 11.434777258304953
+          },
+          "ez_lattice": {
+            "schedule": "8d@TopScalar_4b + 72d@NV_Leech24_200b + 16d@DROP_0b | exact=208b (26B, 2.1667 bpd; meta=32b)",
+            "cv_fallback_to_uniform": false,
+            "bands": [
+              {
+                "start": 0,
+                "end": 8,
+                "width": 8,
+                "codec": "TopScalar_4b"
+              },
+              {
+                "start": 8,
+                "end": 80,
+                "width": 72,
+                "codec": "NV_Leech24_200b"
+              },
+              {
+                "start": 80,
+                "end": 96,
+                "width": 16,
+                "codec": "DROP_0b"
+              }
+            ],
+            "payload_bits_per_vec": 176,
+            "metadata_bits_per_vec": 32,
+            "total_bits_per_vec": 208,
+            "total_bytes_per_vec": 26,
+            "effective_bpd": 2.1666666666666665,
+            "predicted_sqnr_db": 16.725566937218325,
+            "mse": 0.024903328973915718,
+            "sqnr_db": 16.037425954372292
+          },
+          "gain_db": 4.602648696067339,
+          "mse_cut_pct": 65.347455461203
+        }
+      }
+    }
+  },
+  "kv_qwen15b": {
+    "L0": {
+      "k_pre": {
+        "name": "qwen15b_L0_k_pre",
+        "dim": 128,
+        "n_train": 2016,
+        "n_holdout_eval": 1008,
+        "query_mode": "none",
+        "eff_rank": 1.002901617818896,
+        "eff_rank_ratio": 0.007835168889210126,
+        "top16_var_frac": 0.9999038022462475,
+        "ledoit_wolf_alpha": 2.1881253265958772e-07,
+        "rates": {
+          "1.0b": {
+            "iso_baseline": {
+              "codec": "E8Q_100b",
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "mse": 203683.84970689588,
+              "sqnr_db": 5.2052616451209
+            },
+            "ez_lattice": {
+              "schedule": "8d@TopScalar_8b + 48d@E8Q_100b + 72d@DROP_0b | exact=144b (18B, 1.1250 bpd; meta=32b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 8,
+                  "width": 8,
+                  "codec": "TopScalar_8b"
+                },
+                {
+                  "start": 8,
+                  "end": 56,
+                  "width": 48,
+                  "codec": "E8Q_100b"
+                },
+                {
+                  "start": 56,
+                  "end": 128,
+                  "width": 72,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 112,
+              "metadata_bits_per_vec": 32,
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "predicted_sqnr_db": 41.038037456063606,
+              "mse": 69.84594054944895,
+              "sqnr_db": 39.85341589279581
+            },
+            "gain_db": 34.64815424767491,
+            "mse_cut_pct": 99.96570865061223
+          },
+          "2.0b": {
+            "iso_baseline": {
+              "codec": "NV_BW16_200b",
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "mse": 50911.49584568771,
+              "sqnr_db": 11.226669018809146
+            },
+            "ez_lattice": {
+              "schedule": "8d@TopScalar_8b + 16d@NV_BW16_250b + 80d@NV_BW16_150b + 24d@DROP_0b | exact=272b (34B, 2.1250 bpd; meta=48b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 8,
+                  "width": 8,
+                  "codec": "TopScalar_8b"
+                },
+                {
+                  "start": 8,
+                  "end": 24,
+                  "width": 16,
+                  "codec": "NV_BW16_250b"
+                },
+                {
+                  "start": 24,
+                  "end": 104,
+                  "width": 80,
+                  "codec": "NV_BW16_150b"
+                },
+                {
+                  "start": 104,
+                  "end": 128,
+                  "width": 24,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 224,
+              "metadata_bits_per_vec": 48,
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "predicted_sqnr_db": 44.77940514826071,
+              "mse": 35.33721227409436,
+              "sqnr_db": 42.81250473880654
+            },
+            "gain_db": 31.58583571999739,
+            "mse_cut_pct": 99.93059089762123
+          }
+        }
+      },
+      "k_post": {
+        "name": "qwen15b_L0_k_post",
+        "dim": 128,
+        "n_train": 2016,
+        "n_holdout_eval": 1008,
+        "query_mode": "none",
+        "eff_rank": 1.004843090556505,
+        "eff_rank_ratio": 0.007850336644972694,
+        "top16_var_frac": 0.9998315981162238,
+        "ledoit_wolf_alpha": 3.7356281233763284e-07,
+        "rates": {
+          "1.0b": {
+            "iso_baseline": {
+              "codec": "E8Q_100b",
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "mse": 203552.04371524166,
+              "sqnr_db": 5.208072891959467,
+              "ip_mse": 309428780.3288521,
+              "ip_sqnr_db": 11.02249609972515
+            },
+            "ez_lattice": {
+              "schedule": "8d@TopScalar_8b + 32d@NV_BW16_150b + 88d@DROP_0b | exact=144b (18B, 1.1250 bpd; meta=32b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 8,
+                  "width": 8,
+                  "codec": "TopScalar_8b"
+                },
+                {
+                  "start": 8,
+                  "end": 40,
+                  "width": 32,
+                  "codec": "NV_BW16_150b"
+                },
+                {
+                  "start": 40,
+                  "end": 128,
+                  "width": 88,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 112,
+              "metadata_bits_per_vec": 32,
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "predicted_sqnr_db": 39.013562351061424,
+              "mse": 102.77187662723443,
+              "sqnr_db": 38.17608469491021,
+              "ip_mse": 4186.358205004444,
+              "ip_sqnr_db": 59.70973929523132
+            },
+            "gain_db": 32.96801180295074,
+            "mse_cut_pct": 99.94951076159619,
+            "ip_gain_db": 48.68724319550617,
+            "ip_mse_cut_pct": 99.99864706889883
+          },
+          "2.0b": {
+            "iso_baseline": {
+              "codec": "NV_BW16_200b",
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "mse": 55683.869337035794,
+              "sqnr_db": 10.837533506409896,
+              "ip_mse": 42486134.78357201,
+              "ip_sqnr_db": 19.64563092912708
+            },
+            "ez_lattice": {
+              "schedule": "8d@TopScalar_8b + 16d@NV_BW16_250b + 80d@NV_BW16_150b + 24d@DROP_0b | exact=272b (34B, 2.1250 bpd; meta=48b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 8,
+                  "width": 8,
+                  "codec": "TopScalar_8b"
+                },
+                {
+                  "start": 8,
+                  "end": 24,
+                  "width": 16,
+                  "codec": "NV_BW16_250b"
+                },
+                {
+                  "start": 24,
+                  "end": 104,
+                  "width": 80,
+                  "codec": "NV_BW16_150b"
+                },
+                {
+                  "start": 104,
+                  "end": 128,
+                  "width": 24,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 224,
+              "metadata_bits_per_vec": 48,
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "predicted_sqnr_db": 43.16542612128004,
+              "mse": 50.40489720550659,
+              "sqnr_db": 41.270100229722445,
+              "ip_mse": 3226.393302267676,
+              "ip_sqnr_db": 60.840930080065824
+            },
+            "gain_db": 30.432566723312547,
+            "mse_cut_pct": 99.90948025378692,
+            "ip_gain_db": 41.195299150938745,
+            "ip_mse_cut_pct": 99.992406008881
+          }
+        }
+      },
+      "k_post_query_weighted": {
+        "name": "qwen15b_L0_k_post_qw",
+        "dim": 128,
+        "n_train": 2016,
+        "n_holdout_eval": 1008,
+        "query_mode": "biorthogonal",
+        "eff_rank": 1.0000607398379244,
+        "eff_rank_ratio": 0.007812974529983785,
+        "top16_var_frac": 0.9999997873334833,
+        "ledoit_wolf_alpha": 0.0015632384507811075,
+        "rates": {
+          "1.0b": {
+            "iso_baseline": {
+              "codec": "E8Q_100b",
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "mse": 203552.04371524166,
+              "sqnr_db": 5.208072891959467,
+              "ip_mse": 309428780.3288521,
+              "ip_sqnr_db": 11.02249609972515
+            },
+            "ez_lattice": {
+              "schedule": "8d@TopScalar_8b + 16d@NV_BW16_300b + 104d@DROP_0b | exact=144b (18B, 1.1250 bpd; meta=32b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 8,
+                  "width": 8,
+                  "codec": "TopScalar_8b"
+                },
+                {
+                  "start": 8,
+                  "end": 24,
+                  "width": 16,
+                  "codec": "NV_BW16_300b"
+                },
+                {
+                  "start": 24,
+                  "end": 128,
+                  "width": 104,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 112,
+              "metadata_bits_per_vec": 32,
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "predicted_sqnr_db": 47.958757429502825,
+              "mse": 187.31845694736242,
+              "sqnr_db": 35.569021847774216,
+              "ip_mse": 10085.220626218757,
+              "ip_sqnr_db": 55.89124912084753
+            },
+            "gain_db": 30.36094895581475,
+            "mse_cut_pct": 99.90797515292482,
+            "ip_gain_db": 44.86875302112239,
+            "ip_mse_cut_pct": 99.99674069728889
+          },
+          "2.0b": {
+            "iso_baseline": {
+              "codec": "NV_BW16_200b",
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "mse": 55683.869337035794,
+              "sqnr_db": 10.837533506409896,
+              "ip_mse": 42486134.78357201,
+              "ip_sqnr_db": 19.64563092912708
+            },
+            "ez_lattice": {
+              "schedule": "16d@TopScalar_8b + 16d@NV_BW16_400b + 16d@NV_BW16_200b + 80d@DROP_0b | exact=272b (34B, 2.1250 bpd; meta=48b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 16,
+                  "width": 16,
+                  "codec": "TopScalar_8b"
+                },
+                {
+                  "start": 16,
+                  "end": 32,
+                  "width": 16,
+                  "codec": "NV_BW16_400b"
+                },
+                {
+                  "start": 32,
+                  "end": 48,
+                  "width": 16,
+                  "codec": "NV_BW16_200b"
+                },
+                {
+                  "start": 48,
+                  "end": 128,
+                  "width": 80,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 224,
+              "metadata_bits_per_vec": 48,
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "predicted_sqnr_db": 47.9814815213018,
+              "mse": 207.98196409236266,
+              "sqnr_db": 35.114570811821864,
+              "ip_mse": 12725.441440885128,
+              "ip_sqnr_db": 54.88137458660734
+            },
+            "gain_db": 24.277037305411966,
+            "mse_cut_pct": 99.62649512943594,
+            "ip_gain_db": 35.23574365748026,
+            "ip_mse_cut_pct": 99.97004801329726
+          }
+        }
+      },
+      "v": {
+        "name": "qwen15b_L0_v",
+        "dim": 128,
+        "n_train": 2016,
+        "n_holdout_eval": 1008,
+        "query_mode": "none",
+        "eff_rank": 26.839082481978917,
+        "eff_rank_ratio": 0.2096803318904603,
+        "top16_var_frac": 0.646931113926511,
+        "ledoit_wolf_alpha": 0.003128056801713988,
+        "rates": {
+          "1.0b": {
+            "iso_baseline": {
+              "codec": "E8Q_100b",
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "mse": 6.912261935175392,
+              "sqnr_db": 4.942824794324905
+            },
+            "ez_lattice": {
+              "schedule": "32d@NV_BW16_200b + 96d@NR16_050b | exact=144b (18B, 1.1250 bpd; meta=32b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 32,
+                  "width": 32,
+                  "codec": "NV_BW16_200b"
+                },
+                {
+                  "start": 32,
+                  "end": 128,
+                  "width": 96,
+                  "codec": "NR16_050b"
+                }
+              ],
+              "payload_bits_per_vec": 112,
+              "metadata_bits_per_vec": 32,
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "predicted_sqnr_db": 6.942940624649604,
+              "mse": 4.926773260152449,
+              "sqnr_db": 6.4134009084699155
+            },
+            "gain_db": 1.4705761141450102,
+            "mse_cut_pct": 28.724152725160923
+          },
+          "2.0b": {
+            "iso_baseline": {
+              "codec": "NV_BW16_200b",
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "mse": 1.7906440936469068,
+              "sqnr_db": 10.808933919345838
+            },
+            "ez_lattice": {
+              "schedule": "16d@TopScalar_4b + 112d@NV_BW16_150b | exact=264b (33B, 2.0625 bpd; meta=32b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 16,
+                  "width": 16,
+                  "codec": "TopScalar_4b"
+                },
+                {
+                  "start": 16,
+                  "end": 128,
+                  "width": 112,
+                  "codec": "NV_BW16_150b"
+                }
+              ],
+              "payload_bits_per_vec": 232,
+              "metadata_bits_per_vec": 32,
+              "total_bits_per_vec": 264,
+              "total_bytes_per_vec": 33,
+              "effective_bpd": 2.0625,
+              "predicted_sqnr_db": 12.73192606909431,
+              "mse": 1.4516757674274527,
+              "sqnr_db": 11.720330392048755
+            },
+            "gain_db": 0.9113964727029167,
+            "mse_cut_pct": 18.929966452970326
+          }
+        }
+      }
+    },
+    "L7": {
+      "k_pre": {
+        "name": "qwen15b_L7_k_pre",
+        "dim": 128,
+        "n_train": 2016,
+        "n_holdout_eval": 1008,
+        "query_mode": "none",
+        "eff_rank": 4.881723202165751,
+        "eff_rank_ratio": 0.03813846251691993,
+        "top16_var_frac": 0.9116364020180255,
+        "ledoit_wolf_alpha": 0.0004683537417506182,
+        "rates": {
+          "1.0b": {
+            "iso_baseline": {
+              "codec": "E8Q_100b",
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "mse": 142.41454650351906,
+              "sqnr_db": 5.01274943138177
+            },
+            "ez_lattice": {
+              "schedule": "16d@TopScalar_4b + 32d@NV_BW16_150b + 80d@DROP_0b | exact=144b (18B, 1.1250 bpd; meta=32b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 16,
+                  "width": 16,
+                  "codec": "TopScalar_4b"
+                },
+                {
+                  "start": 16,
+                  "end": 48,
+                  "width": 32,
+                  "codec": "NV_BW16_150b"
+                },
+                {
+                  "start": 48,
+                  "end": 128,
+                  "width": 80,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 112,
+              "metadata_bits_per_vec": 32,
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "predicted_sqnr_db": 13.83735056354245,
+              "mse": 31.12122791658892,
+              "sqnr_db": 11.617725702594244
+            },
+            "gain_db": 6.604976271212474,
+            "mse_cut_pct": 78.14743740673997
+          },
+          "2.0b": {
+            "iso_baseline": {
+              "codec": "NV_BW16_200b",
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "mse": 37.072596628313505,
+              "sqnr_db": 10.857762885762043
+            },
+            "ez_lattice": {
+              "schedule": "8d@TopScalar_8b + 16d@NV_BW16_250b + 80d@NV_BW16_150b + 24d@DROP_0b | exact=272b (34B, 2.1250 bpd; meta=48b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 8,
+                  "width": 8,
+                  "codec": "TopScalar_8b"
+                },
+                {
+                  "start": 8,
+                  "end": 24,
+                  "width": 16,
+                  "codec": "NV_BW16_250b"
+                },
+                {
+                  "start": 24,
+                  "end": 104,
+                  "width": 80,
+                  "codec": "NV_BW16_150b"
+                },
+                {
+                  "start": 104,
+                  "end": 128,
+                  "width": 24,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 224,
+              "metadata_bits_per_vec": 48,
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "predicted_sqnr_db": 18.580174334732,
+              "mse": 8.007769439461944,
+              "sqnr_db": 17.513177340032385
+            },
+            "gain_db": 6.655414454270343,
+            "mse_cut_pct": 78.39976109645862
+          }
+        }
+      },
+      "k_post": {
+        "name": "qwen15b_L7_k_post",
+        "dim": 128,
+        "n_train": 2016,
+        "n_holdout_eval": 1008,
+        "query_mode": "none",
+        "eff_rank": 11.634371806113942,
+        "eff_rank_ratio": 0.09089352973526517,
+        "top16_var_frac": 0.7814887760602981,
+        "ledoit_wolf_alpha": 0.0010363497003556214,
+        "rates": {
+          "1.0b": {
+            "iso_baseline": {
+              "codec": "E8Q_100b",
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "mse": 141.81650643352958,
+              "sqnr_db": 5.031025131968447,
+              "ip_mse": 538.5547554627977,
+              "ip_sqnr_db": 6.459587195123352
+            },
+            "ez_lattice": {
+              "schedule": "8d@TopScalar_4b + 48d@NV_BW16_150b + 72d@DROP_0b | exact=136b (17B, 1.0625 bpd; meta=32b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 8,
+                  "width": 8,
+                  "codec": "TopScalar_4b"
+                },
+                {
+                  "start": 8,
+                  "end": 56,
+                  "width": 48,
+                  "codec": "NV_BW16_150b"
+                },
+                {
+                  "start": 56,
+                  "end": 128,
+                  "width": 72,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 104,
+              "metadata_bits_per_vec": 32,
+              "total_bits_per_vec": 136,
+              "total_bytes_per_vec": 17,
+              "effective_bpd": 1.0625,
+              "predicted_sqnr_db": 10.176296691350162,
+              "mse": 53.83252778079747,
+              "sqnr_db": 9.237845225847002,
+              "ip_mse": 84.7986389217357,
+              "ip_sqnr_db": 14.487997030172435
+            },
+            "gain_db": 4.206820093878554,
+            "mse_cut_pct": 62.04071787226746,
+            "ip_gain_db": 8.028409835049082,
+            "ip_mse_cut_pct": 84.25440717743446
+          },
+          "2.0b": {
+            "iso_baseline": {
+              "codec": "NV_BW16_200b",
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "mse": 36.77080662119115,
+              "sqnr_db": 10.893261389219958,
+              "ip_mse": 110.36472875613488,
+              "ip_sqnr_db": 13.343582843370484
+            },
+            "ez_lattice": {
+              "schedule": "8d@TopScalar_4b + 48d@NV_BW16_250b + 48d@NV_BW16_150b + 24d@DROP_0b | exact=272b (34B, 2.1250 bpd; meta=48b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 8,
+                  "width": 8,
+                  "codec": "TopScalar_4b"
+                },
+                {
+                  "start": 8,
+                  "end": 56,
+                  "width": 48,
+                  "codec": "NV_BW16_250b"
+                },
+                {
+                  "start": 56,
+                  "end": 104,
+                  "width": 48,
+                  "codec": "NV_BW16_150b"
+                },
+                {
+                  "start": 104,
+                  "end": 128,
+                  "width": 24,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 224,
+              "metadata_bits_per_vec": 48,
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "predicted_sqnr_db": 15.410319129345451,
+              "mse": 17.7271117374074,
+              "sqnr_db": 14.061913136273459,
+              "ip_mse": 42.744925418104835,
+              "ip_sqnr_db": 17.46304020940282
+            },
+            "gain_db": 3.1686517470535005,
+            "mse_cut_pct": 51.79025600381797,
+            "ip_gain_db": 4.119457366032336,
+            "ip_mse_cut_pct": 61.26939657274448
+          }
+        }
+      },
+      "k_post_query_weighted": {
+        "name": "qwen15b_L7_k_post_qw",
+        "dim": 128,
+        "n_train": 2016,
+        "n_holdout_eval": 1008,
+        "query_mode": "biorthogonal",
+        "eff_rank": 2.2360453834565552,
+        "eff_rank_ratio": 0.017469104558254338,
+        "top16_var_frac": 0.9700686451511455,
+        "ledoit_wolf_alpha": 0.0010363497003556214,
+        "rates": {
+          "1.0b": {
+            "iso_baseline": {
+              "codec": "E8Q_100b",
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "mse": 141.81650643352958,
+              "sqnr_db": 5.031025131968447,
+              "ip_mse": 538.5547554627977,
+              "ip_sqnr_db": 6.459587195123352
+            },
+            "ez_lattice": {
+              "schedule": "16d@TopScalar_4b + 32d@NV_BW16_150b + 80d@DROP_0b | exact=144b (18B, 1.1250 bpd; meta=32b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 16,
+                  "width": 16,
+                  "codec": "TopScalar_4b"
+                },
+                {
+                  "start": 16,
+                  "end": 48,
+                  "width": 32,
+                  "codec": "NV_BW16_150b"
+                },
+                {
+                  "start": 48,
+                  "end": 128,
+                  "width": 80,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 112,
+              "metadata_bits_per_vec": 32,
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "predicted_sqnr_db": 18.721224451546156,
+              "mse": 87.61206938149265,
+              "sqnr_db": 7.122653573635006,
+              "ip_mse": 97.69175339974998,
+              "ip_sqnr_db": 13.873306800799334
+            },
+            "gain_db": 2.0916284416665585,
+            "mse_cut_pct": 38.22152894271369,
+            "ip_gain_db": 7.413719605675982,
+            "ip_mse_cut_pct": 81.8603860779578
+          },
+          "2.0b": {
+            "iso_baseline": {
+              "codec": "NV_BW16_200b",
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "mse": 36.77080662119115,
+              "sqnr_db": 10.893261389219958,
+              "ip_mse": 110.36472875613488,
+              "ip_sqnr_db": 13.343582843370484
+            },
+            "ez_lattice": {
+              "schedule": "8d@TopScalar_8b + 16d@NV_BW16_400b + 48d@NV_BW16_200b + 56d@DROP_0b | exact=272b (34B, 2.1250 bpd; meta=48b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 8,
+                  "width": 8,
+                  "codec": "TopScalar_8b"
+                },
+                {
+                  "start": 8,
+                  "end": 24,
+                  "width": 16,
+                  "codec": "NV_BW16_400b"
+                },
+                {
+                  "start": 24,
+                  "end": 72,
+                  "width": 48,
+                  "codec": "NV_BW16_200b"
+                },
+                {
+                  "start": 72,
+                  "end": 128,
+                  "width": 56,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 224,
+              "metadata_bits_per_vec": 48,
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "predicted_sqnr_db": 24.83739203293398,
+              "mse": 35.98322792974447,
+              "sqnr_db": 10.987291759785222,
+              "ip_mse": 15.811735929236928,
+              "ip_sqnr_db": 21.782090319877287
+            },
+            "gain_db": 0.09403037056526387,
+            "mse_cut_pct": 2.1418586205089962,
+            "ip_gain_db": 8.438507476506803,
+            "ip_mse_cut_pct": 85.67319821518792
+          }
+        }
+      },
+      "v": {
+        "name": "qwen15b_L7_v",
+        "dim": 128,
+        "n_train": 2016,
+        "n_holdout_eval": 1008,
+        "query_mode": "none",
+        "eff_rank": 59.090835389333876,
+        "eff_rank_ratio": 0.4616471514791709,
+        "top16_var_frac": 0.5430502218810711,
+        "ledoit_wolf_alpha": 0.01688009749657052,
+        "rates": {
+          "1.0b": {
+            "iso_baseline": {
+              "codec": "E8Q_100b",
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "mse": 15.638155611373575,
+              "sqnr_db": 5.047240851484121
+            },
+            "ez_lattice": {
+              "schedule": "32d@NV_BW16_200b + 96d@NR16_050b | exact=144b (18B, 1.1250 bpd; meta=32b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 32,
+                  "width": 32,
+                  "codec": "NV_BW16_200b"
+                },
+                {
+                  "start": 32,
+                  "end": 128,
+                  "width": 96,
+                  "codec": "NR16_050b"
+                }
+              ],
+              "payload_bits_per_vec": 112,
+              "metadata_bits_per_vec": 32,
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "predicted_sqnr_db": 6.356410005604039,
+              "mse": 15.284126277705102,
+              "sqnr_db": 5.146689983400677
+            },
+            "gain_db": 0.0994491319165558,
+            "mse_cut_pct": 2.263881639667209
+          },
+          "2.0b": {
+            "iso_baseline": {
+              "codec": "NV_BW16_200b",
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "mse": 4.12111221029723,
+              "sqnr_db": 10.83895175794834
+            },
+            "ez_lattice": {
+              "schedule": "32d@NV_BW16_300b + 96d@NV_BW16_150b | exact=272b (34B, 2.1250 bpd; meta=32b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 32,
+                  "width": 32,
+                  "codec": "NV_BW16_300b"
+                },
+                {
+                  "start": 32,
+                  "end": 128,
+                  "width": 96,
+                  "codec": "NV_BW16_150b"
+                }
+              ],
+              "payload_bits_per_vec": 240,
+              "metadata_bits_per_vec": 32,
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "predicted_sqnr_db": 12.13782635450372,
+              "mse": 3.9130456206315354,
+              "sqnr_db": 11.063947043238775
+            },
+            "gain_db": 0.22499528529043467,
+            "mse_cut_pct": 5.048797000620575
+          }
+        }
+      }
+    },
+    "L14": {
+      "k_pre": {
+        "name": "qwen15b_L14_k_pre",
+        "dim": 128,
+        "n_train": 2016,
+        "n_holdout_eval": 1008,
+        "query_mode": "none",
+        "eff_rank": 18.41642243155479,
+        "eff_rank_ratio": 0.1438783002465218,
+        "top16_var_frac": 0.7855754944510256,
+        "ledoit_wolf_alpha": 0.002953221989200641,
+        "rates": {
+          "1.0b": {
+            "iso_baseline": {
+              "codec": "E8Q_100b",
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "mse": 146.85571410773906,
+              "sqnr_db": 4.9234198382912835
+            },
+            "ez_lattice": {
+              "schedule": "16d@TopScalar_4b + 32d@NV_BW16_150b + 80d@DROP_0b | exact=144b (18B, 1.1250 bpd; meta=32b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 16,
+                  "width": 16,
+                  "codec": "TopScalar_4b"
+                },
+                {
+                  "start": 16,
+                  "end": 48,
+                  "width": 32,
+                  "codec": "NV_BW16_150b"
+                },
+                {
+                  "start": 48,
+                  "end": 128,
+                  "width": 80,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 112,
+              "metadata_bits_per_vec": 32,
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "predicted_sqnr_db": 12.875632760786008,
+              "mse": 28.583544945237275,
+              "sqnr_db": 12.031167440633205
+            },
+            "gain_db": 7.107747602341921,
+            "mse_cut_pct": 80.53630727350026
+          },
+          "2.0b": {
+            "iso_baseline": {
+              "codec": "NV_BW16_200b",
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "mse": 38.65885132220914,
+              "sqnr_db": 10.71983887662935
+            },
+            "ez_lattice": {
+              "schedule": "48d@NV_BW16_400b + 32d@NV_BW16_150b + 48d@DROP_0b | exact=272b (34B, 2.1250 bpd; meta=32b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 48,
+                  "width": 48,
+                  "codec": "NV_BW16_400b"
+                },
+                {
+                  "start": 48,
+                  "end": 80,
+                  "width": 32,
+                  "codec": "NV_BW16_150b"
+                },
+                {
+                  "start": 80,
+                  "end": 128,
+                  "width": 48,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 240,
+              "metadata_bits_per_vec": 32,
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "predicted_sqnr_db": 18.84508394490048,
+              "mse": 7.720596973012231,
+              "sqnr_db": 17.71581951063782
+            },
+            "gain_db": 6.995980634008472,
+            "mse_cut_pct": 80.02890228511052
+          }
+        }
+      },
+      "k_post": {
+        "name": "qwen15b_L14_k_post",
+        "dim": 128,
+        "n_train": 2016,
+        "n_holdout_eval": 1008,
+        "query_mode": "none",
+        "eff_rank": 22.163571679283667,
+        "eff_rank_ratio": 0.17315290374440365,
+        "top16_var_frac": 0.7555756683034981,
+        "ledoit_wolf_alpha": 0.0035657997005140844,
+        "rates": {
+          "1.0b": {
+            "iso_baseline": {
+              "codec": "E8Q_100b",
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "mse": 145.67959562627226,
+              "sqnr_db": 4.958341067201196,
+              "ip_mse": 2289.749737912122,
+              "ip_sqnr_db": 8.647134191361891
+            },
+            "ez_lattice": {
+              "schedule": "16d@TopScalar_4b + 32d@NV_BW16_150b + 80d@DROP_0b | exact=144b (18B, 1.1250 bpd; meta=32b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 16,
+                  "width": 16,
+                  "codec": "TopScalar_4b"
+                },
+                {
+                  "start": 16,
+                  "end": 48,
+                  "width": 32,
+                  "codec": "NV_BW16_150b"
+                },
+                {
+                  "start": 48,
+                  "end": 128,
+                  "width": 80,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 112,
+              "metadata_bits_per_vec": 32,
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "predicted_sqnr_db": 11.422023075515899,
+              "mse": 38.14435314941143,
+              "sqnr_db": 10.778025794616395,
+              "ip_mse": 113.78727809269787,
+              "ip_sqnr_db": 21.68407728335168
+            },
+            "gain_db": 5.8196847274152,
+            "mse_cut_pct": 73.81626919993154,
+            "ip_gain_db": 13.036943091989789,
+            "ip_mse_cut_pct": 95.03058014556414
+          },
+          "2.0b": {
+            "iso_baseline": {
+              "codec": "NV_BW16_200b",
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "mse": 38.67794311465968,
+              "sqnr_db": 10.717694636743651,
+              "ip_mse": 243.10199294535724,
+              "ip_sqnr_db": 18.38712917921064
+            },
+            "ez_lattice": {
+              "schedule": "32d@NV_BW16_400b + 56d@NV_E8_200b + 40d@DROP_0b | exact=272b (34B, 2.1250 bpd; meta=32b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 32,
+                  "width": 32,
+                  "codec": "NV_BW16_400b"
+                },
+                {
+                  "start": 32,
+                  "end": 88,
+                  "width": 56,
+                  "codec": "NV_E8_200b"
+                },
+                {
+                  "start": 88,
+                  "end": 128,
+                  "width": 40,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 240,
+              "metadata_bits_per_vec": 32,
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "predicted_sqnr_db": 16.465947898251112,
+              "mse": 11.691735559494425,
+              "sqnr_db": 15.913538499634301,
+              "ip_mse": 40.52343641829607,
+              "ip_sqnr_db": 26.16795170363648
+            },
+            "gain_db": 5.19584386289065,
+            "mse_cut_pct": 69.7715684496598,
+            "ip_gain_db": 7.78082252442584,
+            "ip_mse_cut_pct": 83.33068522913976
+          }
+        }
+      },
+      "k_post_query_weighted": {
+        "name": "qwen15b_L14_k_post_qw",
+        "dim": 128,
+        "n_train": 2016,
+        "n_holdout_eval": 1008,
+        "query_mode": "biorthogonal",
+        "eff_rank": 1.5661708649846504,
+        "eff_rank_ratio": 0.012235709882692581,
+        "top16_var_frac": 0.987002736393813,
+        "ledoit_wolf_alpha": 0.0035657997005140844,
+        "rates": {
+          "1.0b": {
+            "iso_baseline": {
+              "codec": "E8Q_100b",
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "mse": 145.67959562627226,
+              "sqnr_db": 4.958341067201196,
+              "ip_mse": 2289.749737912122,
+              "ip_sqnr_db": 8.647134191361891
+            },
+            "ez_lattice": {
+              "schedule": "8d@TopScalar_8b + 24d@NV_E8_200b + 96d@DROP_0b | exact=144b (18B, 1.1250 bpd; meta=32b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 8,
+                  "width": 8,
+                  "codec": "TopScalar_8b"
+                },
+                {
+                  "start": 8,
+                  "end": 32,
+                  "width": 24,
+                  "codec": "NV_E8_200b"
+                },
+                {
+                  "start": 32,
+                  "end": 128,
+                  "width": 96,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 112,
+              "metadata_bits_per_vec": 32,
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "predicted_sqnr_db": 23.3566053391927,
+              "mse": 68.67709435366929,
+              "sqnr_db": 8.224209216114238,
+              "ip_mse": 98.39047487878348,
+              "ip_sqnr_db": 22.315483804313445
+            },
+            "gain_db": 3.265868148913042,
+            "mse_cut_pct": 52.857437544064766,
+            "ip_gain_db": 13.668349612951554,
+            "ip_mse_cut_pct": 95.70300311646723
+          },
+          "2.0b": {
+            "iso_baseline": {
+              "codec": "NV_BW16_200b",
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "mse": 38.67794311465968,
+              "sqnr_db": 10.717694636743651,
+              "ip_mse": 243.10199294535724,
+              "ip_sqnr_db": 18.38712917921064
+            },
+            "ez_lattice": {
+              "schedule": "8d@TopScalar_8b + 32d@NV_BW16_400b + 16d@NV_BW16_200b + 72d@DROP_0b | exact=272b (34B, 2.1250 bpd; meta=48b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 8,
+                  "width": 8,
+                  "codec": "TopScalar_8b"
+                },
+                {
+                  "start": 8,
+                  "end": 40,
+                  "width": 32,
+                  "codec": "NV_BW16_400b"
+                },
+                {
+                  "start": 40,
+                  "end": 56,
+                  "width": 16,
+                  "codec": "NV_BW16_200b"
+                },
+                {
+                  "start": 56,
+                  "end": 128,
+                  "width": 72,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 224,
+              "metadata_bits_per_vec": 48,
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "predicted_sqnr_db": 31.67980676120891,
+              "mse": 20.413096056723393,
+              "sqnr_db": 13.493239547971754,
+              "ip_mse": 13.05777382665625,
+              "ip_sqnr_db": 31.086322951858808
+            },
+            "gain_db": 2.7755449112281028,
+            "mse_cut_pct": 47.222901703409256,
+            "ip_gain_db": 12.699193772648169,
+            "ip_mse_cut_pct": 94.62868499412454
+          }
+        }
+      },
+      "v": {
+        "name": "qwen15b_L14_v",
+        "dim": 128,
+        "n_train": 2016,
+        "n_holdout_eval": 1008,
+        "query_mode": "none",
+        "eff_rank": 39.28974292211675,
+        "eff_rank_ratio": 0.3069511165790371,
+        "top16_var_frac": 0.6276940382465781,
+        "ledoit_wolf_alpha": 0.005839642173090842,
+        "rates": {
+          "1.0b": {
+            "iso_baseline": {
+              "codec": "E8Q_100b",
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "mse": 30.78382187832026,
+              "sqnr_db": 5.004079278111174
+            },
+            "ez_lattice": {
+              "schedule": "32d@NV_BW16_200b + 96d@NR16_050b | exact=144b (18B, 1.1250 bpd; meta=32b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 32,
+                  "width": 32,
+                  "codec": "NV_BW16_200b"
+                },
+                {
+                  "start": 32,
+                  "end": 128,
+                  "width": 96,
+                  "codec": "NR16_050b"
+                }
+              ],
+              "payload_bits_per_vec": 112,
+              "metadata_bits_per_vec": 32,
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "predicted_sqnr_db": 7.062073445534317,
+              "mse": 21.307650213049907,
+              "sqnr_db": 6.601949064751303
+            },
+            "gain_db": 1.5978697866401292,
+            "mse_cut_pct": 30.78296029234765
+          },
+          "2.0b": {
+            "iso_baseline": {
+              "codec": "NV_BW16_200b",
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "mse": 8.161024434577662,
+              "sqnr_db": 10.769857870961301
+            },
+            "ez_lattice": {
+              "schedule": "32d@NV_BW16_300b + 96d@NV_BW16_150b | exact=272b (34B, 2.1250 bpd; meta=32b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 32,
+                  "width": 32,
+                  "codec": "NV_BW16_300b"
+                },
+                {
+                  "start": 32,
+                  "end": 128,
+                  "width": 96,
+                  "codec": "NV_BW16_150b"
+                }
+              ],
+              "payload_bits_per_vec": 240,
+              "metadata_bits_per_vec": 32,
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "predicted_sqnr_db": 12.770516832287726,
+              "mse": 5.674737456094496,
+              "sqnr_db": 12.347846917276
+            },
+            "gain_db": 1.5779890463146984,
+            "mse_cut_pct": 30.46537843887528
+          }
+        }
+      }
+    },
+    "L21": {
+      "k_pre": {
+        "name": "qwen15b_L21_k_pre",
+        "dim": 128,
+        "n_train": 2016,
+        "n_holdout_eval": 1008,
+        "query_mode": "none",
+        "eff_rank": 5.941117240897856,
+        "eff_rank_ratio": 0.0464149784445145,
+        "top16_var_frac": 0.8976097792037051,
+        "ledoit_wolf_alpha": 0.000630244287020648,
+        "rates": {
+          "1.0b": {
+            "iso_baseline": {
+              "codec": "E8Q_100b",
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "mse": 114.69672971368102,
+              "sqnr_db": 5.123798274124665
+            },
+            "ez_lattice": {
+              "schedule": "16d@TopScalar_4b + 32d@NV_BW16_150b + 80d@DROP_0b | exact=144b (18B, 1.1250 bpd; meta=32b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 16,
+                  "width": 16,
+                  "codec": "TopScalar_4b"
+                },
+                {
+                  "start": 16,
+                  "end": 48,
+                  "width": 32,
+                  "codec": "NV_BW16_150b"
+                },
+                {
+                  "start": 48,
+                  "end": 128,
+                  "width": 80,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 112,
+              "metadata_bits_per_vec": 32,
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "predicted_sqnr_db": 13.601928934715119,
+              "mse": 26.522046232558054,
+              "sqnr_db": 11.48323834911752
+            },
+            "gain_db": 6.359440074992856,
+            "mse_cut_pct": 76.87637101880289
+          },
+          "2.0b": {
+            "iso_baseline": {
+              "codec": "NV_BW16_200b",
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "mse": 30.763224159912987,
+              "sqnr_db": 10.83899012651532
+            },
+            "ez_lattice": {
+              "schedule": "8d@TopScalar_4b + 32d@NV_BW16_300b + 64d@NV_BW16_150b + 24d@DROP_0b | exact=272b (34B, 2.1250 bpd; meta=48b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 8,
+                  "width": 8,
+                  "codec": "TopScalar_4b"
+                },
+                {
+                  "start": 8,
+                  "end": 40,
+                  "width": 32,
+                  "codec": "NV_BW16_300b"
+                },
+                {
+                  "start": 40,
+                  "end": 104,
+                  "width": 64,
+                  "codec": "NV_BW16_150b"
+                },
+                {
+                  "start": 104,
+                  "end": 128,
+                  "width": 24,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 224,
+              "metadata_bits_per_vec": 48,
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "predicted_sqnr_db": 18.391743497453888,
+              "mse": 7.784314576992264,
+              "sqnr_db": 16.807104845133914
+            },
+            "gain_db": 5.968114718618594,
+            "mse_cut_pct": 74.6960379168063
+          }
+        }
+      },
+      "k_post": {
+        "name": "qwen15b_L21_k_post",
+        "dim": 128,
+        "n_train": 2016,
+        "n_holdout_eval": 1008,
+        "query_mode": "none",
+        "eff_rank": 10.591468512682772,
+        "eff_rank_ratio": 0.08274584775533415,
+        "top16_var_frac": 0.8173415548289196,
+        "ledoit_wolf_alpha": 0.0010452447060176912,
+        "rates": {
+          "1.0b": {
+            "iso_baseline": {
+              "codec": "E8Q_100b",
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "mse": 116.92023191917329,
+              "sqnr_db": 5.040411959655495,
+              "ip_mse": 418.39988435277326,
+              "ip_sqnr_db": 5.795193316308241
+            },
+            "ez_lattice": {
+              "schedule": "8d@TopScalar_4b + 48d@NV_BW16_150b + 72d@DROP_0b | exact=136b (17B, 1.0625 bpd; meta=32b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 8,
+                  "width": 8,
+                  "codec": "TopScalar_4b"
+                },
+                {
+                  "start": 8,
+                  "end": 56,
+                  "width": 48,
+                  "codec": "NV_BW16_150b"
+                },
+                {
+                  "start": 56,
+                  "end": 128,
+                  "width": 72,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 104,
+              "metadata_bits_per_vec": 32,
+              "total_bits_per_vec": 136,
+              "total_bytes_per_vec": 17,
+              "effective_bpd": 1.0625,
+              "predicted_sqnr_db": 10.51615219976445,
+              "mse": 44.22996698959425,
+              "sqnr_db": 9.262142488640015,
+              "ip_mse": 105.14134642753972,
+              "ip_sqnr_db": 11.793373532081644
+            },
+            "gain_db": 4.221730528984519,
+            "mse_cut_pct": 62.17081828902774,
+            "ip_gain_db": 5.998180215773402,
+            "ip_mse_cut_pct": 74.87060815272837
+          },
+          "2.0b": {
+            "iso_baseline": {
+              "codec": "NV_BW16_200b",
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "mse": 30.738883663607698,
+              "sqnr_db": 10.842427728187873,
+              "ip_mse": 103.38692661349091,
+              "ip_sqnr_db": 11.86645262217514
+            },
+            "ez_lattice": {
+              "schedule": "16d@TopScalar_4b + 16d@NV_BW16_250b + 80d@NV_BW16_150b + 16d@DROP_0b | exact=272b (34B, 2.1250 bpd; meta=48b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 16,
+                  "width": 16,
+                  "codec": "TopScalar_4b"
+                },
+                {
+                  "start": 16,
+                  "end": 32,
+                  "width": 16,
+                  "codec": "NV_BW16_250b"
+                },
+                {
+                  "start": 32,
+                  "end": 112,
+                  "width": 80,
+                  "codec": "NV_BW16_150b"
+                },
+                {
+                  "start": 112,
+                  "end": 128,
+                  "width": 16,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 224,
+              "metadata_bits_per_vec": 48,
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "predicted_sqnr_db": 15.72305319093497,
+              "mse": 17.075615531357784,
+              "sqnr_db": 13.39554496286297,
+              "ip_mse": 50.87466420301691,
+              "ip_sqnr_db": 14.94609331756931
+            },
+            "gain_db": 2.5531172346750974,
+            "mse_cut_pct": 44.449461085752105,
+            "ip_gain_db": 3.07964069539417,
+            "ip_mse_cut_pct": 50.79197547557401
+          }
+        }
+      },
+      "k_post_query_weighted": {
+        "name": "qwen15b_L21_k_post_qw",
+        "dim": 128,
+        "n_train": 2016,
+        "n_holdout_eval": 1008,
+        "query_mode": "biorthogonal",
+        "eff_rank": 2.0811847720389696,
+        "eff_rank_ratio": 0.01625925603155445,
+        "top16_var_frac": 0.9815615264693137,
+        "ledoit_wolf_alpha": 0.0010452447060176912,
+        "rates": {
+          "1.0b": {
+            "iso_baseline": {
+              "codec": "E8Q_100b",
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "mse": 116.92023191917329,
+              "sqnr_db": 5.040411959655495,
+              "ip_mse": 418.39988435277326,
+              "ip_sqnr_db": 5.795193316308241
+            },
+            "ez_lattice": {
+              "schedule": "8d@TopScalar_8b + 32d@NV_BW16_150b + 88d@DROP_0b | exact=144b (18B, 1.1250 bpd; meta=32b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 8,
+                  "width": 8,
+                  "codec": "TopScalar_8b"
+                },
+                {
+                  "start": 8,
+                  "end": 40,
+                  "width": 32,
+                  "codec": "NV_BW16_150b"
+                },
+                {
+                  "start": 40,
+                  "end": 128,
+                  "width": 88,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 112,
+              "metadata_bits_per_vec": 32,
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "predicted_sqnr_db": 19.815302469204994,
+              "mse": 64.535464052749,
+              "sqnr_db": 7.621324268369185,
+              "ip_mse": 42.29530257017181,
+              "ip_sqnr_db": 15.748187513070196
+            },
+            "gain_db": 2.58091230871369,
+            "mse_cut_pct": 44.80385217045906,
+            "ip_gain_db": 9.952994196761955,
+            "ip_mse_cut_pct": 89.89117727993667
+          },
+          "2.0b": {
+            "iso_baseline": {
+              "codec": "NV_BW16_200b",
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "mse": 30.738883663607698,
+              "sqnr_db": 10.842427728187873,
+              "ip_mse": 103.38692661349091,
+              "ip_sqnr_db": 11.86645262217514
+            },
+            "ez_lattice": {
+              "schedule": "8d@TopScalar_8b + 16d@NV_BW16_400b + 64d@NV_BW16_150b + 40d@DROP_0b | exact=272b (34B, 2.1250 bpd; meta=48b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 8,
+                  "width": 8,
+                  "codec": "TopScalar_8b"
+                },
+                {
+                  "start": 8,
+                  "end": 24,
+                  "width": 16,
+                  "codec": "NV_BW16_400b"
+                },
+                {
+                  "start": 24,
+                  "end": 88,
+                  "width": 64,
+                  "codec": "NV_BW16_150b"
+                },
+                {
+                  "start": 88,
+                  "end": 128,
+                  "width": 40,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 224,
+              "metadata_bits_per_vec": 48,
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "predicted_sqnr_db": 25.312703396767077,
+              "mse": 25.946563952365445,
+              "sqnr_db": 11.578510107957056,
+              "ip_mse": 14.105911747239405,
+              "ip_sqnr_db": 20.51709725068873
+            },
+            "gain_db": 0.7360823797691829,
+            "mse_cut_pct": 15.590415591168538,
+            "ip_gain_db": 8.650644628513591,
+            "ip_mse_cut_pct": 86.35619395092964
+          }
+        }
+      },
+      "v": {
+        "name": "qwen15b_L21_v",
+        "dim": 128,
+        "n_train": 2016,
+        "n_holdout_eval": 1008,
+        "query_mode": "none",
+        "eff_rank": 25.235754898447713,
+        "eff_rank_ratio": 0.19715433514412276,
+        "top16_var_frac": 0.6671246564101001,
+        "ledoit_wolf_alpha": 0.0025682440726178426,
+        "rates": {
+          "1.0b": {
+            "iso_baseline": {
+              "codec": "E8Q_100b",
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "mse": 35.5170964937776,
+              "sqnr_db": 4.939790331409466
+            },
+            "ez_lattice": {
+              "schedule": "32d@NV_BW16_200b + 96d@NR16_050b | exact=144b (18B, 1.1250 bpd; meta=32b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 32,
+                  "width": 32,
+                  "codec": "NV_BW16_200b"
+                },
+                {
+                  "start": 32,
+                  "end": 128,
+                  "width": 96,
+                  "codec": "NR16_050b"
+                }
+              ],
+              "payload_bits_per_vec": 112,
+              "metadata_bits_per_vec": 32,
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "predicted_sqnr_db": 7.079380126832351,
+              "mse": 33.257117690140795,
+              "sqnr_db": 5.225318810098872
+            },
+            "gain_db": 0.2855284786894057,
+            "mse_cut_pct": 6.363073073928616
+          },
+          "2.0b": {
+            "iso_baseline": {
+              "codec": "NV_BW16_200b",
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "mse": 9.448679402961945,
+              "sqnr_db": 10.690453748515623
+            },
+            "ez_lattice": {
+              "schedule": "16d@TopScalar_4b + 112d@NV_BW16_150b | exact=264b (33B, 2.0625 bpd; meta=32b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 16,
+                  "width": 16,
+                  "codec": "TopScalar_4b"
+                },
+                {
+                  "start": 16,
+                  "end": 128,
+                  "width": 112,
+                  "codec": "NV_BW16_150b"
+                }
+              ],
+              "payload_bits_per_vec": 232,
+              "metadata_bits_per_vec": 32,
+              "total_bits_per_vec": 264,
+              "total_bytes_per_vec": 33,
+              "effective_bpd": 2.0625,
+              "predicted_sqnr_db": 12.961776890907002,
+              "mse": 9.871590009027333,
+              "sqnr_db": 10.500293785603771
+            },
+            "gain_db": -0.1901599629118511,
+            "mse_cut_pct": -4.475869992295589
+          }
+        }
+      }
+    },
+    "L27": {
+      "k_pre": {
+        "name": "qwen15b_L27_k_pre",
+        "dim": 128,
+        "n_train": 2016,
+        "n_holdout_eval": 1008,
+        "query_mode": "none",
+        "eff_rank": 7.832001179996954,
+        "eff_rank_ratio": 0.061187509218726205,
+        "top16_var_frac": 0.8782708122605906,
+        "ledoit_wolf_alpha": 0.0009453308165847803,
+        "rates": {
+          "1.0b": {
+            "iso_baseline": {
+              "codec": "E8Q_100b",
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "mse": 74.53124291425448,
+              "sqnr_db": 4.861102709788273
+            },
+            "ez_lattice": {
+              "schedule": "16d@TopScalar_4b + 32d@NV_BW16_150b + 80d@DROP_0b | exact=144b (18B, 1.1250 bpd; meta=32b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 16,
+                  "width": 16,
+                  "codec": "TopScalar_4b"
+                },
+                {
+                  "start": 16,
+                  "end": 48,
+                  "width": 32,
+                  "codec": "NV_BW16_150b"
+                },
+                {
+                  "start": 48,
+                  "end": 128,
+                  "width": 80,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 112,
+              "metadata_bits_per_vec": 32,
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "predicted_sqnr_db": 14.787013989823523,
+              "mse": 12.106234005629533,
+              "sqnr_db": 12.754395704587893
+            },
+            "gain_db": 7.893292994799619,
+            "mse_cut_pct": 83.75683333289192
+          },
+          "2.0b": {
+            "iso_baseline": {
+              "codec": "NV_BW16_200b",
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "mse": 18.90641249534835,
+              "sqnr_db": 10.81839505757641
+            },
+            "ez_lattice": {
+              "schedule": "8d@TopScalar_8b + 32d@NV_BW16_300b + 32d@NV_BW16_200b + 56d@DROP_0b | exact=272b (34B, 2.1250 bpd; meta=48b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 8,
+                  "width": 8,
+                  "codec": "TopScalar_8b"
+                },
+                {
+                  "start": 8,
+                  "end": 40,
+                  "width": 32,
+                  "codec": "NV_BW16_300b"
+                },
+                {
+                  "start": 40,
+                  "end": 72,
+                  "width": 32,
+                  "codec": "NV_BW16_200b"
+                },
+                {
+                  "start": 72,
+                  "end": 128,
+                  "width": 56,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 224,
+              "metadata_bits_per_vec": 48,
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "predicted_sqnr_db": 20.813132477984283,
+              "mse": 2.3387825257684645,
+              "sqnr_db": 19.894587944035045
+            },
+            "gain_db": 9.076192886458635,
+            "mse_cut_pct": 87.62968634930668
+          }
+        }
+      },
+      "k_post": {
+        "name": "qwen15b_L27_k_post",
+        "dim": 128,
+        "n_train": 2016,
+        "n_holdout_eval": 1008,
+        "query_mode": "none",
+        "eff_rank": 9.975554618329344,
+        "eff_rank_ratio": 0.077934020455698,
+        "top16_var_frac": 0.8418029656020689,
+        "ledoit_wolf_alpha": 0.0011269891069733973,
+        "rates": {
+          "1.0b": {
+            "iso_baseline": {
+              "codec": "E8Q_100b",
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "mse": 73.05023894059772,
+              "sqnr_db": 4.9482699553032985,
+              "ip_mse": 299.6169083009371,
+              "ip_sqnr_db": 6.893944469648004
+            },
+            "ez_lattice": {
+              "schedule": "16d@TopScalar_4b + 32d@NV_BW16_150b + 80d@DROP_0b | exact=144b (18B, 1.1250 bpd; meta=32b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 16,
+                  "width": 16,
+                  "codec": "TopScalar_4b"
+                },
+                {
+                  "start": 16,
+                  "end": 48,
+                  "width": 32,
+                  "codec": "NV_BW16_150b"
+                },
+                {
+                  "start": 48,
+                  "end": 128,
+                  "width": 80,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 112,
+              "metadata_bits_per_vec": 32,
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "predicted_sqnr_db": 12.512925135756063,
+              "mse": 17.41926800863495,
+              "sqnr_db": 11.174187351800178,
+              "ip_mse": 33.25531964110663,
+              "ip_sqnr_db": 16.440996387422985
+            },
+            "gain_db": 6.22591739649688,
+            "mse_cut_pct": 76.15439968266253,
+            "ip_gain_db": 9.54705191777498,
+            "ip_mse_cut_pct": 88.90071997949303
+          },
+          "2.0b": {
+            "iso_baseline": {
+              "codec": "NV_BW16_200b",
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "mse": 18.908453715655618,
+              "sqnr_db": 10.817926215203164,
+              "ip_mse": 36.62746499922183,
+              "ip_sqnr_db": 16.021539032347786
+            },
+            "ez_lattice": {
+              "schedule": "8d@TopScalar_4b + 32d@NV_BW16_300b + 64d@NV_BW16_150b + 24d@DROP_0b | exact=272b (34B, 2.1250 bpd; meta=48b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 8,
+                  "width": 8,
+                  "codec": "TopScalar_4b"
+                },
+                {
+                  "start": 8,
+                  "end": 40,
+                  "width": 32,
+                  "codec": "NV_BW16_300b"
+                },
+                {
+                  "start": 40,
+                  "end": 104,
+                  "width": 64,
+                  "codec": "NV_BW16_150b"
+                },
+                {
+                  "start": 104,
+                  "end": 128,
+                  "width": 24,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 224,
+              "metadata_bits_per_vec": 48,
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "predicted_sqnr_db": 17.69946121602392,
+              "mse": 4.989111937795513,
+              "sqnr_db": 16.60425388279628,
+              "ip_mse": 14.618690464559178,
+              "ip_sqnr_db": 20.01052294785143
+            },
+            "gain_db": 5.786327667593115,
+            "mse_cut_pct": 73.61438427054094,
+            "ip_gain_db": 3.9889839155036455,
+            "ip_mse_cut_pct": 60.08817300113518
+          }
+        }
+      },
+      "k_post_query_weighted": {
+        "name": "qwen15b_L27_k_post_qw",
+        "dim": 128,
+        "n_train": 2016,
+        "n_holdout_eval": 1008,
+        "query_mode": "biorthogonal",
+        "eff_rank": 2.4386881311943065,
+        "eff_rank_ratio": 0.01905225102495552,
+        "top16_var_frac": 0.9799496515838219,
+        "ledoit_wolf_alpha": 0.0011269891069733973,
+        "rates": {
+          "1.0b": {
+            "iso_baseline": {
+              "codec": "E8Q_100b",
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "mse": 73.05023894059772,
+              "sqnr_db": 4.9482699553032985,
+              "ip_mse": 299.6169083009371,
+              "ip_sqnr_db": 6.893944469648004
+            },
+            "ez_lattice": {
+              "schedule": "8d@TopScalar_8b + 24d@NV_E8_200b + 96d@DROP_0b | exact=144b (18B, 1.1250 bpd; meta=32b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 8,
+                  "width": 8,
+                  "codec": "TopScalar_8b"
+                },
+                {
+                  "start": 8,
+                  "end": 32,
+                  "width": 24,
+                  "codec": "NV_E8_200b"
+                },
+                {
+                  "start": 32,
+                  "end": 128,
+                  "width": 96,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 112,
+              "metadata_bits_per_vec": 32,
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "predicted_sqnr_db": 21.1212124266893,
+              "mse": 30.03870957758638,
+              "sqnr_db": 8.807673643120125,
+              "ip_mse": 15.650510675438177,
+              "ip_sqnr_db": 19.71432252130725
+            },
+            "gain_db": 3.859403687816827,
+            "mse_cut_pct": 58.87938217147659,
+            "ip_gain_db": 12.820378051659244,
+            "ip_mse_cut_pct": 94.77649283406973
+          },
+          "2.0b": {
+            "iso_baseline": {
+              "codec": "NV_BW16_200b",
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "mse": 18.908453715655618,
+              "sqnr_db": 10.817926215203164,
+              "ip_mse": 36.62746499922183,
+              "ip_sqnr_db": 16.021539032347786
+            },
+            "ez_lattice": {
+              "schedule": "8d@TopScalar_8b + 32d@NV_BW16_400b + 32d@E8Q_100b + 56d@DROP_0b | exact=272b (34B, 2.1250 bpd; meta=48b)",
+              "cv_fallback_to_uniform": false,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 8,
+                  "width": 8,
+                  "codec": "TopScalar_8b"
+                },
+                {
+                  "start": 8,
+                  "end": 40,
+                  "width": 32,
+                  "codec": "NV_BW16_400b"
+                },
+                {
+                  "start": 40,
+                  "end": 72,
+                  "width": 32,
+                  "codec": "E8Q_100b"
+                },
+                {
+                  "start": 72,
+                  "end": 128,
+                  "width": 56,
+                  "codec": "DROP_0b"
+                }
+              ],
+              "payload_bits_per_vec": 224,
+              "metadata_bits_per_vec": 48,
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "predicted_sqnr_db": 29.611694706593315,
+              "mse": 9.522646398135503,
+              "sqnr_db": 13.79690978250711,
+              "ip_mse": 2.5085654925842777,
+              "ip_sqnr_db": 27.665353213617763
+            },
+            "gain_db": 2.9789835673039455,
+            "mse_cut_pct": 49.63815369920469,
+            "ip_gain_db": 11.643814181269978,
+            "ip_mse_cut_pct": 93.15113537713414
+          }
+        }
+      },
+      "v": {
+        "name": "qwen15b_L27_v",
+        "dim": 128,
+        "n_train": 2016,
+        "n_holdout_eval": 1008,
+        "query_mode": "none",
+        "eff_rank": 82.71398837122827,
+        "eff_rank_ratio": 0.6462030341502208,
+        "top16_var_frac": 0.4071503251273932,
+        "ledoit_wolf_alpha": 0.05567553556173259,
+        "rates": {
+          "1.0b": {
+            "iso_baseline": {
+              "codec": "E8Q_100b",
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "mse": 284.5047729843092,
+              "sqnr_db": 5.015501027261344
+            },
+            "ez_lattice": {
+              "schedule": "128d@E8Q_100b | exact=144b (18B, 1.1250 bpd; meta=16b)",
+              "cv_fallback_to_uniform": true,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 128,
+                  "width": 128,
+                  "codec": "E8Q_100b"
+                }
+              ],
+              "payload_bits_per_vec": 128,
+              "metadata_bits_per_vec": 16,
+              "total_bits_per_vec": 144,
+              "total_bytes_per_vec": 18,
+              "effective_bpd": 1.125,
+              "predicted_sqnr_db": 5.099440183743555,
+              "mse": 283.9537936013393,
+              "sqnr_db": 5.023919842445581
+            },
+            "gain_db": 0.00841881518423726,
+            "mse_cut_pct": 0.19366261493275472
+          },
+          "2.0b": {
+            "iso_baseline": {
+              "codec": "NV_BW16_200b",
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "mse": 75.80917086888245,
+              "sqnr_db": 10.759179126932345
+            },
+            "ez_lattice": {
+              "schedule": "128d@NV_BW16_200b | exact=272b (34B, 2.1250 bpd; meta=16b)",
+              "cv_fallback_to_uniform": true,
+              "bands": [
+                {
+                  "start": 0,
+                  "end": 128,
+                  "width": 128,
+                  "codec": "NV_BW16_200b"
+                }
+              ],
+              "payload_bits_per_vec": 256,
+              "metadata_bits_per_vec": 16,
+              "total_bits_per_vec": 272,
+              "total_bytes_per_vec": 34,
+              "effective_bpd": 2.125,
+              "predicted_sqnr_db": 10.93198494140994,
+              "mse": 75.66363349039753,
+              "sqnr_db": 10.767524664615355
+            },
+            "gain_db": 0.008345537683009496,
+            "mse_cut_pct": 0.19197859153035068
+          }
+        }
+      }
+    }
+  },
+  "gates": {
+    "neg_control_max_drift_db": 0.0046511517950431625,
+    "neg_control_pass_le_005db": true,
+    "hippo_1b_gain_db": 9.304568891855425,
+    "gist_1b_gain_db": 13.651061815607168,
+    "openai_1b_gain_db": 4.838763111147945,
+    "colbert_1b_gain_db": 6.633090883249999,
+    "kv_post_k_min_1b_gain_db": 4.206820093878554,
+    "kv_v_min_1b_gain_db": 0.00841881518423726,
+    "kv_v_non_regression_pass": true,
+    "real_anisotropic_pass_ge_2db": true,
+    "all_algebraic_invariants_pass": true,
+    "gpu_vram_zero_pass": true,
+    "phase0_go": true
+  },
+  "elapsed_sec": 262.89
+}

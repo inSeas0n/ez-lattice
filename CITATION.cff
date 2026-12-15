@@ -1,0 +1,32 @@
+cff-version: 1.2.0
+message: "If you use EZ-Lattice, its formal Lean 4 proofs, or its AVX-512/CUDA kernels in your research or software, please cite it as below."
+title: "EZ-Lattice v1.0.0: Anisotropic SVD + Bin-Packed Mixed-Lattice Quantization & Covering-Bound Progressive Retrieval for ANNS/MaxSim and Long-Context LLM KV Cache"
+type: software
+authors:
+  - family-names: "Endres"
+    given-names: "Jordan D."
+    email: "jdendres93@gmail.com"
+    website: "https://jordanendres.com"
+    orcid: "https://orcid.org/0009-0007-1081-324X"
+version: "1.0.0"
+date-released: "2026-12-15"
+license: MIT
+repository-code: "https://github.com/inSeas0n/ez-lattice"
+url: "https://github.com/inSeas0n/ez-lattice"
+keywords:
+  - vector-quantization
+  - lattice-quantization
+  - anisotropic-svd
+  - extended-zador
+  - approximate-nearest-neighbors
+  - maxsim
+  - kv-cache-compression
+  - leech-lattice
+  - e8-lattice
+  - barnes-wall-lattice
+  - golay-code
+  - avx512
+  - gfni
+  - cuda
+  - lean4
+  - formal-verification

@@ -1,0 +1,79 @@
+[build-system]
+requires = ["setuptools>=75.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ez-lattice"
+version = "1.0.0"
+description = "Anisotropic SVD + Bin-Packed Mixed-Lattice Quantization & Covering-Bound Progressive Retrieval for ANNS/MaxSim and Long-Context LLM KV Cache"
+readme = "README.md"
+license = "MIT"
+authors = [
+    { name = "Jordan D. Endres", email = "jdendres93@gmail.com" },
+]
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.14",
+    "h5py>=3.12",
+    "sympy>=1.13",
+    "z3-solver>=4.13",
+    "torch>=2.15.0",
+    "transformers>=4.48",
+    "datasets>=3.0",
+    "safetensors>=0.4",
+    "accelerate>=1.0",
+    "einops>=0.8",
+]
+
+[project.urls]
+Homepage = "https://jordanendres.com"
+Repository = "https://github.com/inSeas0n/ez-lattice"
+Issues = "https://github.com/inSeas0n/ez-lattice/issues"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.11",
+    "ty>=0.0.1",
+    "nanobind>=2.4",
+    "scikit-build-core>=0.10",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu134"
+url = "https://download.pytorch.org/whl/cu134"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu134", marker = "sys_platform == 'win32'" }]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+src = ["src", "scripts", "proofs", "bench", "tests"]
+extend-exclude = ["build", "dist", "out", "data"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "PERF", "PIE", "PT", "RUF", "S", "TC"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*.py" = ["S101", "S603", "S607"]
+"proofs/**/*.py" = ["S101", "S603", "S607"]
+"scripts/*.py" = ["S101", "S603", "S607"]
+"bench/*.py" = ["S101", "S603", "S607"]
+
+[tool.ty.environment]
+python = ".venv"
+
+[tool.ty.src]
+exclude = ["build", "dist", "out", "data", ".pytest_cache"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "proofs/symbolic"]
+pythonpath = [".", "src"]
+cache_dir = "out/.pytest_cache"

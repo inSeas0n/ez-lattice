@@ -1,0 +1,35 @@
+{
+  "schema_version": "ez_lattice_holdout_v1",
+  "dataset": "colbert_maxsim",
+  "seed": 20261220,
+  "n_total": 1000,
+  "n_train": 500,
+  "n_holdout": 500,
+  "disjoint_verified": true,
+  "train_indices_sha256": "af2d8c7afe9f5ff00ceba761a1a308fdc67de963d2dde5e1ed31a4b9eff08e5e",
+  "holdout_indices_sha256": "aa6bf2d8e4699ad181c1a46441aa8481ac80f9e039562583b97573c794bbb108",
+  "train_preview_first8": [
+    0,
+    5,
+    6,
+    9,
+    10,
+    11,
+    16,
+    19
+  ],
+  "holdout_preview_first8": [
+    1,
+    2,
+    3,
+    4,
+    7,
+    8,
+    12,
+    13
+  ],
+  "dim": 96,
+  "metric": "maxsim",
+  "source": "cold_maxsim_ai-papers-rag.bin",
+  "colbert_128d_eval": true
+}

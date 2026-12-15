@@ -1,0 +1,157 @@
+{
+  "schema_version": "ez_lattice_symbolic_cert_v1",
+  "ez_convexity": {
+    "sympy_d2_factor_exact": true,
+    "z3_ez_strict_convex_decreasing": "unsat",
+    "z3_neg_control_dropped_curvature": "sat"
+  },
+  "schur_horn_and_ood": {
+    "z3_schur_horn_amgm_unsat": "unsat",
+    "z3_ood_logit_ceiling_unsat": "unsat",
+    "z3_ood_unguarded_neg_sat": "sat"
+  },
+  "voronoi_covering_ratios": {
+    "e8_rcov_sq_over_dmin_sq": "1/2",
+    "bw16_rcov_sq_over_dmin_sq": "3/4",
+    "leech24_rcov_sq_over_dmin_sq": "1/2",
+    "rho_sq": {
+      "E8": 2,
+      "BW16": 3,
+      "Leech24": 2
+    },
+    "r_unit_approx": {
+      "E8": 1.0,
+      "BW16": 1.4564753151219703,
+      "Leech24": 1.4142135623730951
+    },
+    "G_E8_exact": "929/12960",
+    "G_E8_shaping_gain_db": 0.6541
+  },
+  "metadata_exact_lower_hull": {
+    "palette_128d": {
+      "ref_dim": 128,
+      "on_lower_hull": [
+        {
+          "codec": "DROP_0b",
+          "eff_bpd": 0.0,
+          "psi": 1.0
+        },
+        {
+          "codec": "NR16_050b",
+          "eff_bpd": 0.625,
+          "psi": 0.56736
+        },
+        {
+          "codec": "E8Q_100b",
+          "eff_bpd": 1.125,
+          "psi": 0.30907
+        },
+        {
+          "codec": "NV_BW16_150b",
+          "eff_bpd": 1.625,
+          "psi": 0.14329
+        },
+        {
+          "codec": "HNV_BW16_2125b",
+          "eff_bpd": 2.25,
+          "psi": 0.06838
+        },
+        {
+          "codec": "HNV_E8_225b",
+          "eff_bpd": 2.375,
+          "psi": 0.06036
+        },
+        {
+          "codec": "NV_BW16_250b",
+          "eff_bpd": 2.625,
+          "psi": 0.04624
+        },
+        {
+          "codec": "NV_BW16_300b",
+          "eff_bpd": 3.125,
+          "psi": 0.02642
+        },
+        {
+          "codec": "NV_BW16_400b",
+          "eff_bpd": 4.125,
+          "psi": 0.00769
+        }
+      ],
+      "strictly_dominated_by_timeshare": [
+        {
+          "codec": "NV_E8_150b",
+          "eff_bpd": 1.625,
+          "psi": 0.15844
+        },
+        {
+          "codec": "NV_BW16_200b",
+          "eff_bpd": 2.125,
+          "psi": 0.08487
+        },
+        {
+          "codec": "NV_E8_200b",
+          "eff_bpd": 2.125,
+          "psi": 0.09144
+        },
+        {
+          "codec": "NV_E8_300b",
+          "eff_bpd": 3.125,
+          "psi": 0.02931
+        }
+      ]
+    },
+    "palette_768d": {
+      "ref_dim": 768,
+      "on_lower_hull": [
+        {
+          "codec": "DROP_0b",
+          "eff_bpd": 0.0,
+          "psi": 1.0
+        },
+        {
+          "codec": "GolayG24_050b",
+          "eff_bpd": 0.52083,
+          "psi": 0.5589
+        },
+        {
+          "codec": "LeechShape3_075b",
+          "eff_bpd": 0.77083,
+          "psi": 0.43615
+        },
+        {
+          "codec": "TwoGolay_100b",
+          "eff_bpd": 1.02083,
+          "psi": 0.31798
+        },
+        {
+          "codec": "NV_Leech24_200b",
+          "eff_bpd": 2.02083,
+          "psi": 0.07729
+        },
+        {
+          "codec": "HNV_Leech24_208b",
+          "eff_bpd": 2.10417,
+          "psi": 0.0673
+        },
+        {
+          "codec": "NV_Leech24_300b",
+          "eff_bpd": 3.02083,
+          "psi": 0.02329
+        },
+        {
+          "codec": "NV_Leech24_400b",
+          "eff_bpd": 4.02083,
+          "psi": 0.00714
+        }
+      ],
+      "strictly_dominated_by_timeshare": [
+        {
+          "codec": "GolayG8_033b",
+          "eff_bpd": 0.35417,
+          "psi": 0.70143
+        }
+      ]
+    }
+  },
+  "all_passed": true
+}

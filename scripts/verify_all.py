@@ -1,0 +1,326 @@
+#!/usr/bin/env python3
+"""Strictly read-only master verification suite for EZ-Lattice.
+
+Audits every formal, empirical, numerical, parity, and hygiene gate WITHOUT mutating
+the repository working tree (`dirty = 0`):
+  1. Pure Init-only Lean 4.37.0 positive proofs (0 Mathlib, 0 sorryAx, 0 native_decide, 0 grind)
+  2. >= 6 mandatory failing Lean negative controls (every file MUST exit rc=1)
+  3. Z3 QF_NRA + SymPy real-analytic certificates (--no-write)
+  4. Zero-#include wall on cuda/ez_lattice_sm89.cu
+  5. Sealed blind holdout manifest SHA-256 integrity
+  6. Phase 0, Suite A CPU, Phase 2A CUDA sm_89, and Suite B Qwen2.5-7B-Instruct result gates
+  7. SHA256SUMS.txt LF + cryptographic hash audit (when present)
+  8. Optional `--check-clean-git` assertion guaranteeing zero working-tree mutation
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+ALLOWED_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
+FORBIDDEN_LEAN_TOKENS = ("sorryAx", "native_decide", "Lean.ofReduceBool", "grind")
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def verify_lean_tower() -> dict[str, Any]:
+    lean_bin = shutil.which("lean") or shutil.which("lean.exe")
+    if lean_bin is None:
+        raise RuntimeError("lean executable not found on PATH")
+
+    pos_files = [
+        REPO_ROOT / "proofs" / "lean" / "EZLatticeAllocation.lean",
+        REPO_ROOT / "proofs" / "lean" / "CompositeBandBounds.lean",
+        REPO_ROOT / "proofs" / "lean" / "FusedBasisSafety.lean",
+    ]
+    pos_summary: dict[str, Any] = {}
+    total_theorems_audited = 0
+
+    for pf in pos_files:
+        src = pf.read_text(encoding="utf-8")
+        for line in src.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("import "):
+                raise RuntimeError(f"Wall #5 violated (non-Init import) in {pf.name}: {stripped}")
+            for bad in ("sorry", "admit", "native_decide", "Lean.ofReduceBool"):
+                if re.search(rf"\b{bad}\b", stripped) and not stripped.startswith(
+                    ("--", "/-", "*")
+                ):
+                    raise RuntimeError(f"Forbidden token '{bad}' in {pf.name}: {stripped}")
+        proc = subprocess.run(
+            [lean_bin, "-D", "warningAsError=true", "-D", "warn.sorry=true", str(pf)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"Lean positive proof FAILED ({pf.name}):\n{proc.stdout}\n{proc.stderr}"
+            )
+        combined = f"{proc.stdout}\n{proc.stderr}"
+        for bad in FORBIDDEN_LEAN_TOKENS:
+            if bad in combined:
+                raise RuntimeError(f"Forbidden axiom/token '{bad}' in Lean output of {pf.name}")
+
+        # Parse every `#print axioms` line
+        axiom_lines = [
+            ln
+            for ln in combined.splitlines()
+            if "depends on axioms:" in ln or "does not depend on any axioms" in ln
+        ]
+        if not axiom_lines:
+            raise RuntimeError(f"No #print axioms output found in {pf.name}")
+        for ln in axiom_lines:
+            m = re.search(r"depends on axioms:\s*\[([^\]]*)\]", ln)
+            if m:
+                used = {a.strip() for a in m.group(1).split(",") if a.strip()}
+                extra = used - ALLOWED_AXIOMS
+                if extra:
+                    raise RuntimeError(f"Disallowed axioms {extra} in {pf.name}: {ln}")
+        total_theorems_audited += len(axiom_lines)
+        pos_summary[pf.name] = {"rc": 0, "audited_theorems": len(axiom_lines)}
+
+    neg_dir = REPO_ROOT / "proofs" / "lean" / "neg"
+    neg_files = sorted(neg_dir.glob("*.lean"))
+    if len(neg_files) < 6:
+        raise RuntimeError(f"Expected >= 6 failing negative controls, found {len(neg_files)}")
+    neg_summary: dict[str, int] = {}
+    for nf in neg_files:
+        proc = subprocess.run(
+            [lean_bin, "-D", "warningAsError=true", "-D", "warn.sorry=true", str(nf)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+        if proc.returncode != 1:
+            raise RuntimeError(f"Negative control {nf.name} MUST exit 1, got rc={proc.returncode}")
+        neg_summary[nf.name] = proc.returncode
+
+    return {
+        "positive_files": pos_summary,
+        "total_audited_theorems": total_theorems_audited,
+        "negative_controls": neg_summary,
+        "negative_count": len(neg_files),
+    }
+
+
+def verify_symbolic_z3() -> dict[str, Any]:
+    env = os.environ.copy()
+    env["CUDA_VISIBLE_DEVICES"] = "-1"
+    env["PYTHONUTF8"] = "1"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "proofs" / "symbolic" / "verify_ez_analytic.py"),
+            "--no-write",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=env,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"Z3/SymPy verification failed:\n{proc.stdout}\n{proc.stderr}")
+    data = json.loads(proc.stdout)
+    if not data.get("all_passed"):
+        raise RuntimeError("Z3/SymPy certificate returned all_passed != True")
+    return {"all_passed": True, "ez_convexity": data["ez_convexity"]}
+
+
+def verify_cuda_zero_includes() -> dict[str, Any]:
+    cu = REPO_ROOT / "cuda" / "ez_lattice_sm89.cu"
+    if not cu.exists():
+        raise FileNotFoundError(f"Missing CUDA source: {cu}")
+    for i, line in enumerate(cu.read_text(encoding="utf-8").splitlines(), 1):
+        if line.lstrip().startswith("#include"):
+            raise RuntimeError(f"Wall #4 violated at {cu.name}:{i}: {line}")
+    return {"zero_includes": True, "bytes": cu.stat().st_size}
+
+
+def verify_holdout_manifests() -> dict[str, Any]:
+    idx_p = REPO_ROOT / "results" / "holdout_manifests" / "INDEX.json"
+    if not idx_p.exists():
+        raise FileNotFoundError(f"Missing holdout manifest index: {idx_p}")
+    idx = json.loads(idx_p.read_text(encoding="utf-8"))
+    for fname, expected_sha in idx["manifests"].items():
+        fp = idx_p.parent / fname
+        if not fp.exists():
+            raise FileNotFoundError(f"Missing sealed manifest: {fp}")
+        got = _sha256_file(fp)
+        if got != expected_sha:
+            raise RuntimeError(
+                f"Holdout manifest SHA-256 mismatch on {fname}: {got} != {expected_sha}"
+            )
+    return {
+        "manifests_verified": len(idx["manifests"]),
+        "sealed_before_svd_fit": bool(idx.get("sealed_before_svd_fit")),
+    }
+
+
+def verify_empirical_results() -> dict[str, Any]:
+    out: dict[str, Any] = {}
+
+    # Phase 0
+    p0_path = REPO_ROOT / "results" / "phase0_falsification.json"
+    if p0_path.exists():
+        p0 = json.loads(p0_path.read_text(encoding="utf-8"))
+        g = p0["gates"]
+        if not g.get("phase0_go"):
+            raise RuntimeError(f"Phase 0 gate failed: {g}")
+        if float(g["neg_control_max_drift_db"]) > 0.05:
+            raise RuntimeError(f"Negative control drift > 0.05 dB: {g['neg_control_max_drift_db']}")
+        out["phase0"] = {
+            "phase0_go": True,
+            "neg_control_max_drift_db": g["neg_control_max_drift_db"],
+        }
+
+    # Suite A CPU
+    sa_path = REPO_ROOT / "results" / "suite_a_cpu_results.json"
+    if sa_path.exists():
+        sa = json.loads(sa_path.read_text(encoding="utf-8"))
+        for ds_name, ds_val in sa["datasets"].items():
+            if "rates" in ds_val:
+                for rl, rv in ds_val["rates"].items():
+                    ez = rv["methods"]["ez_lattice"]
+                    if float(ez.get("capcover_fnr", 0.0)) != 0.0:
+                        raise RuntimeError(
+                            f"CapCover FNR != 0 on {ds_name} {rl}: {ez['capcover_fnr']}"
+                        )
+                    if float(ez.get("lb_viol_exact_rate", 0.0)) != 0.0:
+                        raise RuntimeError(
+                            f"LBviol exact != 0 on {ds_name} {rl}: {ez['lb_viol_exact_rate']}"
+                        )
+        out["suite_a_cpu"] = {
+            "datasets_verified": len(sa["datasets"]),
+            "capcover_fnr_all_zero": True,
+        }
+
+    # Phase 2A CUDA sm_89
+    p2a_path = REPO_ROOT / "results" / "phase2_cuda_sm89_results.json"
+    if p2a_path.exists():
+        p2a = json.loads(p2a_path.read_text(encoding="utf-8"))
+        if int(p2a["parity_100k"]["bit_mismatches"]) != 0:
+            raise RuntimeError(
+                f"CUDA 100k parity mismatches: {p2a['parity_100k']['bit_mismatches']}"
+            )
+        if float(p2a["peak_vram_mib"]) > 12288.0:
+            raise RuntimeError(f"CUDA peak VRAM exceeded 12 GiB: {p2a['peak_vram_mib']}")
+        out["phase2a_cuda"] = {
+            "bit_mismatches": 0,
+            "n_vecs": p2a["parity_100k"]["n_vecs"],
+            "peak_vram_mib": p2a["peak_vram_mib"],
+        }
+
+    # Suite B Qwen2.5-7B-Instruct KV
+    sb_path = REPO_ROOT / "results" / "suite_b_kv_qwen7b_results.json"
+    if sb_path.exists():
+        sb = json.loads(sb_path.read_text(encoding="utf-8"))
+        if not sb.get("vram_cap_12gib_pass"):
+            raise RuntimeError("Suite B VRAM cap 12 GiB failed")
+        if int(sb["decontamination"]["holdout_overlaps"]) != 0:
+            raise RuntimeError("Suite B decontamination overlap != 0")
+        t3b_viol = int(
+            sb["alignment_and_ood_ablation"]["orthogonal_tail_spike_stress_test"][
+                "t3b_ceiling_violations"
+            ]
+        )
+        if t3b_viol != 0:
+            raise RuntimeError(f"Theorem T3b OOD ceiling violations: {t3b_viol}")
+        out["suite_b_kv"] = {
+            "vram_cap_12gib_pass": True,
+            "peak_vram_reserved_mib": sb["peak_vram_reserved_mib"],
+            "decontamination_overlaps": 0,
+            "t3b_ceiling_violations": 0,
+        }
+
+    return out
+
+
+def verify_sha256sums() -> dict[str, Any]:
+    sums_path = REPO_ROOT / "SHA256SUMS.txt"
+    if not sums_path.exists():
+        return {"present": False, "checked": 0}
+    raw = sums_path.read_bytes()
+    if b"\r\n" in raw:
+        raise RuntimeError("SHA256SUMS.txt contains CRLF line endings (must be LF-only!)")
+    checked = 0
+    for line in raw.decode("utf-8").splitlines():
+        if not line.strip():
+            continue
+        parts = line.split("  ", 1)
+        if len(parts) != 2:
+            raise RuntimeError(f"Malformed SHA256SUMS line: {line}")
+        expected, rel = parts
+        fp = REPO_ROOT / rel
+        if not fp.exists():
+            raise FileNotFoundError(f"Missing file listed in SHA256SUMS.txt: {rel}")
+        got = _sha256_file(fp)
+        if got != expected:
+            raise RuntimeError(f"SHA256SUMS mismatch for {rel}: {got} != {expected}")
+        checked += 1
+    return {"present": True, "lf_only": True, "checked": checked}
+
+
+def git_porcelain() -> str:
+    proc = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "status", "--porcelain"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    return proc.stdout
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Read-only master verifier for EZ-Lattice.")
+    parser.add_argument(
+        "--check-clean-git", action="store_true", help="Fail if git status is dirty."
+    )
+    args = parser.parse_args()
+
+    pre_git = git_porcelain()
+
+    report = {
+        "lean_tower": verify_lean_tower(),
+        "symbolic_z3_sympy": verify_symbolic_z3(),
+        "cuda_zero_includes": verify_cuda_zero_includes(),
+        "holdout_manifests": verify_holdout_manifests(),
+        "empirical_results": verify_empirical_results(),
+        "sha256sums": verify_sha256sums(),
+    }
+
+    post_git = git_porcelain()
+    if pre_git != post_git:
+        raise RuntimeError("Read-only violation: verify_all.py mutated the git working tree!")
+    if args.check_clean_git and post_git.strip():
+        raise RuntimeError(f"Working tree is dirty:\n{post_git}")
+    report["git_dirty_lines"] = len([ln for ln in post_git.splitlines() if ln.strip()])
+    report["all_verified"] = True
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    main()

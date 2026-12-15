@@ -1,0 +1,34 @@
+{
+  "schema_version": "ez_lattice_holdout_v1",
+  "dataset": "hippo_768d",
+  "seed": 20261219,
+  "n_total": 19624,
+  "n_train": 9812,
+  "n_holdout": 9812,
+  "disjoint_verified": true,
+  "train_indices_sha256": "31724885b8a984c3666f278a939cc5af43d977f6e0a6cbc642414c7b989ce730",
+  "holdout_indices_sha256": "2f21773a12a251568202ba2f6019187e785ca395d6b6aacd6c2b797413034aba",
+  "train_preview_first8": [
+    0,
+    2,
+    3,
+    7,
+    8,
+    11,
+    12,
+    14
+  ],
+  "holdout_preview_first8": [
+    1,
+    4,
+    5,
+    6,
+    9,
+    10,
+    13,
+    15
+  ],
+  "dim": 768,
+  "metric": "cosine",
+  "source": "ai-papers-rag.sqlite"
+}

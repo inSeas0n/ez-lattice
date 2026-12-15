@@ -1,0 +1,352 @@
+\documentclass[10.5pt]{article}
+
+\usepackage{jdendres-report}
+\usepackage{tikz}
+
+\jdCategory{TECHNICAL MONOGRAPH}
+\jdVersion{v1.0.0}
+\jdDate{December 2026}
+\jdTitle{EZ-Lattice: Anisotropic Spectral Decomposition, Metadata-Exact Mixed-Lattice Bin-Packing, and Covering-Bound Progressive Retrieval for Vector Search and LLM KV Caches}
+\jdRunningTitle{EZ-Lattice: Anisotropic Mixed-Lattice Quantization \& Progressive Retrieval}
+\jdRepo{https://github.com/inSeas0n/ez-lattice}{github.com/inSeas0n/ez-lattice}
+\jdWeb{https://jordanendres.com}{jordanendres.com}
+
+\begin{document}
+
+\jdMakeTitle
+
+\begin{jdabstract}
+Isotropic lattice quantizers ($E_8$, $BW_{16}$, Golay $\mathcal{G}_{24}$, and Leech $\Lambda_{24}$) achieve optimal spherical shaping gain on whitened i.i.d.\ Gaussian vectors, yet leave $4.8$--$33.0\text{\,dB}$ of signal-to-quantization-noise ratio (SQNR) unrealized on real neural embeddings, multi-vector ColBERT tokens, and post-RoPE Large Language Model (LLM) Key--Value caches whose eigenspectra decay steeply with effective rank $r_{\mathrm{eff}} \ll D$. Conversely, anisotropic learned Product Quantization (\textsc{OPQ}, \textsc{EZPQ}) requires megabytes of data-dependent centroid RAM and lacks deterministic inner-product error envelopes for progressive pruning.
+
+We introduce \textbf{EZ-Lattice}, a zero-codebook-RAM algebraic quantization and progressive retrieval architecture unifying: (1)~Ledoit--Wolf-regularized anisotropic SVD and query-weighted spectral alignment with zero-padding Walsh--Hadamard/DCT-II band equalizers fused offline into a single orthogonal operator; (2)~a \emph{metadata-exact} Extended-Zador (EZ) dynamic program that jointly optimizes band partitions and discrete lattice codecs across a calibrated 24-codec algebraic palette while billing 100\% of per-vector payload bits, per-block adaptive bits, float16 band scales, and out-of-distribution (OOD) guard bytes; (3)~a bare-metal C++20 \texttt{AVX-512+GFNI+VBMI} Split-Slab progressive scanner, \textsc{SiftMax} multi-vector MaxSim pruner, and \textsc{CapCover} zero-false-negative semantic filter, paired with a zero-\texttt{\#include} CUDA \texttt{sm\_89} NVRTC kernel suite; and (4)~an alignment-preserving top-$r$ scalar protector plus zero-matvec Pythagorean OOD tail-energy gate for LLM KV caches.
+
+Our theoretical guarantees are mechanically certified in pure \texttt{Init}-only Lean~4.37.0 (26 audited theorems across 3 files; 0~Mathlib, 0~\texttt{sorryAx}, 0~\texttt{native\_decide}, 0~\texttt{grind}; 6 failing negative controls exiting \texttt{rc=1}) plus Z3~\texttt{QF\_NRA} and SymPy certificates. On sealed blind holdouts at exact matched end-to-end bytes/vector, EZ-Lattice achieves $+9.30$ to $+13.65\text{\,dB}$ SQNR over isotropic $\Lambda_{24}/\mathcal{G}_{24}$ lattices on Hippo-768d and GIST-1M, $+4.84\text{\,dB}$ on OpenAI-1536d, $+6.63\text{\,dB}$ on ColBERT-96d, and $+4.21$ to $+32.97\text{\,dB}$ on live post-RoPE Qwen2.5-1.5B Keys while collapsing within $\le 0.0047\text{\,dB}$ of isotropic on blind $\mathcal{N}(0,I)$ controls. In bare-metal C++20 Suite~A evaluation ($0$ mismatches across 3~ISAs $\times$ 9~codecs $\times$ $100{,}003$ vectors), EZ-Lattice improves direct Recall@10 by $+11.0$ to $+17.0\text{\,pp}$ on GIST-1M ($p<10^{-4}$, $2{,}980.5\text{\,QPS}$ 8T cold-L3, $99.83\%$ Stage-1 pruning, $2.14\%$ \textsc{CapCover} FPR at $0.0000$ FNR), $+11.1$ to $+27.2\text{\,pp}$ on Hippo-768d, and $+2.2$ to $+7.5\text{\,pp}$ on OpenAI-1536d, while honestly documenting near-isotropic regime boundaries on cross-modal Text2Image-200K ($+0.8\text{\,pp}$, $p=0.59$) and weakly anisotropic LLM Value layers.
+\end{jdabstract}
+
+\jdkpistrip
+  {26 Lean 4.37.0 Thms}{Pure \texttt{Init}-only (0 Mathlib, 0 \texttt{sorryAx}) + 6 neg controls + Z3/SymPy}
+  {$+4.8$ to $+13.7\text{\,dB}$}{Metadata-exact blind-holdout SQNR over isotropic $\mathcal{G}_{24}/\Lambda_{24}$ ($\le 0.005\text{\,dB}$ on $\mathcal{N}(0,I)$)}
+  {2,980.5 QPS (8T)}{GIST-1M 0.50b cold-L3 ($18.7\times$ Iso), $+17.0\text{\,pp}$ R@10, 0.0000 CapCover FNR}
+  {0 B Codebook RAM}{Pure algebraic codecs; bit-exact across scalar, AVX2, AVX-512+GFNI, and \texttt{sm\_89}}
+
+\section{Introduction and Regime Boundaries}
+\label{sec:intro}
+
+High-dimensional vector compression sits at the center of two memory-bandwidth-bound workloads: approximate nearest neighbor search (ANNS) / multi-vector late-interaction retrieval (ColBERT MaxSim) and long-context Large Language Model (LLM) Key--Value (KV) cache serving. Recent algebraic quantization methods---including \textsc{RaBitQ}~\cite{gao2024rabitq}, \textsc{TurboQuant}~\cite{zandieh2025turboquant}, \textsc{E8Q-FS}~\cite{e8qfs2026}, $E_8$ Nested-Voronoi KV caches~\cite{e8kv2026}, \textsc{lattice-simd}~\cite{endres2026latticesimd}, and \textsc{Cone-RaBitQ} v3.0.0~\cite{endres2026conerabitq}---eliminate learned centroid tables by applying a random orthogonal Haar rotation $H \in O(D)$ before quantizing every coordinate block at a \emph{uniform} bitrate using spherical or nested Voronoi lattices ($E_8$, $BW_{16}$, Golay $\mathcal{G}_{24}$, Leech $\Lambda_{24}$).
+
+While random rotation equalizes coordinate variances and enables clean spherical shaping gains ($+0.654\text{\,dB}$ for $E_8$ and up to $+1.03\text{\,dB}$ for $\Lambda_{24}$~\cite{conway1999sphere}), it deliberately \emph{destroys spectral anisotropy}. Empirical embedding corpora and Transformer KV activations rarely resemble isotropic Gaussians:
+\begin{itemize}
+  \item Dense neural and image descriptors exhibit steep spectral decay: GIST-1M ($D=960$) has Roy--Vetterli Shannon effective rank $r_{\mathrm{eff}} = 5.45$ ($87.7\%$ of variance in the top 16 modes); local Hippo \texttt{embeddinggemma-2} RAG embeddings ($D=768$) have $r_{\mathrm{eff}} = 13.17$ ($75.0\%$ in top 16 modes); OpenAI-1536d retains $r_{\mathrm{eff}} = 388.6$ ($25.3\%$ of $D$); even after IVF-$1024$ residual centering, GIST-1M retains $r_{\mathrm{eff}} = 240.7$ ($25.1\%$ of $D$).
+  \item Live post-RoPE LLM Key caches in \texttt{Qwen2.5-1.5B} ($D=128$, excluding initial attention sinks) exhibit extreme anisotropy ($r_{\mathrm{eff}} \in [1.0, 22.2]$ across layers \texttt{L0}--\texttt{L27}), whereas Value caches are substantially flatter ($r_{\mathrm{eff}} \in [25.2, 82.7]$).
+\end{itemize}
+By the Schur--Horn and AM--GM inequalities (Theorem~\ref{thm:ez-alloc}), homogenizing an anisotropic covariance spectrum $\Sigma_X = U \operatorname{diag}(\lambda_1,\dots,\lambda_D) U^\top$ via an isotropic rotation incurs an irreducible distortion penalty proportional to $\bar{\lambda} / (\prod_i \lambda_i)^{1/D}$---often $5$--$14\text{\,dB}$ larger than the entire $1.03\text{\,dB}$ lattice shaping gain of $\Lambda_{24}$.
+
+Conversely, learned anisotropic Product Quantization (\textsc{OPQ}~\cite{ge2014opq}, \textsc{EZPQ}~\cite{ezpq2026}) exploits spectral decay via k-means sub-codebooks, but pays three operational penalties: (1)~$200\text{\,KB}$--$1.6\text{\,MB}$ of learned codebook RAM per index that defeats L1/L2 residency and complicates streaming/KV serving; (2)~multi-second codebook training sensitive to cluster collapse under high skew; and (3)~no deterministic covering-radius residual envelope for zero-false-negative progressive pruning.
+
+\begin{jdcallout}[GRBlue]{Core Synthesis and Honest Regime Boundaries}
+\textbf{EZ-Lattice} captures \emph{both} spectral water-filling gain and optimal lattice shaping gain with \textbf{0\,B of learned codebook RAM} and \textbf{deterministic error bounds}. Crucially, we establish and empirically verify three sharp regime boundaries where isotropic compression should \emph{not} be beaten or where naive spectral allocation fails:
+\begin{enumerate}
+  \item \textbf{Isotropic Null Regime ($\mathcal{N}(0,I)$):} Analytical Ledoit--Wolf shrinkage ($\hat{\alpha}_{\mathrm{LW}} \to 1.0$) plus train-only cross-validation collapses EZ-Lattice cleanly to a single uniform-rate lattice with $\le 0.0047\text{\,dB}$ blind-holdout drift.
+  \item \textbf{Finite-Dimension Metadata Payback Floor ($D=128$):} Splitting a band adds a 16-bit float16 scale ($\Delta R = 16/D$ bpd), requiring at least $6.02 \cdot (16/D)\text{\,dB}$ of spectral gain ($0.75\text{\,dB}$ at $D=128$) to pay back metadata overhead. On flat LLM Value layers ($r_{\mathrm{eff}}/D \ge 0.50$), our CV gate prevents metadata-induced regression ($+0.01$ to $+1.60\text{\,dB}$, zero regressions).
+  \item \textbf{Cross-Modal Mean-Shift Ranking Hazard (Text2Image-200K):} Uncentered biorthogonal query whitening ($\Sigma_Q^{1/2}\Sigma_X\Sigma_Q^{1/2}$) amplifies the rank-1 cross-modal mean offset $\langle \bar{q},\bar{x}\rangle$ (improving raw IP-MSE by $+4.10\text{\,dB}$ while hurting Top-10 ranking by $-9.6\text{\,pp}$). Centering database vectors ($\tilde{x}_i = x_i - \bar{x}$, invariant for MIPS ranking) recovers $+10.4\text{\,pp}$ to $0.369$ vs.\ $0.361$ isotropic, confirming Text2Image-200K ($r_{\mathrm{eff}}=121$--$160$) sits at the near-isotropic boundary.
+\end{enumerate}
+\end{jdcallout}
+
+\section{Architecture and Offline-Fused Spectral Pipeline}
+\label{sec:arch}
+
+Figure~\ref{fig:arch} illustrates the end-to-end EZ-Lattice architecture spanning offline spectral planning, zero-padding band equalization, bare-metal Split-Slab SIMD/CUDA scanning, and LLM KV-cache serving with alignment protection.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=0.92, every node/.style={font=\sffamily\footnotesize}]
+  % Offline block
+  \draw[rounded corners=4pt, draw=GRBorder, fill=GRMist, line width=0.7pt] (0, 2.3) rectangle (15.6, 4.7);
+  \node[anchor=west, font=\sffamily\footnotesize\bfseries, text=GRBlueDeep] at (0.25, 4.4) {OFFLINE CALIBRATION (Train Split / Decontaminated Corpus Only --- 0 Online Rotation Overhead for $V$)};
+
+  \node[draw=GRBlue, fill=white, rounded corners=3pt, minimum width=2.9cm, minimum height=1.25cm, align=center] (lw) at (1.75, 3.25) {\textbf{Ledoit--Wolf Cov}\\$\hat{\Sigma}_X = (1-\hat{\alpha})S + \hat{\alpha}\mu I$\\SVD / Query-Weighted};
+  \node[draw=GRBlue, fill=white, rounded corners=3pt, minimum width=3.2cm, minimum height=1.25cm, align=center] (dp) at (5.55, 3.25) {\textbf{Metadata-Exact EZ DP}\\24-Codec Lattice Palette\\Bills payload + f16 + OOD};
+  \node[draw=GRBlue, fill=white, rounded corners=3pt, minimum width=3.1cm, minimum height=1.25cm, align=center] (eq) at (9.45, 3.25) {\textbf{Band Equalizers $H_b$}\\Walsh--Hadamard / DCT-II\\Zero Padding ($\forall w$)};
+  \node[draw=GRGreen, fill=white, rounded corners=3pt, minimum width=3.4cm, minimum height=1.25cm, align=center] (fuse) at (13.6, 3.25) {\textbf{Fused Operator $P_{\mathrm{EZ}}$}\\$\operatorname{blkdiag}(I_r, H_1,\dots,H_M) U_{\mathrm{act}}^\top$\\$V$: fold into $W_V, W_O$};
+
+  \draw[->, line width=0.9pt, color=GRSlate] (lw.east) -- (dp.west);
+  \draw[->, line width=0.9pt, color=GRSlate] (dp.east) -- (eq.west);
+  \draw[->, line width=0.9pt, color=GRSlate] (eq.east) -- (fuse.west);
+
+  % Online block
+  \draw[rounded corners=4pt, draw=GRBorder, fill=AnthroIvory, line width=0.7pt] (0, -0.3) rectangle (15.6, 1.9);
+  \node[anchor=west, font=\sffamily\footnotesize\bfseries, text=AnthroClay] at (0.25, 1.6) {ONLINE PROGRESSIVE RETRIEVAL (AVX-512+GFNI+VBMI / CUDA \texttt{sm\_89}) \& GUARDED KV DECODE};
+
+  \node[draw=AnthroClay, fill=white, rounded corners=3pt, minimum width=3.2cm, minimum height=1.15cm, align=center] (s1) at (1.9, 0.65) {\textbf{Stage 1: Primary Slab}\\Top-$r$ + High-Rate Bands\\Tile-32 SoA + UCB$_1$};
+  \node[draw=AnthroClay, fill=white, rounded corners=3pt, minimum width=3.0cm, minimum height=1.15cm, align=center] (prune) at (5.75, 0.65) {\textbf{Covering-Bound Gate}\\$\mathrm{UCB}_1 < \tau_k \Rightarrow$ Prune\\(GIST: $99.83\%$ pruned)};
+  \node[draw=GRBlueDeep, fill=white, rounded corners=3pt, minimum width=3.2cm, minimum height=1.15cm, align=center] (s2) at (9.6, 0.65) {\textbf{Stage 2: Secondary Slab}\\GFNI $\mathcal{G}_{24}$ / $\Lambda_{24}$ / $E_8$\\Refined UCB$_2$ + Rerank};
+  \node[draw=GRRed, fill=white, rounded corners=3pt, minimum width=3.4cm, minimum height=1.15cm, align=center] (ood) at (13.6, 0.65) {\textbf{KV OOD Tail Guard}\\$\|z_{\mathrm{tail}}\|_2^2 = \|x\|_2^2 - \|P_{\mathrm{EZ}}x\|_2^2$\\If $>\tau_{\mathrm{OOD}}$: INT8 Tail};
+
+  \draw[->, line width=0.9pt, color=GRSlate] (s1.east) -- (prune.west);
+  \draw[->, line width=0.9pt, color=GRSlate] (prune.east) -- (s2.west);
+  \draw[->, line width=0.8pt, dashed, color=GRGreen] (fuse.south) -- ++(0,-0.45) -| (s1.north);
+  \draw[->, line width=0.8pt, dashed, color=GRRed] (fuse.south) -- (ood.north);
+\end{tikzpicture}
+\caption{End-to-end EZ-Lattice architecture. Offline calibration computes a Ledoit--Wolf regularized basis, solves the metadata-exact mixed-lattice DP, and fuses exact zero-padding band equalizers into $P_{\mathrm{EZ}}$. Online ANNS/MaxSim scans only the Stage-1 Primary Slab first, pruning tiles via deterministic/Spherical-Wilson composite UCBs; LLM KV decode uses a zero-matvec Pythagorean norm check to trigger bounded INT8 fallback on rare OOD tail spikes.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Ledoit--Wolf Regularization and Query-Weighted Alignment}
+
+Given training database vectors $X_{\mathrm{tr}} \in \mathbb{R}^{N_{\mathrm{tr}} \times D}$, naive sample eigen-decomposition overfits Marchenko--Pastur sample-eigenvalue dispersion whenever $N_{\mathrm{tr}}/D$ is modest or the ground-truth distribution is isotropic. We apply the closed-form analytical Ledoit--Wolf shrinkage estimator~\cite{ledoit2004well}:
+\begin{equation}
+  \hat{\Sigma}_X = (1 - \hat{\alpha}_{\mathrm{LW}}) S_X + \hat{\alpha}_{\mathrm{LW}} \mu_X I_D, \qquad
+  \mu_X = \frac{\operatorname{tr}(S_X)}{D}, \qquad
+  \hat{\alpha}_{\mathrm{LW}} = \operatorname{clip}\!\left(\frac{\hat{\beta}^2}{\hat{\delta}^2},\, 0,\, 1\right),
+\end{equation}
+where $\hat{\delta}^2 = \|S_X - \mu_X I_D\|_F^2$ and $\hat{\beta}^2 = \min\!\big(\hat{\delta}^2,\, \frac{1}{N_{\mathrm{tr}}^2}\sum_{i=1}^{N_{\mathrm{tr}}}\|x_i x_i^\top - S_X\|_F^2\big)$. On blind isotropic $\mathcal{N}(0,I)$ vectors, $\hat{\alpha}_{\mathrm{LW}} = 1.000$ automatically; on real anisotropic corpora (Hippo, GIST, OpenAI, ColBERT), $\hat{\alpha}_{\mathrm{LW}} \in [10^{-5}, 0.027]$, preserving true eigenstructure.
+
+When a training query distribution $Q_{\mathrm{tr}}$ is available (cross-modal retrieval or LLM Query projections $\Sigma_Q$), we support two inner-product-aware spectral bases:
+\begin{itemize}
+  \item \textbf{Query-Weighted Orthogonal Basis (\texttt{orthogonal\_q}):} Form $M = \hat{\Sigma}_Q^{1/2} \hat{\Sigma}_X \hat{\Sigma}_Q^{1/2} = V \Lambda V^\top$, setting $U_X = U_Q = V^\top$. Because $V^\top$ is strictly orthogonal, it preserves Euclidean norms and causes zero amplification of out-of-distribution test queries; this is our default for LLM post-RoPE Key caches.
+  \item \textbf{Centered Biorthogonal Query-Whitened Basis (\texttt{biorthogonal}):} Center database vectors $\tilde{x}_i = x_i - \bar{x}$ (which shifts every inner product $\langle q, x_i\rangle = \langle q, \tilde{x}_i\rangle + \langle q, \bar{x}\rangle$ by a query-only constant, preserving Top-$k$ ranking identically) and define $U_X = V^\top \hat{\Sigma}_Q^{1/2}$ and $U_Q = V^\top \hat{\Sigma}_Q^{-1/2}$, yielding $\langle U_Q q,\, U_X \tilde{x}\rangle = \langle q, \tilde{x}\rangle$ identically.
+\end{itemize}
+
+\subsection{Metadata-Exact Extended-Zador Dynamic Program and Algebraic Palette}
+
+Our discrete algebraic codec catalog spans 24 zero-codebook-RAM codecs across 5 structural families:
+\begin{enumerate}
+  \item \textbf{Protected Top-$r$ Scalars:} \texttt{TopScalar\_4b} ($\psi = 0.00526$) and \texttt{TopScalar\_8b} ($\psi = 1.59 \times 10^{-5}$), plus high-rate \texttt{Scalar2b\_200b} (4-level Lloyd--Max, 4 dims/byte, $\psi = 0.1175$) and \texttt{Scalar4b\_400b} for bare-metal C++20 LUT scans.
+  \item \textbf{Sub-1-bit Spherical Codes:} 16D Nordstrom--Robinson $\mathrm{NR}_{16}$ $(16,256,6)$ via the exact $\mathbb{Z}_4$-octacode Gray image ($0.50\text{\,bpd}$, weight enumerator $1 + 112z^6 + 30z^8 + 112z^{10} + z^{16}$, $\psi=0.5674$), 24D Golay $\mathcal{G}_8$ ($0.333\text{\,bpd}$, $\psi=0.7014$), $\mathcal{G}_{24}$ ($0.50\text{\,bpd}$, $\psi=0.5589$), Leech Shape-3 ($0.75\text{\,bpd}$, $\psi=0.4361$), Two-Golay ($1.00\text{\,bpd}$, $\psi=0.3180$), and 8D $E_8$ spherical 240 roots + 16 axial (\texttt{E8Q\_100b}, $\psi=0.3091$).
+  \item \textbf{Nested Voronoi (NV) and Hierarchical NV (HNV) Lattices:} Exact Conway--Sloane CVP decoders for $E_8$ ($1.5$--$3.0\text{\,bpd}$ via norm-2 similarity $M_2^\top M_2 = 2I_8$), Barnes--Wall $BW_{16} = \mathrm{RM}(1,4) + 2D_{16}$ ($1.5$--$4.0\text{\,bpd}$ via $T_2^\top T_2 = 2I_{16}$), and Leech $\Lambda_{24}$ ($2.0$--$4.0\text{\,bpd}$ via vectorized MOG Hexacode CVP), with calibrated $\beta$ scales and 2-bit/block HNV radial scaling explicitly billed in metadata.
+  \item \textbf{Tail Drop (\texttt{DROP\_0b}):} $0$ payload and $0$ metadata bits ($\psi=1.0$), with an optional $8$-bit per-vector OOD guard flag in KV-cache mode.
+\end{enumerate}
+
+Let $w_1 \ge w_2 \ge \dots \ge w_D \ge 0$ denote the sorted spectral weights and $B_{\mathrm{tot}}$ the exact target bit budget \emph{including all metadata}. For any contiguous band $[i, j)$ assigned codec $c$ (with block dimension $d_c \mid (j-i)$, per-block payload+metadata cost $b_c$, and per-band float16 scale cost $m_c = 16$ bits for $c \neq \texttt{DROP\_0b}$), its exact bit cost and predicted distortion are:
+\begin{equation}
+  \mathrm{bits}(i, j, c) = \frac{j-i}{d_c} b_c + m_c, \qquad
+  \mathcal{D}(i, j, c) = \psi_c \sum_{t=i}^{j-1} w_t.
+\end{equation}
+Dynamic programming over the monotone non-increasing codec prefix finds the globally optimal exact partition $\{(b_k, c_k)\}_{k=1}^M$ satisfying $\sum_k \mathrm{bits}(b_k, c_k) + m_{\mathrm{OOD}} \le B_{\mathrm{tot}}$. Inside each non-scalar band of arbitrary width $w_k$, we construct an exact \emph{zero-padding} orthogonal equalizer $H_{w_k} \in O(w_k)$ (Sylvester Walsh--Hadamard for powers of 2; orthonormal DCT-II for arbitrary $w_k$) and fuse all band equalizers offline into a single active projection:
+\begin{equation}
+  P_{\mathrm{EZ}} = \operatorname{blkdiag}(I_r,\, H_{w_1},\, \dots,\, H_{w_M})\, U_{1:D_{\mathrm{act}}}^\top \in \mathbb{R}^{D_{\mathrm{act}} \times D}.
+\end{equation}
+By the Pythagorean identity (Theorem~\ref{thm:safety}), the exact dropped-tail energy $\|U_{\mathrm{tail}}^\top x\|_2^2 = \|x\|_2^2 - \|P_{\mathrm{EZ}} x\|_2^2$ is computed in $O(D)$ with \emph{zero extra matrix-vector products}. Finally, a train-only cross-validation gate accepts a multi-band schedule over uniform isotropic quantization only when CV gain exceeds the Shannon/Zador metadata payback floor $\max(0.15,\, 6.02 \cdot 16 / D)\text{\,dB}$.
+
+\section{Pillar I: Mechanically Certified Formal Proof Tower}
+\label{sec:pillar1}
+
+Every core mathematical claim of EZ-Lattice is mechanically proved in pure \texttt{Init}-only Lean~4.37.0 (zero Mathlib imports, zero \texttt{sorryAx}, zero \texttt{native\_decide}, zero \texttt{grind}) and verified via \texttt{lean -D warningAsError=true -D warn.sorry=true}, complemented by 6 deliberately broken negative controls in \texttt{proofs/lean/neg/} that must fail elaboration (\texttt{rc=1}) and Z3~\texttt{QF\_NRA} / SymPy real-analytic certificates in \texttt{proofs/symbolic/verify\_ez\_analytic.py}. Table~\ref{tab:lean} catalogs all 26 audited Lean theorems and all symbolic certificates.
+
+\begin{theorem}[Metadata-Exact EZ Allocation, Schur--Horn Dominance, and Bin-Packing Regret]
+\label{thm:ez-alloc}
+Let $D_{\mathrm{EZ}}(R; \Sigma, m) = \sum_{j=1}^D w_j \psi(R_j)$ subject to the metadata-exact rate constraint $\sum_{j=1}^D R_j + \sum_{k=1}^M m_k \le R_{\mathrm{tot}}$. Then:
+\begin{enumerate}
+  \item \textbf{Strict Convexity (Z3 \texttt{QF\_NRA} + SymPy):} For $a \in (0, 2\ln 2)$ and $c > 0$, $\phi(R) = (1 + c e^{a R})^{-1}$ has exact second derivative $\phi''(R) = a^2 c e^{aR}(c e^{aR} - 1)(1+ce^{aR})^{-3} > 0$ whenever $c e^{aR} > 1$, certified \texttt{unsat} for counterexamples by Z3.
+  \item \textbf{Schur--Horn Dominance} ({\small\texttt{schur\_horn\_svd\_dominates\_isotropic}}, {\small\texttt{am\_gm\_zador\_strict\_anisotropy}}): For any positive non-uniform spectrum $(w_1,\dots,w_D)$, the optimal anisotropic rate allocation strictly beats uniform isotropic quantization by the AM--GM spectral ratio $(\frac{1}{D}\sum w_j) / (\prod w_j)^{1/D} > 1$.
+  \item \textbf{Metadata Budget Tightening \& Lower Convex Hull} (\texttt{ez\_metadata\_strictly\_tightens\_budget}, \texttt{lower\_convex\_hull\_timeshare}): Nonzero band metadata strictly reduces available payload bits, and any codec lying strictly above the lower convex hull of $\{(R_{\mathrm{eff}}(c), \psi_c)\}$ is strictly dominated by time-sharing adjacent hull vertices.
+  \item \textbf{Second-Order Bin-Packing Regret (\texttt{local\_opt\_first\_order\_cancel}, \texttt{bin\_packing\_regret\_uniform\_cap}):} At an interior KKT optimum $\partial_R D = 0$, first-order rate-discretization errors cancel identically and total discrete bin-packing regret is bounded quadratically by $\frac{1}{2}\sum_k L_k (\Delta R_k)^2$.
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[Composite-Band Unbiasedness, Progressive Pruning, SiftMax, and Zero-FN CapCover]
+\label{thm:bounds}
+Across orthogonal spectral bands $b = 1,\dots,M$ with band residuals $r_b = z_b - \hat{z}_b$ and tail $z_{\mathrm{tail}}$:
+\begin{enumerate}
+  \item \textbf{Unbiasedness \& Additive Variance (\texttt{composite\_band\_ip\_unbiased}, \texttt{orthogonal\_band\_variance\_additive}, \texttt{composite\_ip\_variance\_drop}):} Unbiased per-band estimators compose into an unbiased inner-product estimator whose variance equals the exact sum of band variances and strictly decreases when anisotropic energy is shifted to higher-rate bands.
+  \item \textbf{Monotone Progressive UCBs (\texttt{progressive\_band\_ucb\_sound}, \texttt{progressive\_ucb\_monotone\_tight}, \texttt{bonferroni\_band\_union\_bound}):} Replacing unread bands with their exact norm envelopes yields valid Stage-1 upper/lower confidence bounds that tighten monotonically upon reading Stage-2 slabs, with Bonferroni union control over per-band failure probabilities $\sum_b \delta_b \le \delta$.
+  \item \textbf{Multi-Vector SiftMax \& Zero-FN CapCover (\texttt{siftmax\_maxsim\_ub\_sound}, \texttt{siftmax\_query\_prop\_sound}, \texttt{capcover\_zero\_fn\_sound}):} Document MaxSim upper bounds $\sum_{q} \max_{t \in d} \mathrm{UCB}(q, t)$ and threshold pruning $\mathrm{UCB}(q,x) < \tau \implies \langle q, x\rangle < \tau$ guarantee exactly $0$ false negatives.
+  \item \textbf{Exact Covering Ratios (\texttt{lattice\_covering\_radii\_exact}):} $R_{\mathrm{cov}}^2 / d_{\min}^2$ equals $1/2$ for $E_8$, $3/4$ for $BW_{16}$, and $1/2$ for $\Lambda_{24}$ (with exact $E_8$ normalized second moment $G(E_8) = 929/12960$, $+0.6541\text{\,dB}$ shaping gain).
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[Offline Basis Folding, Pythagorean Tail Energy, and Deterministic OOD Logit Ceiling]
+\label{thm:safety}
+Let $P_{\mathrm{EZ}} = \operatorname{blkdiag}(I_r, H_1,\dots,H_M) U_{\mathrm{act}}^\top$ with orthogonal $U = [U_{\mathrm{act}}, U_{\mathrm{tail}}]$ and orthogonal $H_k$:
+\begin{enumerate}
+  \item \textbf{Exact Inner-Product Invariance \& Zero-FLOP Value Folding (\texttt{hadamard4\_exact\_orth}, \texttt{fused\_orth\_inner\_product\_invariant}, \texttt{value\_wo\_wv\_fold\_exact}):} $P_{\mathrm{EZ}}$ preserves inner products on the active subspace identically, and folding $U_V$ into $W_V' = U_V W_V$ and $W_O' = W_O U_V^\top$ preserves $W_O \sum_t \alpha_t (W_V h_t)$ with zero online rotation FLOPs.
+  \item \textbf{Zero-Matvec Pythagorean Tail Norm (\texttt{pythagorean\_tail\_energy\_exact}):} $\|U_{\mathrm{tail}}^\top x\|_2^2 = \|x\|_2^2 - \|P_{\mathrm{EZ}} x\|_2^2$ holds identically for every $x \in \mathbb{R}^D$.
+  \item \textbf{Top-$r$ Protector \& OOD Tail-Energy Logit Ceiling (\texttt{top\_r\_l1\_deterministic\_bound}, \texttt{top\_r\_and\_ood\_tail\_logit\_bound}):} Protecting the top $r$ modes with bounded scalar error $|\epsilon_j| \le \Delta_r$ and triggering INT8 tail quantization whenever $\|z_{\mathrm{tail}}\|_2 > \tau_{\mathrm{OOD}}$ deterministically caps attention logit perturbation under arbitrary orthogonal OOD spikes by $\|q_{1:r}\|_1 \Delta_r + \|q_{\mathrm{tail}}\|_2 \tau_{\mathrm{OOD}}$ (also certified \texttt{unsat} in Z3~\texttt{QF\_NRA}, while the unguarded negation is \texttt{sat}).
+\end{enumerate}
+\end{theorem}
+
+\begin{table}[t]
+\centering
+\caption{Complete Pillar~I formal verification inventory: 26 audited pure \texttt{Init}-only Lean~4.37.0 theorems, 6 mandatory failing negative controls (\texttt{rc=1}), and Z3~\texttt{QF\_NRA} + SymPy real-analytic certificates.}
+\label{tab:lean}
+\footnotesize
+\begin{tabular}{@{}l c l >{\raggedright\arraybackslash}p{8.4cm}@{}}
+\toprule
+\jdheadrow \textbf{Artifact} & \textbf{Count} & \textbf{Status} & \textbf{Audited Theorems / Certificates} \\
+\midrule
+\texttt{EZLatticeAllocation.lean} & 7 thms & \texttt{rc=0} & \texttt{ez\_lower\_bound\_sound}, \texttt{ez\_metadata\_strictly\_tightens\_budget}, \texttt{schur\_horn\_svd\_dominates\_isotropic}, \texttt{am\_gm\_zador\_strict\_anisotropy}, \texttt{lower\_convex\_hull\_timeshare}, \texttt{local\_opt\_first\_order\_cancel}, \texttt{bin\_packing\_regret\_uniform\_cap} \\
+\texttt{CompositeBandBounds.lean} & 11 thms & \texttt{rc=0} & \texttt{cauchy\_schwarz\_int\_sq}, \texttt{composite\_band\_ip\_unbiased}, \texttt{orthogonal\_band\_variance\_additive}, \texttt{composite\_ip\_variance\_drop}, \texttt{progressive\_band\_ucb\_sound}, \texttt{progressive\_ucb\_monotone\_tight}, \texttt{bonferroni\_band\_union\_bound}, \texttt{siftmax\_maxsim\_ub\_sound}, \texttt{siftmax\_query\_prop\_sound}, \texttt{capcover\_zero\_fn\_sound}, \texttt{lattice\_covering\_radii\_exact} \\
+\texttt{FusedBasisSafety.lean} & 8 thms & \texttt{rc=0} & \texttt{hadamard4\_exact\_orth}, \texttt{orth\_comp\_preserves\_dot}, \texttt{blkdiag\_orth\_preserves\_dot}, \texttt{fused\_orth\_inner\_product\_invariant}, \texttt{pythagorean\_tail\_energy\_exact}, \texttt{value\_wo\_wv\_fold\_exact}, \texttt{top\_r\_l1\_deterministic\_bound}, \texttt{top\_r\_and\_ood\_tail\_logit\_bound} \\
+\texttt{proofs/lean/neg/*.lean} & 6 neg & \texttt{rc=1} & \texttt{neg\_iso\_beats\_svd}, \texttt{neg\_missing\_bonferroni}, \texttt{neg\_dropped\_tail\_cs}, \texttt{neg\_free\_metadata\_rate}, \texttt{neg\_nonorth\_fold\_drift}, \texttt{neg\_unclamped\_ood\_spike} \\
+\texttt{verify\_ez\_analytic.py} & 6 certs & \texttt{PASS} & SymPy exact $\phi''(R)$; Z3 \texttt{unsat} on EZ convexity, Schur--Horn AM--GM, OOD ceiling; Z3 \texttt{sat} on dropped-curvature \& unguarded-OOD negations; exact $G(E_8)=929/12960$ \& metadata-exact lower hulls \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Phase 0: Sealed-Holdout Spectral Falsification}
+\label{sec:phase0}
+
+Before fitting any spectral basis or DP schedule, \texttt{scripts/seal\_holdouts.py} sealed 9 SHA-256 split manifests in \texttt{results/holdout\_manifests/}. Every comparison matches \emph{exact end-to-end bytes per vector} (including every payload bit, adaptive HNV bit, float16 band scale, and OOD guard byte) on strictly unseen blind holdouts at $0\text{\,B}$ GPU VRAM.
+
+\begin{table}[t]
+\centering
+\caption{Phase~0 blind-holdout spectral falsification at exact matched end-to-end bytes/vector (0\,B GPU). Isotropic baselines use \texttt{TwoGolay\_100b} (24D) / \texttt{E8Q\_100b} (8D) at $1.0\text{\,bpd}$ and \texttt{NV\_Leech24\_200b} / \texttt{NV\_BW16\_200b} at $2.0\text{\,bpd}$. All 4 algebraic invariants (\texttt{NR16}, $E_8$ $M_2$, $BW_{16}$ $T_2$, $E_8$ norm) pass.}
+\label{tab:phase0}
+\footnotesize
+\begin{tabular}{@{}l r r r r r r r@{}}
+\toprule
+\jdheadrow \textbf{Dataset / Regime} & $D$ & $r_{\mathrm{eff}}$ & $\hat{\alpha}_{\mathrm{LW}}$ & \textbf{Iso 1b (dB)} & \textbf{EZ 1b (dB)} & \textbf{$\Delta$ 1b (dB)} & \textbf{$\Delta$ 2b (dB)} \\
+\midrule
+Neg.\ Control $\mathcal{N}(0,I)$ 768d & 768 & 768.00 & 1.0000 & 4.94 & 4.94 & $+0.0047$ & $+0.0005$ \\
+Neg.\ Control $\mathcal{N}(0,I)$ 128d & 128 & 128.00 & 1.0000 & 4.99 & 4.99 & $-0.0013$ & $-0.0028$ \\
+\midrule
+Hippo 768d (Global) & 768 & 13.17 & 0.0001 & 4.96 & 14.26 & $\mathbf{+9.30}$ & $\mathbf{+11.44}$ \\
+Hippo 768d (IVF-64 Residual) & 768 & 320.91 & 0.0273 & 4.95 & 9.60 & $\mathbf{+4.65}$ & $\mathbf{+6.51}$ \\
+GIST-1M 960d (Global) & 960 & 5.45 & 0.0001 & 4.89 & 18.54 & $\mathbf{+13.65}$ & $\mathbf{+13.27}$ \\
+GIST-1M 960d (IVF-1024 Res.) & 960 & 240.73 & 0.0091 & 4.95 & 11.07 & $\mathbf{+6.12}$ & $\mathbf{+5.42}$ \\
+OpenAI-1536d (Global) & 1536 & 388.63 & 0.0046 & 4.94 & 9.78 & $\mathbf{+4.84}$ & $\mathbf{+4.09}$ \\
+OpenAI-1536d (IVF-256 Res.) & 1536 & 624.17 & 0.0216 & 4.94 & 8.84 & $\mathbf{+3.90}$ & $\mathbf{+3.23}$ \\
+T2I-200K (Unweighted MSE) & 200 & 121.00 & 0.0025 & 4.96 & 5.60 & $+0.64$ & $+0.78$ \\
+T2I-200K (Query-Weighted IP) & 200 & 3.78 & 0.0467 & 7.05\rlap{$^*$} & 11.15\rlap{$^*$} & $\mathbf{+4.10}$\rlap{$^*$} & --- \\
+ColBERT 96d (Real Tokens) & 96 & 3.64 & 0.0000 & 5.20 & 11.83 & $\mathbf{+6.63}$ & $\mathbf{+4.60}$ \\
+\midrule
+Qwen2.5-1.5B Post-RoPE $K$ (L0) & 128 & 1.00 & 0.0000 & 5.21 & 38.18 & $\mathbf{+32.97}$ & $\mathbf{+30.43}$ \\
+Qwen2.5-1.5B Post-RoPE $K$ (L7) & 128 & 11.63 & 0.0011 & 5.03 & 9.24 & $\mathbf{+4.21}$ & $\mathbf{+3.17}$ \\
+Qwen2.5-1.5B Post-RoPE $K$ (L14) & 128 & 22.16 & 0.0014 & 4.96 & 10.78 & $\mathbf{+5.82}$ & $\mathbf{+5.20}$ \\
+Qwen2.5-1.5B Post-RoPE $K$ (L21) & 128 & 10.59 & 0.0007 & 5.04 & 9.26 & $\mathbf{+4.22}$ & $\mathbf{+2.55}$ \\
+Qwen2.5-1.5B Post-RoPE $K$ (L27) & 128 & 9.98 & 0.0004 & 4.95 & 11.17 & $\mathbf{+6.23}$ & $\mathbf{+5.79}$ \\
+Qwen2.5-1.5B Value $V$ (L0--L27) & 128 & 25.2--82.7 & 0.004--0.02 & 4.94--5.05 & 5.02--6.60 & $+0.01\text{..}+1.60$ & $-0.19\text{..}+1.58$ \\
+\bottomrule
+\multicolumn{8}{@{}p{\textwidth}@{}}{\footnotesize $^*$Query-weighted IP-SQNR ($-61.1\%$ IP-MSE); unweighted MSE drops $-1.33\text{\,dB}$ because bits prioritize query-aligned directions.}
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:phase0} confirms every Phase~0 falsification hypothesis:
+\begin{itemize}
+  \item \textbf{Zero False Gains on Isotropic Noise:} On blind $\mathcal{N}(0,I)$ ($768\text{d}$ and $128\text{d}$, $1.0\text{\,bpd}$ and $2.0\text{\,bpd}$), $\hat{\alpha}_{\mathrm{LW}} = 1.0000$ and the maximum blind-holdout drift is $+0.00465\text{\,dB}$ ($\ll 0.05\text{\,dB}$ gate).
+  \item \textbf{Large Real-World Spectral Gains (Including IVF Residuals):} Global blind-holdout gains reach $+13.65\text{\,dB}$ ($-95.7\%$ MSE; $+43.64\text{\,dB}$ IP-SQNR) on GIST-1M, $+9.30\text{\,dB}$ ($-88.3\%$ MSE) on Hippo-768d, $+4.84\text{\,dB}$ ($-67.2\%$ MSE; $+12.01\text{\,dB}$ IP-SQNR) on OpenAI-1536d, and $+6.63\text{\,dB}$ ($-78.3\%$ MSE) on real ColBERT-96d multi-vector tokens. Even after IVF residual subtraction, gains remain $+3.90$ to $+6.51\text{\,dB}$.
+  \item \textbf{Live LLM KV Asymmetry:} On disjoint WikiText-2 holdouts (excluding the 4 initial attention sink tokens), post-RoPE Keys gain $+4.21$ to $+32.97\text{\,dB}$ at $1.0\text{\,bpd}$ ($+7.41$ to $+44.87\text{\,dB}$ query-weighted IP-SQNR), whereas flatter Value layers gain $+0.01$ to $+1.60\text{\,dB}$ with zero $1.0\text{\,bpd}$ regression thanks to the Shannon metadata payback CV gate.
+\end{itemize}
+
+\section{Pillar II: Bare-Metal C++20 SIMD Engine and Suite A CPU Benchmarks}
+\label{sec:suitea}
+
+\subsection{Header-Only C++20 \texttt{AVX-512+GFNI+VBMI} Split-Slab Engine}
+
+We implement the complete retrieval engine in header-only C++20 (\texttt{include/ez\_lattice/}) with \texttt{nanobind} Python bindings (\texttt{python/bindings.cpp}, releasing the GIL via \texttt{nb::gil\_scoped\_release} for multi-threaded scaling):
+\begin{itemize}
+  \item \textbf{Tile-32 Split-Slab SoA Memory Layout:} Every band is stored in cache-line-aligned 32-vector tiles partitioned into a \emph{Stage-1 Primary Slab} (top-$r$ protected scalars and highest-variance bands) and a \emph{Stage-2 Secondary Slab}. Secondary tiles are touched \emph{only} for Stage-1 survivors whose composite UCB exceeds the running top-$k$ LCB threshold $\tau_k$.
+  \item \textbf{9-Codec Zero-FMA Cross-ISA Parity:} All 9 bare-metal codecs (\texttt{TopScalar8b}, \texttt{TopScalar4b}, \texttt{Scalar2b}, \texttt{E8Q}, \texttt{NR16}, \texttt{GolayG8}, \texttt{GolayG24}, \texttt{LeechShape3}, \texttt{TwoGolay}) execute with strict IEEE-754 non-contracted arithmetic (\texttt{/fp:precise} on MSVC, \texttt{-ffp-contract=off} on GCC/Clang). On \texttt{AVX-512+GFNI+VBMI}, Golay $\mathcal{G}_{24}$ parity synthesis uses \texttt{\_mm512\_gf2p8affine\_epi64\_epi8} (\texttt{vgf2p8affineqb}) and 6-bit LUT lookups use \texttt{\_mm512\_permutexvar\_epi8} (\texttt{vpermb}), while \texttt{Scalar2b}/\texttt{E8Q}/\texttt{NR16} share a unified 256-entry \texttt{int16} LUT path.
+  \item \textbf{100,003-Vector Bit-Exact Differential Verification:} \texttt{ctest} builds and executes three separate ISA binaries (\texttt{cpp\_scalar}, \texttt{cpp\_avx2}, \texttt{cpp\_avx512}) on $N = 100{,}003$ anisotropic vectors containing adversarial zero, extreme-outlier, and tail-edge cases across all 9 codecs simultaneously: \textbf{0 raw \texttt{uint32} bit mismatches} across all 3 ISAs (100\% pass).
+\end{itemize}
+
+\subsection{Suite A: Bare-Metal CPU ANNS, CapCover, and ColBERT SiftMax Results}
+
+Suite~A runs strictly on CPU ($0\text{\,B}$ GPU) on a Ryzen~7 9800X3D with explicit $192\text{\,MiB}$ cold-L3 cache flushes ($>96\text{\,MiB}$ 3D V-Cache) and $n_{\mathrm{boot}} = 5{,}000$ paired cluster bootstrap 95\% confidence intervals. Table~\ref{tab:suitea} reports the headline comparison across all 5 datasets and 7 baselines.
+
+\begin{table}[t]
+\centering
+\caption{Suite~A bare-metal CPU (\texttt{AVX-512+GFNI+VBMI}, cold-L3) Recall@10, 8T QPS, Stage-1 pruning, and zero-FN CapCover FPR at exact matched end-to-end bytes/vector ($n_{\mathrm{boot}}=5{,}000$).}
+\label{tab:suitea}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}l r r r r r r r r@{}}
+\toprule
+\jdheadrow \textbf{Dataset / Rate} & \textbf{B/vec} & \textbf{EZ R@10} & \textbf{Iso R@10} & \textbf{$\Delta$ R@10} & \textbf{$p$-val} & \textbf{EZ 8T QPS} & \textbf{S1 Prune} & \textbf{CC FPR} \\
+\midrule
+Hippo-768d 0.50b & 50 & \textbf{0.4335} & 0.1620 & $+27.2\text{\,pp}$ & $<10^{-4}$ & 306.1 & 0.0\% & 1.0000 \\
+Hippo-768d 0.75b & 74 & \textbf{0.4905} & 0.2510 & $+24.0\text{\,pp}$ & $<10^{-4}$ & 330.8 & 0.0\% & 1.0000 \\
+Hippo-768d 1.00b & 98 & \textbf{0.4665} & 0.3555 & $+11.1\text{\,pp}$ & $<10^{-4}$ & 341.6 & 0.0\% & 1.0000 \\
+\midrule
+GIST-1M 0.50b & 62 & \textbf{0.9720} & 0.8020 & $+17.0\text{\,pp}$ & $<10^{-4}$ & \textbf{2,980.5} & \textbf{99.66\%} & \textbf{0.0335} \\
+GIST-1M 0.75b & 92 & \textbf{0.9830} & 0.8600 & $+12.3\text{\,pp}$ & $<10^{-4}$ & \textbf{2,703.7} & \textbf{99.77\%} & \textbf{0.0252} \\
+GIST-1M 1.00b & 122 & \textbf{0.9820} & 0.8720 & $+11.0\text{\,pp}$ & $<10^{-4}$ & \textbf{2,400.4} & \textbf{99.83\%} & \textbf{0.0214} \\
+\midrule
+OpenAI-1536d 0.50b & 98 & \textbf{0.7610} & 0.6860 & $+7.5\text{\,pp}$ & $<10^{-4}$ & 80.6 & 1.37\% & 0.9999 \\
+OpenAI-1536d 0.75b & 146 & \textbf{0.8045} & 0.7490 & $+5.6\text{\,pp}$ & $<10^{-4}$ & \textbf{114.2} & 10.01\% & 0.9974 \\
+OpenAI-1536d 1.00b & 194 & \textbf{0.8275} & 0.8055 & $+2.2\text{\,pp}$ & $0.0060$ & \textbf{169.2} & 1.19\% & 0.9878 \\
+\midrule
+T2I-200K Unwt 0.50b & 14 & 0.1665 & 0.1720 & $-0.5\text{\,pp}$ & $0.6140$ & 677.2 & 0.0\% & 1.0000 \\
+T2I-200K Unwt 1.00b & 27 & \textbf{0.3680} & 0.3610 & $+0.7\text{\,pp}$ & $0.5996$ & 620.8 & 1.75\% & 1.0000 \\
+T2I-200K QW-Ctr 0.50b & 14 & 0.1630 & 0.1720 & $-0.9\text{\,pp}$ & $0.5264$ & 346.6 & 0.0\% & 1.0000 \\
+T2I-200K QW-Ctr 1.00b & 27 & \textbf{0.3690} & 0.3610 & $+0.8\text{\,pp}$ & $0.5876$ & 446.1 & 0.0\% & 0.9978 \\
+\bottomrule
+\multicolumn{9}{@{}p{\textwidth}@{}}{\footnotesize Progressive exact ($\text{ucb\_scale}=1.0$) and SW ($\text{ucb\_scale}=0.45$) achieve $1.0000$ Recall@10, $0.0000$ exact LB violation, and $0.0000$ CapCover FNR everywhere.}
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Full $1.00\text{\,bpd}$ baseline comparison on GIST-1M ($122\text{\,B/vec}$), Hippo-768d ($98\text{\,B/vec}$), and OpenAI-1536d ($194\text{\,B/vec}$): direct compressed Recall@10, codebook RAM, and index build time.}
+\label{tab:suitea-1b}
+\footnotesize
+\begin{tabular}{@{}l r r r r r r@{}}
+\toprule
+\jdheadrow \textbf{Method (1.00 bpd)} & \textbf{CB RAM} & \textbf{GIST R@10} & \textbf{Hippo R@10} & \textbf{OAI R@10} & \textbf{T2I R@10} & \textbf{GIST Build} \\
+\midrule
+\textbf{EZ-Lattice (Ours)} & \textbf{0 B} & \textbf{0.9820} & \textbf{0.4665} & 0.8275 & 0.3680 & \textbf{1.77 s} \\
+Cone-RaBitQ (\texttt{TwoGolay}) & 0 B & 0.8720 & 0.3555 & 0.8055 & --- & 22.42 s \\
+E8Q-FS (Isotropic $E_8$) & 0 B & 0.8810 & 0.4035 & 0.8035 & 0.3610 & 7.17 s \\
+TurboQuant (1b Lloyd--Max) & 0 B & 0.8885 & 0.3615 & 0.7820 & 0.3345 & 0.69 s \\
+RaBitQ (1b Binary+Norm) & 0 B & 0.8765 & 0.2895 & 0.7775 & 0.3260 & 0.62 s \\
+OPQ (Learned $k$-means PQ) & 0.20--1.57 MB & 0.4775 & 0.6510 & \textbf{0.8510} & 0.4030 & 5.03 s \\
+EZPQ (Aniso.\ $k$-means PQ) & 0.10--0.56 MB & 0.1730 & 0.4255 & 0.7610 & \textbf{0.4100} & 4.87 s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Key Suite~A empirical findings (Tables~\ref{tab:suitea}--\ref{tab:suitea-1b}):
+\begin{itemize}
+  \item \textbf{Dominance Over All Zero-Codebook Baselines:} At $1.00\text{\,bpd}$ with $0\text{\,B}$ codebook RAM, EZ-Lattice outperforms \textsc{Cone-RaBitQ}, \textsc{E8Q-FS}, \textsc{TurboQuant}, and \textsc{RaBitQ} on every anisotropic corpus ($+10.1$ to $+11.0\text{\,pp}$ on GIST-1M, $+6.3$ to $+17.7\text{\,pp}$ on Hippo-768d, $+2.2$ to $+5.0\text{\,pp}$ on OpenAI-1536d; all $p \le 0.006$). It also beats learned \textsc{EZPQ} on GIST-1M ($+80.9\text{\,pp}$), OpenAI-1536d ($+6.7\text{\,pp}$), and Hippo-768d ($+4.1\text{\,pp}$) while avoiding k-means cluster collapse and saving $0.3$--$1.6\text{\,MB}$ of codebook RAM. Learned \textsc{OPQ} retains a direct Recall@10 edge on Hippo-768d ($0.651$ vs.\ $0.467$) and OpenAI-1536d ($0.851$ vs.\ $0.828$) at the cost of $0.79$--$1.57\text{\,MB}$ codebook RAM and zero covering-bound pruning guarantees.
+  \item \textbf{Massive Progressive Speedup \& Tight CapCover on Skewed Spectra:} On GIST-1M, EZ-Lattice prunes $99.66\%$--$99.83\%$ of database vectors in Stage~1 (reranking only $21.4$--$30.8$ candidates out of $20{,}000$), reaching \textbf{2,980.5 QPS} (8T cold-L3) vs.\ $159.3\text{\,QPS}$ for isotropic \textsc{Cone-RaBitQ} ($18.7\times$ faster) and slashing zero-FN \textsc{CapCover} FPR from $38.51\%$ down to \textbf{2.14\%} ($18.0\times$ tighter, $0.0000$ FNR). On unit-cosine embeddings with narrow inter-vector score margins (Hippo, OpenAI, T2I, ColBERT-96d), deterministic worst-case Cauchy--Schwarz bounds preserve $0.0000$ FNR ($1.0000$ progressive Recall@10 on all 5 datasets, including ColBERT-96d SiftMax at $34.7\text{\,QPS}$ on $14{,}400$ tokens), while tighter sub-Gaussian concentration bounds are needed for high-margin Stage-1 pruning.
+  \item \textbf{High-Effective-Rank Palette Lesson:} Allowing bare-metal \texttt{Scalar2b} (4 dims/byte, 256-entry \texttt{int16} LUT) and \texttt{Scalar4b} inside the C++20 planner was essential on OpenAI-1536d ($r_{\mathrm{eff}}=388.6$): restricting the C++ palette to $\le 1.0\text{\,bpd}$ codes caused a $-7.2\text{\,pp}$ regression due to truncating active variance, whereas adding 2b/4b zero-codebook slabs flipped OpenAI-1536d to $+7.5\text{\,pp}$ ($0.50\text{\,bpd}$) and $+5.6\text{\,pp}$ ($0.75\text{\,bpd}$) with $1.43\times$--$1.71\times$ higher 8T QPS.
+\end{itemize}
+
+\section{Phase 2: GPU \texttt{sm\_89} Kernels and Qwen2.5-7B-Instruct KV Evaluation}
+\label{sec:phase2}
+
+\subsection{Zero-Header Dynamic NVRTC (\texttt{sm\_89}) Parity and Cold-L2 GPU Throughput}
+
+The CUDA implementation (\texttt{cuda/ez\_lattice\_sm89.cu}) obeys Mechanical Wall~\#4 strictly: \textbf{zero \texttt{\#include} directives}, relying solely on inline PTX \texttt{lop3.b32} for 21-operation Golay $\mathcal{G}_{24}$ parity synthesis, shared-memory LUT residency, and warp-cooperative \texttt{\_\_ballot\_sync} reductions. Compiled dynamically on a quiescent RTX~4070~Ti~SUPER via NVRTC~13.0 (\texttt{--gpu-architecture=compute\_89}) in \textbf{179.7\,ms} ($73{,}633\text{\,B}$ PTX, peak VRAM $1{,}522.5\text{\,MiB} \ll 12\text{\,GiB}$), it passes bit-exact differential verification against the C++20 \texttt{AVX-512+GFNI+VBMI} engine across all $100{,}003$ test vectors and all 9 codecs with \textbf{0 raw \texttt{uint32} bit mismatches} ($\max|\Delta| = 0.000 \times 10^0$).
+
+Table~\ref{tab:cuda} summarizes cold-L2 1M-vector GPU ANNS scanning (flushing $128\text{\,MiB} > 48\text{\,MiB}$ L2 before every sweep after 20 P0 warmup launches) and Kernel~B fused compressed-domain KV-cache attention decode (parity error $1.63 \times 10^{-8}$ vs.\ CPU reference at $S=2{,}048$). On 1M 960d vectors, scanning the EZ-Lattice Stage-1 Primary Slab reaches \textbf{3.418\,Bv/s} (\textbf{3,417.6\,QPS}, $0.293\text{\,ms}$) vs.\ $1.070\text{\,Bv/s}$ ($1{,}069.6\text{\,QPS}$, $0.935\text{\,ms}$) isotropic (\textbf{$3.20\times$ speedup}). Kernel~B achieves \textbf{$11.91\times$ KV compression} ($43\text{\,B}$ vs.\ $512\text{\,B/tok/head}$) with linear $O(S)$ single-head decode scaling from $142.95\,\mu\text{s}$ ($S=2\text{K}$) to $1{,}932.4\,\mu\text{s}$ ($S=32\text{K}$).
+
+\begin{table}[t]
+\centering
+\caption{Phase~2A RTX~4070~Ti~SUPER (\texttt{sm\_89}, zero-\texttt{\#include} NVRTC) parity, cold-L2 1M ANNS scan throughput, and Kernel~B fused KV attention decode scaling ($11.91\times$ KV compression).}
+\label{tab:cuda}
+\footnotesize
+\begin{tabular}{@{}l r r r r@{}}
+\toprule
+\jdheadrow \textbf{Kernel / Benchmark Configuration} & \textbf{Scale} & \textbf{Latency} & \textbf{Throughput / Ratio} & \textbf{Parity vs.\ CPU} \\
+\midrule
+9-Codec Composite Parity (\texttt{sm\_89}) & $100{,}003$ vecs & --- & 9 / 9 codecs & \textbf{0 bit mismatches} \\
+Cold-L2 ANNS: Iso 960d \texttt{TwoGolay} (40 blk) & $1{,}000{,}000$ vecs & $0.9349\text{\,ms}$ & $1.070\text{\,Bv/s}$ ($1{,}069.6\text{\,QPS}$) & exact \\
+Cold-L2 ANNS: \textbf{EZ Primary Slab} (12 blk) & $1{,}000{,}000$ vecs & \textbf{0.2926\,ms} & \textbf{3.418\,Bv/s} (\textbf{3,417.6\,QPS}) & exact (\textbf{$3.20\times$}) \\
+\midrule
+Kernel~B Fused KV Decode ($43\text{\,B}$ vs.\ $512\text{\,B}$) & $S = 2{,}048$ & $142.95\,\mu\text{s}$ & $11.91\times$ KV comp. & $1.63\times 10^{-8}$ \\
+Kernel~B Fused KV Decode & $S = 4{,}096$ & $284.45\,\mu\text{s}$ & $11.91\times$ KV comp. & --- \\
+Kernel~B Fused KV Decode & $S = 8{,}192$ & $547.35\,\mu\text{s}$ & $11.91\times$ KV comp. & --- \\
+Kernel~B Fused KV Decode & $S = 16{,}384$ & $1{,}071.40\,\mu\text{s}$ & $11.91\times$ KV comp. & --- \\
+Kernel~B Fused KV Decode & $S = 32{,}768$ & $1{,}932.40\,\mu\text{s}$ & $11.91\times$ KV comp. & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Suite B: Long-Context \texttt{Qwen2.5-7B-Instruct} KV-Cache Evaluation}
+
+\textit{[Suite~B \texttt{Qwen2.5-7B-Instruct} results pending GPU quiescence.]}
+
+\section{Reproducibility, Licensing, and Independent Research Disclosure}
+\label{sec:disclosure}
+
+All code, Lean~4.37.0 proofs, Z3/SymPy certificates, C++20 headers, zero-\texttt{\#include} CUDA kernels, sealed holdout manifests, and benchmark runners are archived in \texttt{ez-lattice} with deterministic verification via the strictly read-only script \texttt{scripts/verify\_all.py --check-clean-git} and LF-normalized \texttt{SHA256SUMS.txt}. Source code is licensed under MIT, empirical benchmark artifacts under CC0-1.0, and this monograph under CC-BY-4.0.
+
+\begin{jdcallout}[GRSlate]{Author Attribution, AI Assistance, and Non-Affiliation Statement}
+This work is independent research conducted solely by \textbf{Jordan D. Endres} (Independent Researcher; ORCID \texttt{0009-0007-1081-324X}; \url{https://jordanendres.com}) and is not affiliated with, funded by, or endorsed by Google LLC or Google DeepMind. \textbf{Gemini 4 Neon xHigh} assisted with proof drafting, C++20/CUDA kernel authoring, and benchmark orchestration; all formal proofs, cross-ISA parity invariants, numerical certificates, and empirical evaluations were mechanically verified by Lean~4.37.0, Z3/SymPy, \texttt{ctest}, \texttt{pytest}, and \texttt{verify\_all.py}.
+\end{jdcallout}
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}

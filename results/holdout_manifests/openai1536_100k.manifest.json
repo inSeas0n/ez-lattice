@@ -1,0 +1,34 @@
+{
+  "schema_version": "ez_lattice_holdout_v1",
+  "dataset": "openai1536_100k",
+  "seed": 20261217,
+  "n_total": 100000,
+  "n_train": 20000,
+  "n_holdout": 20000,
+  "disjoint_verified": true,
+  "train_indices_sha256": "4ee5a0ed9e253e502f05a690fe65d48ad18ef32444d0d517d568f4cd21385774",
+  "holdout_indices_sha256": "4a531f0d7c7cdae844c5b78efd4296a3f0cc7fe454052485baee9df08eec9bff",
+  "train_preview_first8": [
+    4,
+    8,
+    9,
+    10,
+    16,
+    17,
+    21,
+    22
+  ],
+  "holdout_preview_first8": [
+    2,
+    11,
+    13,
+    24,
+    25,
+    26,
+    28,
+    29
+  ],
+  "dim": 1536,
+  "metric": "cosine",
+  "n_queries": 500
+}
