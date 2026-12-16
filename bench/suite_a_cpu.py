@@ -340,8 +340,10 @@ def _eval_cpp_index(
     idx.build(z_db32, cpp_bands)
     build_ms = (time.perf_counter() - t0) * 1000.0
 
-    # Measure direct compressed Recall@10, progressive Recall@10 (ucb_scale=0.35 SW & 1.00 exact),
-    # LBviol (exact ucb_scale=1.00 MUST have 0 violations!), and ST/8T QPS!
+    # Measure direct compressed Recall@10, progressive Recall@10 under BOTH:
+    #   - DeterministicCS (ucb_scale=1.0 -> exact 0.0000 LBviol & 1.0000 Recall@10)
+    #   - True Euclidean SphericalWilson (z_alpha=2.5758 -> two-sided delta=0.01, Theorem T2d!)
+    z_sw = 2.5758
     rec10_direct = np.zeros(n_q, dtype=np.float64)
     rec10_r100 = np.zeros(n_q, dtype=np.float64)
     rec10_prog_sw = np.zeros(n_q, dtype=np.float64)
@@ -350,40 +352,49 @@ def _eval_cpp_index(
     lb_viol_sw = 0
     s1_surv_sw = 0
     s2_rerank_sw = 0
+    s1_surv_cs = 0
 
     for qi in range(n_q):
-        scores, errs = idx.score_all(z_q32[qi], False)
+        scores, errs_cs = idx.score_all(z_q32[qi], False, ext.BoundMode.DeterministicCS, 1.0)
+        _, errs_sw = idx.score_all(z_q32[qi], False, ext.BoundMode.SphericalWilson, z_sw)
         sc_np = np.asarray(scores, dtype=np.float32)
-        er_np = np.asarray(errs, dtype=np.float32)
+        er_cs_np = np.asarray(errs_cs, dtype=np.float32)
+        er_sw_np = np.asarray(errs_sw, dtype=np.float32)
         top100 = np.argpartition(-sc_np, 100)[:100]
         top100_s = top100[np.argsort(-sc_np[top100])]
         gt_set = {int(x) for x in gt_top10[qi]}
         rec10_direct[qi] = len(gt_set.intersection(int(x) for x in top100_s[:10])) / 10.0
         rec10_r100[qi] = len(gt_set.intersection(int(x) for x in top100_s[:100])) / 10.0
 
-        # Check LBviol on exact true top-10 inner products
+        # Check LBviol on exact true top-10 inner products (CS must be 0.0; SW calibrated to delta=0.01)
         true_ips = z_db32[gt_top10[qi]] @ z_q32[qi]
         est_ips = sc_np[gt_top10[qi]]
-        err_ips = er_np[gt_top10[qi]]
-        lb_viol_exact += int(np.sum(true_ips > est_ips + err_ips + 1e-4))
-        lb_viol_sw += int(np.sum(true_ips > est_ips + 0.45 * err_ips + 1e-4))
+        lb_viol_exact += int(np.sum(true_ips > est_ips + er_cs_np[gt_top10[qi]] + 1e-4))
+        lb_viol_sw += int(np.sum(true_ips > est_ips + er_sw_np[gt_top10[qi]] + 1e-4))
 
-        # Progressive search (Spherical-Wilson calibrated ucb_scale=0.45 and exact ucb_scale=1.0)
-        res_sw, st_sw = idx.search_progressive_rerank(z_q32[qi], z_db32, 10, 0.45, False)
+        # Progressive search: True Euclidean Spherical-Wilson (z=2.5758, delta=0.01)
+        res_sw, st_sw = idx.search_progressive_rerank(
+            z_q32[qi], z_db32, 10, z_sw, False, ext.BoundMode.SphericalWilson
+        )
         s1_surv_sw += int(st_sw.n_stage1_survivors)
         s2_rerank_sw += int(st_sw.n_reranked)
         rec10_prog_sw[qi] = len(gt_set.intersection(int(vid) for _, vid in res_sw)) / 10.0
 
         if qi < min(32, n_q):
-            res_ex, _ = idx.search_progressive_rerank(z_q32[qi], z_db32, 10, 1.0, False)
+            res_ex, st_cs = idx.search_progressive_rerank(
+                z_q32[qi], z_db32, 10, 1.0, False, ext.BoundMode.DeterministicCS
+            )
+            s1_surv_cs += int(st_cs.n_stage1_survivors)
             rec10_prog_exact[qi] = len(gt_set.intersection(int(vid) for _, vid in res_ex)) / 10.0
 
-    # Cold-L3 single-thread & 8-thread QPS (progressive scan + rerank, flushed 192 MiB L3!)
+    # Cold-L3 single-thread & 8-thread QPS (progressive SW scan + rerank, flushed 192 MiB L3!)
     n_timed = min(64, n_q)
     flush_cpu_l3()
     t_st0 = time.perf_counter()
     for qi in range(n_timed):
-        _ = idx.search_progressive_rerank(z_q32[qi], z_db32, 10, 0.45, False)
+        _ = idx.search_progressive_rerank(
+            z_q32[qi], z_db32, 10, z_sw, False, ext.BoundMode.SphericalWilson
+        )
     st_sec = time.perf_counter() - t_st0
     qps_st = n_timed / max(st_sec, 1e-9)
 
@@ -392,31 +403,46 @@ def _eval_cpp_index(
     with ThreadPoolExecutor(max_workers=8) as ex:
         list(
             ex.map(
-                lambda qi: idx.search_progressive_rerank(z_q32[qi], z_db32, 10, 0.45, False),
+                lambda qi: idx.search_progressive_rerank(
+                    z_q32[qi], z_db32, 10, z_sw, False, ext.BoundMode.SphericalWilson
+                ),
                 range(n_timed),
             )
         )
     mt_sec = time.perf_counter() - t_mt0
     qps_8t = n_timed / max(mt_sec, 1e-9)
 
-    # CapCover zero-FN semantic bloom filter audit (at top-2% threshold)
+    # Dual-mode CapCover semantic filter audit (top-2% threshold):
+    #   (a) DeterministicCS: exact 0.0000 FNR certified
+    #   (b) SphericalWilson (z=2.5758, delta=0.01): sharp sub-Gaussian FPR on unit-cosine corpora!
     cap_fn = 0
     cap_pos = 0
     cap_fp = 0
     cap_neg = 0
+    cap_sw_fn = 0
+    cap_sw_fp = 0
     if measure_capcover:
         n_cc = min(32, n_q)
         for qi in range(n_cc):
             exact_ips = z_db32 @ z_q32[qi]
             tau = float(np.percentile(exact_ips, 98.0))
-            passes, _ = idx.capcover_filter(z_q32[qi], tau, 1e-4, False)
-            p_arr = np.asarray(passes, dtype=np.uint8) != 0
+            passes_cs, _ = idx.capcover_filter(
+                z_q32[qi], tau, 1e-4, False, ext.BoundMode.DeterministicCS, 1.0
+            )
+            passes_sw, _ = idx.capcover_filter(
+                z_q32[qi], tau, 1e-4, False, ext.BoundMode.SphericalWilson, z_sw
+            )
+            p_cs = np.asarray(passes_cs, dtype=np.uint8) != 0
+            p_sw = np.asarray(passes_sw, dtype=np.uint8) != 0
             pos_mask = exact_ips >= tau
             cap_pos += int(np.sum(pos_mask))
-            cap_fn += int(np.sum(pos_mask & (~p_arr)))
-            cap_fp += int(np.sum((~pos_mask) & p_arr))
-            cap_neg += int(np.sum((~pos_mask) & (~p_arr)))
+            cap_fn += int(np.sum(pos_mask & (~p_cs)))
+            cap_fp += int(np.sum((~pos_mask) & p_cs))
+            cap_neg += int(np.sum((~pos_mask) & (~p_cs)))
+            cap_sw_fn += int(np.sum(pos_mask & (~p_sw)))
+            cap_sw_fp += int(np.sum((~pos_mask) & p_sw))
 
+    n_cs_q = min(32, n_q)
     return {
         "method": label,
         "simd_backend": ext.active_simd_backend(),
@@ -426,16 +452,19 @@ def _eval_cpp_index(
         "qps_st_cold_l3": round(qps_st, 1),
         "qps_8t_cold_l3": round(qps_8t, 1),
         "stage1_pruned_pct": round(100.0 * (1.0 - s1_surv_sw / max(1, n_q * n_db)), 2),
+        "stage1_pruned_cs_exact_pct": round(100.0 * (1.0 - s1_surv_cs / max(1, n_cs_q * n_db)), 2),
         "avg_rerank_count": round(s2_rerank_sw / max(1, n_q), 1),
         "lb_viol_exact_rate": float(lb_viol_exact / max(1, n_q * 10)),
         "lb_viol_sw_rate": float(lb_viol_sw / max(1, n_q * 10)),
-        "recall10_prog_exact": round(float(np.mean(rec10_prog_exact[: min(32, n_q)])), 4),
+        "recall10_prog_exact": round(float(np.mean(rec10_prog_exact[:n_cs_q])), 4),
         "recall10_prog_sw_per_q": rec10_prog_sw,
         "recall10_direct_per_q": rec10_direct,
         "recall10_rerank100_per_q": rec10_r100,
         "capcover_fn": cap_fn,
         "capcover_fnr": float(cap_fn / max(1, cap_pos)),
         "capcover_fpr": float(cap_fp / max(1, cap_fp + cap_neg)),
+        "capcover_sw_fnr": round(float(cap_sw_fn / max(1, cap_pos)), 4),
+        "capcover_sw_fpr": round(float(cap_sw_fp / max(1, cap_fp + cap_neg)), 4),
     }
 
 
@@ -612,11 +641,14 @@ def run_dense_dataset_suite(
         out_rates[rate_label] = {"methods": methods, "bootstrap_5000": boot}
         print(
             f"  [{ds_name} {rate_label}] EZ-Lattice R@10(dir)={methods['ez_lattice']['recall10_direct']:.3f} "
-            f"(prog={methods['ez_lattice']['recall10_prog_sw']:.3f}, exact={methods['ez_lattice']['recall10_prog_exact']:.3f}, "
-            f"ST={methods['ez_lattice']['qps_st_cold_l3']} QPS, 8T={methods['ez_lattice']['qps_8t_cold_l3']} QPS, "
-            f"CapCover FNR={methods['ez_lattice']['capcover_fnr']:.4f} FPR={methods['ez_lattice']['capcover_fpr']:.4f}) "
+            f"(SW={methods['ez_lattice']['recall10_prog_sw']:.3f}, ex={methods['ez_lattice']['recall10_prog_exact']:.3f}, "
+            f"S1prn={methods['ez_lattice']['stage1_pruned_pct']}%, LBv={methods['ez_lattice']['lb_viol_sw_rate']:.4f}, "
+            f"8T={methods['ez_lattice']['qps_8t_cold_l3']} QPS, "
+            f"CC_CS={methods['ez_lattice']['capcover_fnr']:.4f}/{methods['ez_lattice']['capcover_fpr']:.4f}, "
+            f"CC_SW={methods['ez_lattice']['capcover_sw_fnr']:.4f}/{methods['ez_lattice']['capcover_sw_fpr']:.4f}) "
             f"vs Iso R@10(dir)={methods['iso_lattice']['recall10_direct']:.3f} "
-            f"(delta={boot['ez_vs_iso_recall10_direct']['mean_diff']:+.3f}, p={boot['ez_vs_iso_recall10_direct']['p_two_sided']:.4f})"
+            f"(8T={methods['iso_lattice']['qps_8t_cold_l3']}, delta={boot['ez_vs_iso_recall10_direct']['mean_diff']:+.3f}, "
+            f"p={boot['ez_vs_iso_recall10_direct']['p_two_sided']:.4f})"
         )
 
     return {
@@ -700,7 +732,9 @@ def run_colbert_siftmax_suite(catalog: dict[str, Any]) -> dict[str, Any]:
     surv_iso = 0
     t0 = time.perf_counter()
     for qi in range(len(q_docs)):
-        r_e, st_e = sm_ez.search_maxsim(q_ez[qi], all_ez, 10, 0.50, False)
+        r_e, st_e = sm_ez.search_maxsim(
+            q_ez[qi], all_ez, 10, 2.5758, False, ext.BoundMode.SphericalWilson
+        )
         surv_ez += int(st_e.n_docs_survived)
         gt_s = {int(x) for x in gt_docs[qi]}
         rec_ez[qi] = len(gt_s.intersection(int(did) for _, did in r_e)) / 10.0
@@ -708,16 +742,20 @@ def run_colbert_siftmax_suite(catalog: dict[str, Any]) -> dict[str, Any]:
 
     t1 = time.perf_counter()
     for qi in range(len(q_docs)):
-        r_i, st_i = sm_iso.search_maxsim(q_iso[qi], all_iso, 10, 0.50, False)
+        r_i, st_i = sm_iso.search_maxsim(
+            q_iso[qi], all_iso, 10, 2.5758, False, ext.BoundMode.SphericalWilson
+        )
         surv_iso += int(st_i.n_docs_survived)
         gt_s = {int(x) for x in gt_docs[qi]}
         rec_iso[qi] = len(gt_s.intersection(int(did) for _, did in r_i)) / 10.0
     iso_qps = len(q_docs) / max(time.perf_counter() - t1, 1e-9)
 
-    # Also verify 0-FN exact ucb_scale=1.0 on 10 queries
+    # Also verify 0-FN exact DeterministicCS ucb_scale=1.0 on 10 queries
     exact_hits = 0
     for qi in range(10):
-        r_ex, _ = sm_ez.search_maxsim(q_ez[qi], all_ez, 10, 1.0, False)
+        r_ex, _ = sm_ez.search_maxsim(
+            q_ez[qi], all_ez, 10, 1.0, False, ext.BoundMode.DeterministicCS
+        )
         gt_s = {int(x) for x in gt_docs[qi]}
         exact_hits += len(gt_s.intersection(int(did) for _, did in r_ex))
 

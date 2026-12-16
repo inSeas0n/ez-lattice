@@ -20,14 +20,14 @@ Isotropic lattice quantizers ($E_8$, $BW_{16}$, Golay $\mathcal{G}_{24}$, and Le
 
 We introduce \textbf{EZ-Lattice}, a zero-codebook-RAM algebraic quantization and progressive retrieval architecture unifying: (1)~Ledoit--Wolf-regularized anisotropic SVD and query-weighted spectral alignment with zero-padding Walsh--Hadamard/DCT-II band equalizers fused offline into a single orthogonal operator; (2)~a \emph{metadata-exact} Extended-Zador (EZ) dynamic program that jointly optimizes band partitions and discrete lattice codecs across a calibrated 24-codec algebraic palette while billing 100\% of per-vector payload bits, per-block adaptive bits, float16 band scales, and out-of-distribution (OOD) guard bytes; (3)~a bare-metal C++20 \texttt{AVX-512+GFNI+VBMI} Split-Slab progressive scanner, \textsc{SiftMax} multi-vector MaxSim pruner, and \textsc{CapCover} zero-false-negative semantic filter, paired with a zero-\texttt{\#include} CUDA \texttt{sm\_89} NVRTC kernel suite; and (4)~an alignment-preserving top-$r$ scalar protector plus zero-matvec Pythagorean OOD tail-energy gate for LLM KV caches.
 
-Our theoretical guarantees are mechanically certified in pure \texttt{Init}-only Lean~4.37.0 (26 audited theorems across 3 files; 0~Mathlib, 0~\texttt{sorryAx}, 0~\texttt{native\_decide}, 0~\texttt{grind}; 6 failing negative controls exiting \texttt{rc=1}) plus Z3~\texttt{QF\_NRA} and SymPy certificates. On sealed blind holdouts at exact matched end-to-end bytes/vector, EZ-Lattice achieves $+9.30$ to $+13.65\text{\,dB}$ SQNR over isotropic $\Lambda_{24}/\mathcal{G}_{24}$ lattices on Hippo-768d and GIST-1M, $+4.84\text{\,dB}$ on OpenAI-1536d, $+6.63\text{\,dB}$ on ColBERT-96d, and $+4.21$ to $+32.97\text{\,dB}$ on live post-RoPE Qwen2.5-1.5B Keys while collapsing within $\le 0.0047\text{\,dB}$ of isotropic on blind $\mathcal{N}(0,I)$ controls. In bare-metal Suite~A CPU evaluation ($0$ mismatches across 3~ISAs $\times$ 9~codecs $\times$ $100{,}003$ vectors), EZ-Lattice improves direct Recall@10 by $+11.0$ to $+17.0\text{\,pp}$ on GIST-1M ($p<10^{-4}$, $2{,}980.5\text{\,QPS}$ 8T cold-L3, $99.83\%$ Stage-1 pruning, $2.14\%$ \textsc{CapCover} FPR at $0.0000$ FNR), $+11.1$ to $+27.2\text{\,pp}$ on Hippo-768d, and $+2.2$ to $+7.5\text{\,pp}$ on OpenAI-1536d, while reaching $3.418\text{\,Bv/s}$ ($3.20\times$ isotropic) on RTX~4070~Ti~SUPER \texttt{sm\_89} ($0$ bit mismatches). In Suite~B long-context KV evaluation on \texttt{Qwen2.5-7B-Instruct} (peak $9.57\text{\,GiB} \ll 12\text{\,GiB}$ VRAM, $0$ decontamination overlaps), \texttt{EZ\_Lattice\_k2v2} ($67.48\text{\,B/tok/head}$ effective, strictly below $68.00\text{\,B}$ \textsc{TurboQuant}/\textsc{E8-KV}) cuts WikiText-2 perplexity by $0.50$--$0.79$ across $512$--$8{,}192$ context, achieves $100\%$ ($12/12$) $4\text{K}$--$32\text{K}$ NIAH and $90.6\%$ ARC-Challenge ($+9.4\text{\,pp}$ over \textsc{TurboQuant}/\textsc{E8-KV}), reduces OOD logit KL by $59.4\%$ vs.\ unguarded ($p=0.0004$), and incurs $0/256$ Theorem~T3b spike ceiling violations ($183.2\times$ max-error reduction).
+Our theoretical guarantees are mechanically certified in pure \texttt{Init}-only Lean~4.37.0 (29 audited theorems across 3 files; 0~Mathlib, 0~\texttt{sorryAx}, 0~\texttt{native\_decide}, 0~\texttt{grind}; 9 failing negative controls exiting \texttt{rc=1}) plus Z3~\texttt{QF\_NRA} and SymPy certificates. On sealed blind holdouts at exact matched end-to-end bytes/vector, EZ-Lattice achieves $+9.30$ to $+13.65\text{\,dB}$ SQNR over isotropic $\Lambda_{24}/\mathcal{G}_{24}$ lattices on Hippo-768d and GIST-1M, $+4.84\text{\,dB}$ on OpenAI-1536d, $+6.63\text{\,dB}$ on ColBERT-96d, and $+4.21$ to $+32.97\text{\,dB}$ on live post-RoPE Qwen2.5-1.5B Keys while collapsing within $\le 0.0047\text{\,dB}$ of isotropic on blind $\mathcal{N}(0,I)$ controls. In bare-metal Suite~A CPU evaluation ($0$ mismatches across 3~ISAs $\times$ 9~codecs $\times$ $100{,}003$ vectors for both \texttt{DeterministicCS} and Euclidean \texttt{SphericalWilson} bounds), EZ-Lattice improves direct Recall@10 by $+11.0$ to $+17.0\text{\,pp}$ on GIST-1M ($p<10^{-4}$, $3{,}081.5\text{\,QPS}$ 8T cold-L3, $99.93\%$ Stage-1 pruning, $0.25\%$ SW \textsc{CapCover} FPR at $0.0000$ FNR), $+10.8$ to $+26.7\text{\,pp}$ on Hippo-768d, and $+2.2$ to $+7.5\text{\,pp}$ on OpenAI-1536d ($1{,}591.3\text{\,QPS}$, $99.37\%$ Stage-1 pruning, $40\times$ \textsc{CapCover} FPR cut). On RTX~4070~Ti~SUPER \texttt{sm\_89}, our zero-\texttt{\#include} NVRTC suite achieves $3.31\text{\,Bv/s}$ ($3.16\times$ isotropic) cold-L2 1M ANNS ($0$ bit mismatches), while our compile-time-specialized GQA-fused zero-LUT KV decode kernel matches PyTorch FP32 to $\le 7.7 \times 10^{-9}$, beats native PyTorch BF16 SDPA up to $1.64\times$ on cold-L2 $28\text{Q}/4\text{KV}$ decode at $11.9\times$ KV compression, and accelerates live GPU-resident decoding up to $1.40\times$ on \texttt{Qwen2.5-3B} and $1.15\times$ on \texttt{SmolLM2-1.7B} while sustaining $524$--$853\text{\,tok/s}$ at $B=16$ where BF16 OOMs $12\text{\,GiB}$. Across Suite~B KV evaluations on both \texttt{Qwen2.5-7B-Instruct} ($D=128$, GQA) and \texttt{SmolLM2-1.7B} (\texttt{llama}, zero \texttt{k\_proj} bias, $D=64$, MHA; peak $6.57$--$8.97\text{\,GiB} \ll 12\text{\,GiB}$, $0$ decontamination overlaps), \texttt{EZ\_Lattice\_k2v2} strictly dominates matched-or-larger \textsc{TurboQuant}/\textsc{E8-KV}/\textsc{KIVI} on all WikiText-2 perplexities, achieves $89.0\%$ ARC-Challenge ($100$ questions) and $78.1\%$ zero-shot $512$-token GSM8K ($+12.5$ to $+21.9\text{\,pp}$ over \textsc{TurboQuant}/\textsc{E8-KV}/\textsc{KIVI}, matching $75.0\%$ FP16 at $7.59\times$ KV compression), and reduces OOD logit KL by $59.4\%$ vs.\ unguarded ($p=0.0004$) with $0/256$ Theorem~T3b spike ceiling violations.
 \end{jdabstract}
 
 \jdkpistrip
-  {26 Lean 4.37.0 Thms}{Pure \texttt{Init}-only (0 Mathlib, 0 \texttt{sorryAx}) + 6 neg controls + Z3/SymPy}
-  {2,980.5 / 3,418 QPS}{GIST-1M CPU 8T ($18.7\times$ Iso) \& 1M \texttt{sm\_89} GPU ($3.20\times$); $0$ bit mismatches}
-  {67.48 B Qwen-7B KV}{Beats 68\,B \textsc{E8}/\textsc{TurboQuant} on WT2 512--8K, 100\% 32K NIAH, 90.6\% ARC}
-  {$-59.4\%$ OOD KL}{Guarded Top-$r$ + OOD gate ($p=0.0004$); $0/256$ T3b violations ($183.2\times$ cap)}
+  {29 Lean 4.37.0 Thms}{Pure \texttt{Init}-only (0 Mathlib, 0 \texttt{sorryAx}) + 9 neg controls + Z3/SymPy}
+  {3,081 / 3,312 QPS}{GIST-1M CPU 8T ($2.95\times$ SW / $18\times$ CS) \& 1M \texttt{sm\_89} GPU ($3.16\times$); $0$ mismatches}
+  {1.64$\times$ vs.\ BF16 SDPA}{GQA-fused \texttt{sm\_89} decode ($6.5{\times}10^{-9}$ err); live $853$\,tok/s where BF16 OOMs}
+  {Qwen-7B \& SmolLM2}{Beats \textsc{E8}/\textsc{TurboQuant} at fewer bytes on both archs; $0/256$ T3b violations}
 
 \section{Introduction and Regime Boundaries}
 \label{sec:intro}
@@ -131,7 +131,7 @@ By the Pythagorean identity (Theorem~\ref{thm:safety}), the exact dropped-tail e
 \section{Pillar I: Mechanically Certified Formal Proof Tower}
 \label{sec:pillar1}
 
-Every core mathematical claim of EZ-Lattice is mechanically proved in pure \texttt{Init}-only Lean~4.37.0 (zero Mathlib imports, zero \texttt{sorryAx}, zero \texttt{native\_decide}, zero \texttt{grind}) and verified via \texttt{lean -D warningAsError=true -D warn.sorry=true}, complemented by 6 deliberately broken negative controls in \texttt{proofs/lean/neg/} that must fail elaboration (\texttt{rc=1}) and Z3~\texttt{QF\_NRA} / SymPy real-analytic certificates in \texttt{proofs/symbolic/verify\_ez\_analytic.py}. Table~\ref{tab:lean} catalogs all 26 audited Lean theorems and all symbolic certificates.
+Every core mathematical claim of EZ-Lattice is mechanically proved in pure \texttt{Init}-only Lean~4.37.0 (zero Mathlib imports, zero \texttt{sorryAx}, zero \texttt{native\_decide}, zero \texttt{grind}) and verified via \texttt{lean -D warningAsError=true -D warn.sorry=true}, complemented by 9 deliberately broken negative controls in \texttt{proofs/lean/neg/} that must fail elaboration (\texttt{rc=1}) and Z3~\texttt{QF\_NRA} / SymPy real-analytic certificates in \texttt{proofs/symbolic/verify\_ez\_analytic.py}. Table~\ref{tab:lean} catalogs all 29 audited Lean theorems and all symbolic certificates.
 
 \begin{theorem}[Metadata-Exact EZ Allocation, Schur--Horn Dominance, and Bin-Packing Regret]
 \label{thm:ez-alloc}
@@ -149,7 +149,7 @@ Let $D_{\mathrm{EZ}}(R; \Sigma, m) = \sum_{j=1}^D w_j \psi(R_j)$ subject to the 
 Across orthogonal spectral bands $b = 1,\dots,M$ with band residuals $r_b = z_b - \hat{z}_b$ and tail $z_{\mathrm{tail}}$:
 \begin{enumerate}
   \item \textbf{Unbiasedness \& Additive Variance (\texttt{composite\_band\_ip\_unbiased}, \texttt{orthogonal\_band\_variance\_additive}, \texttt{composite\_ip\_variance\_drop}):} Unbiased per-band estimators compose into an unbiased inner-product estimator whose variance equals the exact sum of band variances and strictly decreases when anisotropic energy is shifted to higher-rate bands.
-  \item \textbf{Monotone Progressive UCBs (\texttt{progressive\_band\_ucb\_sound}, \texttt{progressive\_ucb\_monotone\_tight}, \texttt{bonferroni\_band\_union\_bound}):} Replacing unread bands with their exact norm envelopes yields valid Stage-1 upper/lower confidence bounds that tighten monotonically upon reading Stage-2 slabs, with Bonferroni union control over per-band failure probabilities $\sum_b \delta_b \le \delta$.
+  \item \textbf{Monotone Progressive UCBs \& Euclidean Tightness ({\small\texttt{progressive\_band\_ucb\_sound}}, {\small\texttt{progressive\_ucb\_monotone\_tight}}, {\small\texttt{bonferroni\_band\_union\_bound}}, {\small\texttt{composite\_band\_l2\_le\_l1\_sq}}):} Replacing unread bands with their exact norm envelopes yields valid Stage-1 upper/lower confidence bounds that tighten monotonically upon reading Stage-2 slabs, with Bonferroni union control over per-band failure probabilities $\sum_b \delta_b \le \delta$ and certified Euclidean $\ell_2$ tightness $\sum_b e_b^2 \le (\sum_b e_b)^2$ for \texttt{SphericalWilson} envelopes.
   \item \textbf{Multi-Vector SiftMax \& Zero-FN CapCover (\texttt{siftmax\_maxsim\_ub\_sound}, \texttt{siftmax\_query\_prop\_sound}, \texttt{capcover\_zero\_fn\_sound}):} Document MaxSim upper bounds $\sum_{q} \max_{t \in d} \mathrm{UCB}(q, t)$ and threshold pruning $\mathrm{UCB}(q,x) < \tau \implies \langle q, x\rangle < \tau$ guarantee exactly $0$ false negatives.
   \item \textbf{Exact Covering Ratios (\texttt{lattice\_covering\_radii\_exact}):} $R_{\mathrm{cov}}^2 / d_{\min}^2$ equals $1/2$ for $E_8$, $3/4$ for $BW_{16}$, and $1/2$ for $\Lambda_{24}$ (with exact $E_8$ normalized second moment $G(E_8) = 929/12960$, $+0.6541\text{\,dB}$ shaping gain).
 \end{enumerate}
@@ -162,12 +162,13 @@ Let $P_{\mathrm{EZ}} = \operatorname{blkdiag}(I_r, H_1,\dots,H_M) U_{\mathrm{act
   \item \textbf{Exact Inner-Product Invariance \& Zero-FLOP Value Folding (\texttt{hadamard4\_exact\_orth}, \texttt{fused\_orth\_inner\_product\_invariant}, \texttt{value\_wo\_wv\_fold\_exact}):} $P_{\mathrm{EZ}}$ preserves inner products on the active subspace identically, and folding $U_V$ into $W_V' = U_V W_V$ and $W_O' = W_O U_V^\top$ preserves $W_O \sum_t \alpha_t (W_V h_t)$ with zero online rotation FLOPs.
   \item \textbf{Zero-Matvec Pythagorean Tail Norm (\texttt{pythagorean\_tail\_energy\_exact}):} $\|U_{\mathrm{tail}}^\top x\|_2^2 = \|x\|_2^2 - \|P_{\mathrm{EZ}} x\|_2^2$ holds identically for every $x \in \mathbb{R}^D$.
   \item \textbf{Top-$r$ Protector \& OOD Tail-Energy Logit Ceiling (\texttt{top\_r\_l1\_deterministic\_bound}, \texttt{top\_r\_and\_ood\_tail\_logit\_bound}):} Protecting the top $r$ modes with bounded scalar error $|\epsilon_j| \le \Delta_r$ and triggering INT8 tail quantization whenever $\|z_{\mathrm{tail}}\|_2 > \tau_{\mathrm{OOD}}$ deterministically caps attention logit perturbation under arbitrary orthogonal OOD spikes by $\|q_{1:r}\|_1 \Delta_r + \|q_{\mathrm{tail}}\|_2 \tau_{\mathrm{OOD}}$ (also certified \texttt{unsat} in Z3~\texttt{QF\_NRA}, while the unguarded negation is \texttt{sat}).
+  \item \textbf{Pre-RoPE Orthogonal Invariance \& Split-K Softmax Merge Exactness ({\small\texttt{rope\_orth\_preserves\_centered\_dot}}, {\small\texttt{splitk\_weighted\_merge\_exact}}):} For any orthogonal RoPE operator $R_m$, subtracting the stationary pre-RoPE mean $\mu_{K,\mathrm{pre}}$ commutes identically with attention inner products ($\langle R_m q,\, R_m(\hat{k}+\mu)\rangle = \langle q, \hat{k}\rangle + \langle q, \mu\rangle$), and rescaled Split-K online-softmax partial reductions merge into the exact global attention output.
 \end{enumerate}
 \end{theorem}
 
 \begin{table}[t]
 \centering
-\caption{Complete Pillar~I formal verification inventory: 26 audited pure \texttt{Init}-only Lean~4.37.0 theorems, 6 mandatory failing negative controls (\texttt{rc=1}), and Z3~\texttt{QF\_NRA} + SymPy real-analytic certificates.}
+\caption{Complete Pillar~I formal verification inventory: 29 audited pure \texttt{Init}-only Lean~4.37.0 theorems, 9 mandatory failing negative controls (\texttt{rc=1}), and Z3~\texttt{QF\_NRA} + SymPy real-analytic certificates.}
 \label{tab:lean}
 \footnotesize
 \begin{tabular}{@{}l c l >{\raggedright\arraybackslash}p{8.4cm}@{}}
@@ -175,9 +176,9 @@ Let $P_{\mathrm{EZ}} = \operatorname{blkdiag}(I_r, H_1,\dots,H_M) U_{\mathrm{act
 \jdheadrow \textbf{Artifact} & \textbf{Count} & \textbf{Status} & \textbf{Audited Theorems / Certificates} \\
 \midrule
 \texttt{EZLatticeAllocation.lean} & 7 thms & \texttt{rc=0} & \texttt{ez\_lower\_bound\_sound}, \texttt{ez\_metadata\_strictly\_tightens\_budget}, \texttt{schur\_horn\_svd\_dominates\_isotropic}, \texttt{am\_gm\_zador\_strict\_anisotropy}, \texttt{lower\_convex\_hull\_timeshare}, \texttt{local\_opt\_first\_order\_cancel}, \texttt{bin\_packing\_regret\_uniform\_cap} \\
-\texttt{CompositeBandBounds.lean} & 11 thms & \texttt{rc=0} & \texttt{cauchy\_schwarz\_int\_sq}, \texttt{composite\_band\_ip\_unbiased}, \texttt{orthogonal\_band\_variance\_additive}, \texttt{composite\_ip\_variance\_drop}, \texttt{progressive\_band\_ucb\_sound}, \texttt{progressive\_ucb\_monotone\_tight}, \texttt{bonferroni\_band\_union\_bound}, \texttt{siftmax\_maxsim\_ub\_sound}, \texttt{siftmax\_query\_prop\_sound}, \texttt{capcover\_zero\_fn\_sound}, \texttt{lattice\_covering\_radii\_exact} \\
-\texttt{FusedBasisSafety.lean} & 8 thms & \texttt{rc=0} & \texttt{hadamard4\_exact\_orth}, \texttt{orth\_comp\_preserves\_dot}, \texttt{blkdiag\_orth\_preserves\_dot}, \texttt{fused\_orth\_inner\_product\_invariant}, \texttt{pythagorean\_tail\_energy\_exact}, \texttt{value\_wo\_wv\_fold\_exact}, \texttt{top\_r\_l1\_deterministic\_bound}, \texttt{top\_r\_and\_ood\_tail\_logit\_bound} \\
-\texttt{proofs/lean/neg/*.lean} & 6 neg & \texttt{rc=1} & \texttt{neg\_iso\_beats\_svd}, \texttt{neg\_missing\_bonferroni}, \texttt{neg\_dropped\_tail\_cs}, \texttt{neg\_free\_metadata\_rate}, \texttt{neg\_nonorth\_fold\_drift}, \texttt{neg\_unclamped\_ood\_spike} \\
+\texttt{CompositeBandBounds.lean} & 12 thms & \texttt{rc=0} & \texttt{cauchy\_schwarz\_int\_sq}, \texttt{composite\_band\_ip\_unbiased}, \texttt{orthogonal\_band\_variance\_additive}, \texttt{composite\_ip\_variance\_drop}, \texttt{progressive\_band\_ucb\_sound}, \texttt{progressive\_ucb\_monotone\_tight}, \texttt{bonferroni\_band\_union\_bound}, \texttt{siftmax\_maxsim\_ub\_sound}, \texttt{siftmax\_query\_prop\_sound}, \texttt{capcover\_zero\_fn\_sound}, \texttt{lattice\_covering\_radii\_exact}, \texttt{composite\_band\_l2\_le\_l1\_sq} \\
+\texttt{FusedBasisSafety.lean} & 10 thms & \texttt{rc=0} & \texttt{hadamard4\_exact\_orth}, \texttt{orth\_comp\_preserves\_dot}, \texttt{blkdiag\_orth\_preserves\_dot}, \texttt{fused\_orth\_inner\_product\_invariant}, \texttt{pythagorean\_tail\_energy\_exact}, \texttt{value\_wo\_wv\_fold\_exact}, \texttt{top\_r\_l1\_deterministic\_bound}, \texttt{top\_r\_and\_ood\_tail\_logit\_bound}, \texttt{rope\_orth\_preserves\_centered\_dot}, \texttt{splitk\_weighted\_merge\_exact} \\
+\texttt{proofs/lean/neg/*.lean} & 9 neg & \texttt{rc=1} & \texttt{neg\_iso\_beats\_svd}, \texttt{neg\_missing\_bonferroni}, \texttt{neg\_dropped\_tail\_cs}, \texttt{neg\_free\_metadata\_rate}, \texttt{neg\_nonorth\_fold\_drift}, \texttt{neg\_unclamped\_ood\_spike}, \texttt{neg\_l2\_exceeds\_l1}, \texttt{neg\_rope\_nonorth\_drift}, \texttt{neg\_splitk\_unweighted\_bias} \\
 \texttt{verify\_ez\_analytic.py} & 6 certs & \texttt{PASS} & SymPy exact $\phi''(R)$; Z3 \texttt{unsat} on EZ convexity, Schur--Horn AM--GM, OOD ceiling; Z3 \texttt{sat} on dropped-curvature \& unguarded-OOD negations; exact $G(E_8)=929/12960$ \& metadata-exact lower hulls \\
 \bottomrule
 \end{tabular}
@@ -237,41 +238,42 @@ We implement the complete retrieval engine in header-only C++20 (\texttt{include
 \begin{itemize}
   \item \textbf{Tile-32 Split-Slab SoA Memory Layout:} Every band is stored in cache-line-aligned 32-vector tiles partitioned into a \emph{Stage-1 Primary Slab} (top-$r$ protected scalars and highest-variance bands) and a \emph{Stage-2 Secondary Slab}. Secondary tiles are touched \emph{only} for Stage-1 survivors whose composite UCB exceeds the running top-$k$ LCB threshold $\tau_k$.
   \item \textbf{9-Codec Zero-FMA Cross-ISA Parity:} All 9 bare-metal codecs (\texttt{TopScalar8b}, \texttt{TopScalar4b}, \texttt{Scalar2b}, \texttt{E8Q}, \texttt{NR16}, \texttt{GolayG8}, \texttt{GolayG24}, \texttt{LeechShape3}, \texttt{TwoGolay}) execute with strict IEEE-754 non-contracted arithmetic (\texttt{/fp:precise} on MSVC, \texttt{-ffp-contract=off} on GCC/Clang). On \texttt{AVX-512+GFNI+VBMI}, Golay $\mathcal{G}_{24}$ parity synthesis uses \texttt{\_mm512\_gf2p8affine\_epi64\_epi8} (\texttt{vgf2p8affineqb}) and 6-bit LUT lookups use \texttt{\_mm512\_permutexvar\_epi8} (\texttt{vpermb}), while \texttt{Scalar2b}/\texttt{E8Q}/\texttt{NR16} share a unified 256-entry \texttt{int16} LUT path.
-  \item \textbf{100,003-Vector Bit-Exact Differential Verification:} \texttt{ctest} builds and executes three separate ISA binaries (\texttt{cpp\_scalar}, \texttt{cpp\_avx2}, \texttt{cpp\_avx512}) on $N = 100{,}003$ anisotropic vectors containing adversarial zero, extreme-outlier, and tail-edge cases across all 9 codecs simultaneously: \textbf{0 raw \texttt{uint32} bit mismatches} across all 3 ISAs (100\% pass).
+  \item \textbf{Dual-Mode Composite Bounds (\texttt{DeterministicCS} + \texttt{SphericalWilson}):} Every query API (\texttt{score\_all}, \texttt{search\_progressive}, \texttt{capcover\_filter}, \texttt{SiftMaxIndex}) supports both worst-case Cauchy--Schwarz ($\sum_b \|q_b\|_2 \|r_b\|_2$, certifying $0.0000$ FNR on arbitrary distributions) and Euclidean \texttt{SphericalWilson} ($\min(\mathrm{CS},\, z_\alpha \sqrt{\sum_b \|q_b\|_2^2 \|r_b\|_2^2 / d_b})$, calibrated at $\delta = 0.01$, $z_\alpha = 2.5758$, certified $\le \mathrm{CS}$ via Lean Theorem~\texttt{composite\_band\_l2\_le\_l1\_sq}).
+  \item \textbf{100,003-Vector Bit-Exact Differential Verification:} \texttt{ctest} builds and executes three separate ISA binaries (\texttt{cpp\_scalar}, \texttt{cpp\_avx2}, \texttt{cpp\_avx512}) on $N = 100{,}003$ anisotropic vectors containing adversarial zero, extreme-outlier, and tail-edge cases across all 9 codecs simultaneously: \textbf{0 raw \texttt{uint32} bit mismatches} on both \texttt{DeterministicCS} and \texttt{SphericalWilson} envelopes (and $0$ cases where $\mathrm{SW} > \mathrm{CS}$).
 \end{itemize}
 
-\subsection{Suite A: Bare-Metal CPU ANNS, CapCover, and ColBERT SiftMax Results}
+\subsection{Suite A: Bare-Metal CPU ANNS, Dual-Mode CapCover, and ColBERT SiftMax Results}
 
-Suite~A runs strictly on CPU ($0\text{\,B}$ GPU) on a Ryzen~7 9800X3D with explicit $192\text{\,MiB}$ cold-L3 cache flushes ($>96\text{\,MiB}$ 3D V-Cache) and $n_{\mathrm{boot}} = 5{,}000$ paired cluster bootstrap 95\% confidence intervals. Table~\ref{tab:suitea} reports the headline comparison across all 5 datasets and 7 baselines.
+Suite~A runs strictly on CPU ($0\text{\,B}$ GPU) on a Ryzen~7 9800X3D with explicit $192\text{\,MiB}$ cold-L3 cache flushes ($>96\text{\,MiB}$ 3D V-Cache) and $n_{\mathrm{boot}} = 5{,}000$ paired cluster bootstrap 95\% confidence intervals. Table~\ref{tab:suitea} reports the headline dual-mode comparison across all 5 datasets and 7 baselines.
 
 \begin{table}[t]
 \centering
-\caption{Suite~A bare-metal CPU (\texttt{AVX-512+GFNI+VBMI}, cold-L3) Recall@10, 8T QPS, Stage-1 pruning, and zero-FN CapCover FPR at exact matched end-to-end bytes/vector ($n_{\mathrm{boot}}=5{,}000$).}
+\caption{Suite~A bare-metal CPU (\texttt{AVX-512+GFNI+VBMI}, cold-L3) Recall@10, 8T QPS (vs.\ Iso 8T), Stage-1 SW pruning ($z=2.5758$, $\delta=0.01$), and dual-mode CapCover FPR (CS exact $0.0000$ FNR / SW FPR at measured FNR) at exact matched bytes/vector ($n_{\mathrm{boot}}=5{,}000$).}
 \label{tab:suitea}
 \footnotesize
-\setlength{\tabcolsep}{4.5pt}
+\setlength{\tabcolsep}{3.6pt}
 \begin{tabular}{@{}l r r r r r r r r@{}}
 \toprule
-\jdheadrow \textbf{Dataset / Rate} & \textbf{B/vec} & \textbf{EZ R@10} & \textbf{Iso R@10} & \textbf{$\Delta$ R@10} & \textbf{$p$-val} & \textbf{EZ 8T QPS} & \textbf{S1 Prune} & \textbf{CC FPR} \\
+\jdheadrow \textbf{Dataset / Rate} & \textbf{B/v} & \textbf{EZ R@10} & \textbf{Iso R@10} & \textbf{$\Delta$ R@10} & \textbf{EZ / Iso 8T QPS} & \textbf{S1 Prune} & \textbf{CC CS FPR} & \textbf{CC SW FNR/FPR} \\
 \midrule
-Hippo-768d 0.50b & 50 & \textbf{0.4335} & 0.1620 & $+27.2\text{\,pp}$ & $<10^{-4}$ & 306.1 & 0.0\% & 1.0000 \\
-Hippo-768d 0.75b & 74 & \textbf{0.4905} & 0.2510 & $+24.0\text{\,pp}$ & $<10^{-4}$ & 330.8 & 0.0\% & 1.0000 \\
-Hippo-768d 1.00b & 98 & \textbf{0.4665} & 0.3555 & $+11.1\text{\,pp}$ & $<10^{-4}$ & 341.6 & 0.0\% & 1.0000 \\
+Hippo-768d 0.50b & 50 & \textbf{0.4455} & 0.1785 & $+26.7\text{\,pp}^*$ & 441.8 / 402.6 & 6.57\% & 1.0000 & 0.0016 / \textbf{0.4716} \\
+Hippo-768d 0.75b & 74 & \textbf{0.4985} & 0.2610 & $+23.8\text{\,pp}^*$ & 434.8 / 382.1 & 11.20\% & 1.0000 & 0.0016 / \textbf{0.4686} \\
+Hippo-768d 1.00b & 98 & \textbf{0.4760} & 0.3685 & $+10.8\text{\,pp}^*$ & 431.5 / 454.0 & 14.67\% & 1.0000 & 0.0011 / \textbf{0.4826} \\
 \midrule
-GIST-1M 0.50b & 62 & \textbf{0.9720} & 0.8020 & $+17.0\text{\,pp}$ & $<10^{-4}$ & \textbf{2,980.5} & \textbf{99.66\%} & \textbf{0.0335} \\
-GIST-1M 0.75b & 92 & \textbf{0.9830} & 0.8600 & $+12.3\text{\,pp}$ & $<10^{-4}$ & \textbf{2,703.7} & \textbf{99.77\%} & \textbf{0.0252} \\
-GIST-1M 1.00b & 122 & \textbf{0.9820} & 0.8720 & $+11.0\text{\,pp}$ & $<10^{-4}$ & \textbf{2,400.4} & \textbf{99.83\%} & \textbf{0.0214} \\
+GIST-1M 0.50b & 62 & \textbf{0.9720} & 0.8020 & $+17.0\text{\,pp}^*$ & \textbf{3,081.5} / 1,045.5 & \textbf{99.92\%} & \textbf{0.0335} & \textbf{0.0000 / 0.0031} \\
+GIST-1M 0.75b & 92 & \textbf{0.9830} & 0.8600 & $+12.3\text{\,pp}^*$ & \textbf{2,888.8} / 984.1 & \textbf{99.93\%} & \textbf{0.0252} & \textbf{0.0000 / 0.0026} \\
+GIST-1M 1.00b & 122 & \textbf{0.9820} & 0.8720 & $+11.0\text{\,pp}^*$ & \textbf{2,507.1} / 1,288.7 & \textbf{99.93\%} & \textbf{0.0214} & \textbf{0.0000 / 0.0025} \\
 \midrule
-OpenAI-1536d 0.50b & 98 & \textbf{0.7610} & 0.6860 & $+7.5\text{\,pp}$ & $<10^{-4}$ & 80.6 & 1.37\% & 0.9999 \\
-OpenAI-1536d 0.75b & 146 & \textbf{0.8045} & 0.7490 & $+5.6\text{\,pp}$ & $<10^{-4}$ & \textbf{114.2} & 10.01\% & 0.9974 \\
-OpenAI-1536d 1.00b & 194 & \textbf{0.8275} & 0.8055 & $+2.2\text{\,pp}$ & $0.0060$ & \textbf{169.2} & 1.19\% & 0.9878 \\
+OpenAI-1536d 0.50b & 98 & \textbf{0.7610} & 0.6860 & $+7.5\text{\,pp}^*$ & \textbf{1,370.4} / 483.0 & \textbf{98.58\%} & 0.9999 & \textbf{0.0056 / 0.0281} \\
+OpenAI-1536d 0.75b & 146 & \textbf{0.8045} & 0.7490 & $+5.6\text{\,pp}^*$ & \textbf{1,383.4} / 548.7 & \textbf{99.37\%} & 0.9974 & \textbf{0.0015 / 0.0255} \\
+OpenAI-1536d 1.00b & 194 & \textbf{0.8275} & 0.8055 & $+2.2\text{\,pp}^\dagger$ & \textbf{1,591.3} / 794.8 & \textbf{98.84\%} & 0.9878 & \textbf{0.0008 / 0.0248} \\
 \midrule
-T2I-200K Unwt 0.50b & 14 & 0.1665 & 0.1720 & $-0.5\text{\,pp}$ & $0.6140$ & 677.2 & 0.0\% & 1.0000 \\
-T2I-200K Unwt 1.00b & 27 & \textbf{0.3680} & 0.3610 & $+0.7\text{\,pp}$ & $0.5996$ & 620.8 & 1.75\% & 1.0000 \\
-T2I-200K QW-Ctr 0.50b & 14 & 0.1630 & 0.1720 & $-0.9\text{\,pp}$ & $0.5264$ & 346.6 & 0.0\% & 1.0000 \\
-T2I-200K QW-Ctr 1.00b & 27 & \textbf{0.3690} & 0.3610 & $+0.8\text{\,pp}$ & $0.5876$ & 446.1 & 0.0\% & 0.9978 \\
+T2I-200K Unwt 0.50b & 14 & 0.1665 & 0.1720 & $-0.5\text{\,pp}$ & \textbf{737.5} / 653.9 & 12.64\% & 1.0000 & 0.2280 / 0.0814 \\
+T2I-200K Unwt 1.00b & 27 & \textbf{0.3680} & 0.3610 & $+0.7\text{\,pp}$ & \textbf{1,343.8} / 1,073.9 & \textbf{72.65\%} & 1.0000 & 0.0112 / 0.1294 \\
+T2I-200K QW-Ctr 0.50b & 14 & 0.1630 & 0.1720 & $-0.9\text{\,pp}$ & \textbf{790.4} / 660.7 & 16.48\% & 1.0000 & 0.0127 / 0.2293 \\
+T2I-200K QW-Ctr 1.00b & 27 & \textbf{0.3690} & 0.3610 & $+0.8\text{\,pp}$ & \textbf{1,278.0} / 1,074.0 & 28.97\% & 0.9978 & 0.0105 / \textbf{0.1178} \\
 \bottomrule
-\multicolumn{9}{@{}p{\textwidth}@{}}{\footnotesize Progressive exact ($\text{ucb\_scale}=1.0$) and SW ($\text{ucb\_scale}=0.45$) achieve $1.0000$ Recall@10, $0.0000$ exact LB violation, and $0.0000$ CapCover FNR everywhere.}
+\multicolumn{9}{@{}p{\textwidth}@{}}{\footnotesize $^*p < 10^{-4}$; $^\dagger p = 0.0060$ ($n_{\mathrm{boot}}=5{,}000$). \texttt{DeterministicCS} attains $1.0000$ progressive Recall@10, $0.0000$ exact LB violation, and $0.0000$ CapCover FNR everywhere (including GIST-1M exact CS Stage-1 pruning $97.14\%$--$99.19\%$ vs.\ $0.0\%$ Iso). \texttt{SphericalWilson} attains $1.0000$ progressive Recall@10 on Hippo, GIST, and T2I ($0.9965$--$0.9990$ on OpenAI-1536d).}
 \end{tabular}
 \end{table}
 
@@ -284,86 +286,162 @@ T2I-200K QW-Ctr 1.00b & 27 & \textbf{0.3690} & 0.3610 & $+0.8\text{\,pp}$ & $0.5
 \toprule
 \jdheadrow \textbf{Method (1.00 bpd)} & \textbf{CB RAM} & \textbf{GIST R@10} & \textbf{Hippo R@10} & \textbf{OAI R@10} & \textbf{T2I R@10} & \textbf{GIST Build} \\
 \midrule
-\textbf{EZ-Lattice (Ours)} & \textbf{0 B} & \textbf{0.9820} & \textbf{0.4665} & 0.8275 & 0.3680 & \textbf{1.77 s} \\
-Cone-RaBitQ (\texttt{TwoGolay}) & 0 B & 0.8720 & 0.3555 & 0.8055 & --- & 22.42 s \\
-E8Q-FS (Isotropic $E_8$) & 0 B & 0.8810 & 0.4035 & 0.8035 & 0.3610 & 7.17 s \\
-TurboQuant (1b Lloyd--Max) & 0 B & 0.8885 & 0.3615 & 0.7820 & 0.3345 & 0.69 s \\
-RaBitQ (1b Binary+Norm) & 0 B & 0.8765 & 0.2895 & 0.7775 & 0.3260 & 0.62 s \\
-OPQ (Learned $k$-means PQ) & 0.20--1.57 MB & 0.4775 & 0.6510 & \textbf{0.8510} & 0.4030 & 5.03 s \\
-EZPQ (Aniso.\ $k$-means PQ) & 0.10--0.56 MB & 0.1730 & 0.4255 & 0.7610 & \textbf{0.4100} & 4.87 s \\
+\textbf{EZ-Lattice (Ours)} & \textbf{0 B} & \textbf{0.9820} & \textbf{0.4760} & 0.8275 & 0.3680 & \textbf{1.63 s} \\
+Cone-RaBitQ (\texttt{TwoGolay}) & 0 B & 0.8720 & 0.3685 & 0.8055 & --- & 21.37 s \\
+E8Q-FS (Isotropic $E_8$) & 0 B & 0.8810 & 0.4060 & 0.8035 & 0.3610 & 6.51 s \\
+TurboQuant (1b Lloyd--Max) & 0 B & 0.8885 & 0.3700 & 0.7820 & 0.3345 & 0.33 s \\
+RaBitQ (1b Binary+Norm) & 0 B & 0.8765 & 0.2950 & 0.7775 & 0.3260 & 0.19 s \\
+OPQ (Learned $k$-means PQ) & 0.20--1.57 MB & 0.4775 & 0.6650 & \textbf{0.8510} & 0.4030 & 3.68 s \\
+EZPQ (Aniso.\ $k$-means PQ) & 0.10--0.56 MB & 0.1730 & 0.4440 & 0.7610 & \textbf{0.4100} & 3.12 s \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 Key Suite~A empirical findings (Tables~\ref{tab:suitea}--\ref{tab:suitea-1b}):
 \begin{itemize}
-  \item \textbf{Dominance Over All Zero-Codebook Baselines:} At $1.00\text{\,bpd}$ with $0\text{\,B}$ codebook RAM, EZ-Lattice outperforms \textsc{Cone-RaBitQ}, \textsc{E8Q-FS}, \textsc{TurboQuant}, and \textsc{RaBitQ} on every anisotropic corpus ($+10.1$ to $+11.0\text{\,pp}$ on GIST-1M, $+6.3$ to $+17.7\text{\,pp}$ on Hippo-768d, $+2.2$ to $+5.0\text{\,pp}$ on OpenAI-1536d; all $p \le 0.006$). It also beats learned \textsc{EZPQ} on GIST-1M ($+80.9\text{\,pp}$), OpenAI-1536d ($+6.7\text{\,pp}$), and Hippo-768d ($+4.1\text{\,pp}$) while avoiding k-means cluster collapse and saving $0.3$--$1.6\text{\,MB}$ of codebook RAM. Learned \textsc{OPQ} retains a direct Recall@10 edge on Hippo-768d ($0.651$ vs.\ $0.467$) and OpenAI-1536d ($0.851$ vs.\ $0.828$) at the cost of $0.79$--$1.57\text{\,MB}$ codebook RAM and zero covering-bound pruning guarantees.
-  \item \textbf{Massive Progressive Speedup \& Tight CapCover on Skewed Spectra:} On GIST-1M, EZ-Lattice prunes $99.66\%$--$99.83\%$ of database vectors in Stage~1 (reranking only $21.4$--$30.8$ candidates out of $20{,}000$), reaching \textbf{2,980.5 QPS} (8T cold-L3) vs.\ $159.3\text{\,QPS}$ for isotropic \textsc{Cone-RaBitQ} ($18.7\times$ faster) and slashing zero-FN \textsc{CapCover} FPR from $38.51\%$ down to \textbf{2.14\%} ($18.0\times$ tighter, $0.0000$ FNR). On unit-cosine embeddings with narrow inter-vector score margins (Hippo, OpenAI, T2I, ColBERT-96d), deterministic worst-case Cauchy--Schwarz bounds preserve $0.0000$ FNR ($1.0000$ progressive Recall@10 on all 5 datasets, including ColBERT-96d SiftMax at $34.7\text{\,QPS}$ on $14{,}400$ tokens), while tighter sub-Gaussian concentration bounds are needed for high-margin Stage-1 pruning.
-  \item \textbf{High-Effective-Rank Palette Lesson:} Allowing bare-metal \texttt{Scalar2b} (4 dims/byte, 256-entry \texttt{int16} LUT) and \texttt{Scalar4b} inside the C++20 planner was essential on OpenAI-1536d ($r_{\mathrm{eff}}=388.6$): restricting the C++ palette to $\le 1.0\text{\,bpd}$ codes caused a $-7.2\text{\,pp}$ regression due to truncating active variance, whereas adding 2b/4b zero-codebook slabs flipped OpenAI-1536d to $+7.5\text{\,pp}$ ($0.50\text{\,bpd}$) and $+5.6\text{\,pp}$ ($0.75\text{\,bpd}$) with $1.43\times$--$1.71\times$ higher 8T QPS.
+  \item \textbf{Dominance Over All Zero-Codebook Baselines:} At $1.00\text{\,bpd}$ with $0\text{\,B}$ codebook RAM, EZ-Lattice outperforms \textsc{Cone-RaBitQ}, \textsc{E8Q-FS}, \textsc{TurboQuant}, and \textsc{RaBitQ} on every anisotropic corpus ($+10.1$ to $+11.0\text{\,pp}$ on GIST-1M, $+7.0$ to $+18.1\text{\,pp}$ on Hippo-768d, $+2.2$ to $+5.0\text{\,pp}$ on OpenAI-1536d; all $p \le 0.006$). It also beats learned \textsc{EZPQ} on GIST-1M ($+80.9\text{\,pp}$), OpenAI-1536d ($+6.7\text{\,pp}$), and Hippo-768d ($+3.2\text{\,pp}$) while avoiding k-means cluster collapse and saving $0.3$--$1.6\text{\,MB}$ of codebook RAM. Learned \textsc{OPQ} retains a direct Recall@10 edge on Hippo-768d ($0.665$ vs.\ $0.476$) and OpenAI-1536d ($0.851$ vs.\ $0.828$) at the cost of $0.79$--$1.57\text{\,MB}$ codebook RAM and zero covering-bound pruning guarantees.
+  \item \textbf{Dual-Mode Pruning and MMSE Shrinkage-Bias Resolution:} Under Euclidean \texttt{SphericalWilson} ($\delta=0.01$), EZ-Lattice prunes \textbf{99.92\%--99.93\%} of GIST-1M (reranking $12.3$--$13.4$ vectors out of $20{,}000$; \textbf{3,081.5 QPS}, $2.95\times$ isotropic SW and $18\times$ isotropic CS) and \textbf{98.58\%--99.37\%} of OpenAI-1536d (\textbf{1,370--1,591 QPS}, $2.0\times$--$2.84\times$ faster than isotropic; $0.9965$--$0.9990$ Recall@10), while cutting \textsc{CapCover} FPR by $10\times$ on GIST-1M ($0.25\%$--$0.31\%$ at $0.0000$ FNR) and \textbf{40$\times$} on OpenAI-1536d ($2.48\%$--$2.81\%$ at $0.08\%$--$0.56\%$ FNR). Crucially, isotropic MMSE lattices (\textsc{Cone-RaBitQ}) suffer $74.4\%$--$99.7\%$ \texttt{SphericalWilson} FNR because low-rate orthogonal projection shrinks signal inner products by $\cos^2\theta \approx 0.56$, creating systematic positive residual bias; EZ-Lattice eliminates shrinkage bias on the dominant anisotropic subspace automatically via high-rate primary bands. Conversely, on top-10 nearest neighbors of OpenAI-1536d and T2I-200K where semantic signal correlates across dropped tail modes, top-10 SW coverage drops below $1-\delta$, justifying EZ-Lattice's \texttt{DeterministicCS} mode whenever worst-case zero-FN certification is mandatory (including ColBERT-96d SiftMax at $1.0000$ Recall@10, $33.0\text{\,QPS}$).
+  \item \textbf{High-Effective-Rank Palette Lesson:} Allowing bare-metal \texttt{Scalar2b} (4 dims/byte, 256-entry \texttt{int16} LUT) and \texttt{Scalar4b} inside the C++20 planner was essential on OpenAI-1536d ($r_{\mathrm{eff}}=388.6$): restricting the C++ palette to $\le 1.0\text{\,bpd}$ codes caused a $-7.2\text{\,pp}$ regression due to truncating active variance, whereas adding 2b/4b zero-codebook slabs flipped OpenAI-1536d to $+7.5\text{\,pp}$ ($0.50\text{\,bpd}$) and $+5.6\text{\,pp}$ ($0.75\text{\,bpd}$) with $2.5\times$--$2.8\times$ higher 8T QPS.
 \end{itemize}
 
-\section{Phase 2: GPU \texttt{sm\_89} Kernels and Qwen2.5-7B-Instruct KV Evaluation}
+\section{Phase 2: GPU \texttt{sm\_89} Kernels and Cross-Architecture LLM KV Evaluation}
 \label{sec:phase2}
 
-\subsection{Zero-Header Dynamic NVRTC (\texttt{sm\_89}) Parity and Cold-L2 GPU Throughput}
+\subsection{Zero-Header Dynamic NVRTC (\texttt{sm\_89}), GQA-Fused Decode vs.\ BF16 SDPA, and Live \texttt{tok/s}}
 
-The CUDA implementation (\texttt{cuda/ez\_lattice\_sm89.cu}) obeys Mechanical Wall~\#4 strictly: \textbf{zero \texttt{\#include} directives}, relying solely on inline PTX \texttt{lop3.b32} for 21-operation Golay $\mathcal{G}_{24}$ parity synthesis, shared-memory LUT residency, and warp-cooperative \texttt{\_\_ballot\_sync} reductions. Compiled dynamically on a quiescent RTX~4070~Ti~SUPER via NVRTC~13.0 (\texttt{--gpu-architecture=compute\_89}) in \textbf{179.7\,ms} ($73{,}633\text{\,B}$ PTX, peak VRAM $1{,}522.5\text{\,MiB} \ll 12\text{\,GiB}$), it passes bit-exact differential verification against the C++20 \texttt{AVX-512+GFNI+VBMI} engine across all $100{,}003$ test vectors and all 9 codecs with \textbf{0 raw \texttt{uint32} bit mismatches} ($\max|\Delta| = 0.000 \times 10^0$).
+The CUDA implementation (\texttt{cuda/ez\_lattice\_sm89.cu}) obeys Mechanical Wall~\#4 strictly: \textbf{zero \texttt{\#include} directives}, relying solely on inline PTX \texttt{lop3.b32} for 21-operation Golay $\mathcal{G}_{24}$ parity synthesis, stride-9 bank-conflict-free shared-memory $E_8$ codebooks, exact 512-byte bitmask $\mathrm{NR}_{16}$ decoding, and warp-cooperative reductions. Compiled dynamically on a quiescent RTX~4070~Ti~SUPER via NVRTC~13.0 (\texttt{--gpu-architecture=compute\_89}, zero \texttt{nvcc}), it passes bit-exact differential verification against the C++20 \texttt{AVX-512+GFNI+VBMI} engine across all $100{,}003$ test vectors and all 9 codecs with \textbf{0 raw \texttt{uint32} bit mismatches} ($\max|\Delta| = 0.000 \times 10^0$), and achieves \textbf{3.31\,Bv/s} ($0.302\text{\,ms}$, $3{,}312.4\text{\,QPS}$, \textbf{$3.16\times$} over isotropic 960d \texttt{TwoGolay} at $1.05\text{\,Bv/s}$) on cold-L2 1M-vector ANNS.
 
-Table~\ref{tab:cuda} summarizes cold-L2 1M-vector GPU ANNS scanning (flushing $128\text{\,MiB} > 48\text{\,MiB}$ L2 before every sweep after 20 P0 warmup launches) and Kernel~B fused compressed-domain KV-cache attention decode (parity error $1.63 \times 10^{-8}$ vs.\ CPU reference at $S=2{,}048$). On 1M 960d vectors, scanning the EZ-Lattice Stage-1 Primary Slab reaches \textbf{3.418\,Bv/s} (\textbf{3,417.6\,QPS}, $0.293\text{\,ms}$) vs.\ $1.070\text{\,Bv/s}$ ($1{,}069.6\text{\,QPS}$, $0.935\text{\,ms}$) isotropic (\textbf{$3.20\times$ speedup}). Kernel~B achieves \textbf{$11.91\times$ KV compression} ($43\text{\,B}$ vs.\ $512\text{\,B/tok/head}$) with linear $O(S)$ single-head decode scaling from $142.95\,\mu\text{s}$ ($S=2\text{K}$) to $1{,}932.4\,\mu\text{s}$ ($S=32\text{K}$).
+To evaluate real LLM serving performance, we bridge \texttt{ez\_lattice\_sm89.cu} directly into PyTorch's active CUDA primary context via \texttt{cuCtxGetCurrent} and {\small\texttt{torch.cuda.current\_stream()}} (\texttt{NvrtcTorchBridge}). Our compile-time-specialized GQA-fused Split-K kernel ({\small\texttt{k\_ez\_kv\_gqa\_g\{1,4,7,8\}\_d\{64,128\}}} and {\small\texttt{k\_ez\_kv\_gqa\_splitk\_reduce}}, certified by Lean Theorem~{\small\texttt{splitk\_weighted\_merge\_exact}}) assigns one CTA per KV-head split to serve all $G = H_q / H_{kv}$ query heads simultaneously directly from raw BF16 query tensors (zero Python/PyTorch query-LUT launches and zero local-memory register spills), with a 2-way even/odd token split for $D=64$. It matches PyTorch FP32 reference outputs to \textbf{$6.52 \times 10^{-9}$} on \texttt{Qwen2.5-7B} ($28\text{Q}/4\text{KV}$, $D=128$, $S=4\text{K}$) and \textbf{$7.68 \times 10^{-9}$} on \texttt{SmolLM2-1.7B} ($32\text{Q}/32\text{KV}$, $D=64$, $S=2\text{K}$).
 
 \begin{table}[t]
 \centering
-\caption{Phase~2A RTX~4070~Ti~SUPER (\texttt{sm\_89}, zero-\texttt{\#include} NVRTC) parity, cold-L2 1M ANNS scan throughput, and Kernel~B fused KV attention decode scaling ($11.91\times$ KV compression).}
+\caption{Phase~2A RTX~4070~Ti~SUPER (\texttt{sm\_89}) apples-to-apples cold-L2 multi-head GQA decode latency ($28\text{Q}/4\text{KV}$, $D=128$, $11.91\times$ KV compression) vs.\ native PyTorch BF16 \texttt{SDPA}, plus live end-to-end GPU-resident autoregressive decode \texttt{tok/s} (peak VRAM $\le 10.07\text{\,GiB} < 12\text{\,GiB}$).}
 \label{tab:cuda}
 \footnotesize
-\begin{tabular}{@{}l r r r r@{}}
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}l r r r r r@{}}
 \toprule
-\jdheadrow \textbf{Kernel / Benchmark Configuration} & \textbf{Scale} & \textbf{Latency} & \textbf{Throughput / Ratio} & \textbf{Parity vs.\ CPU} \\
+\jdheadrow \textbf{Cold-L2 GQA Microbench (28Q/4KV, $D=128$)} & \textbf{Splits} & \textbf{BF16 SDPA} & \textbf{EZ GQA-Fused} & \textbf{Speedup} & \textbf{28L KV (MiB)} \\
 \midrule
-9-Codec Composite Parity (\texttt{sm\_89}) & $100{,}003$ vecs & --- & 9 / 9 codecs & \textbf{0 bit mismatches} \\
-Cold-L2 ANNS: Iso 960d \texttt{TwoGolay} (40 blk) & $1{,}000{,}000$ vecs & $0.9349\text{\,ms}$ & $1.070\text{\,Bv/s}$ ($1{,}069.6\text{\,QPS}$) & exact \\
-Cold-L2 ANNS: \textbf{EZ Primary Slab} (12 blk) & $1{,}000{,}000$ vecs & \textbf{0.2926\,ms} & \textbf{3.418\,Bv/s} (\textbf{3,417.6\,QPS}) & exact (\textbf{$3.20\times$}) \\
+$B=1,\; S=4{,}096$ & 16 & $69.6\,\mu\text{s}$ & \textbf{58.4\,$\mu$s} & \textbf{1.19$\times$} & $224 / 18.8\text{\,MiB}$ \\
+$B=1,\; S=8{,}192$ & 32 & $82.9\,\mu\text{s}$ & \textbf{61.4\,$\mu$s} & \textbf{1.35$\times$} & $448 / 37.6\text{\,MiB}$ \\
+$B=1,\; S=32{,}768$ & 32 & $187.3\,\mu\text{s}$ & \textbf{128.0\,$\mu$s} & \textbf{1.46$\times$} & $1{,}792 / 150.5\text{\,MiB}$ \\
+$B=8,\; S=8{,}192$ & 9 & $310.3\,\mu\text{s}$ & \textbf{204.6\,$\mu$s} & \textbf{1.52$\times$} & $3{,}584 / 301.0\text{\,MiB}$ \\
+$B=8,\; S=32{,}768$ & 9 & $934.9\,\mu\text{s}$ & \textbf{664.6\,$\mu$s} & \textbf{1.41$\times$} & $14{,}336 / 1{,}204\text{\,MiB}$ \\
+$B=32,\; S=2{,}048$ & 3 & $278.2\,\mu\text{s}$ & \textbf{170.0\,$\mu$s} & \textbf{1.64$\times$} & $3{,}584 / 301.0\text{\,MiB}$ \\
+$B=32,\; S=16{,}384$ & 3 & $1{,}754.1\,\mu\text{s}$ & \textbf{1,181.7\,$\mu$s} & \textbf{1.48$\times$} & $28{,}672 / 2{,}408\text{\,MiB}$ \\
+$B=32,\; S=32{,}768$ & 3 & $3{,}371.0\,\mu\text{s}$ & \textbf{2,448.4\,$\mu$s} & \textbf{1.38$\times$} & $57{,}344 / 4{,}816\text{\,MiB}$ \\
 \midrule
-Kernel~B Fused KV Decode ($43\text{\,B}$ vs.\ $512\text{\,B}$) & $S = 2{,}048$ & $142.95\,\mu\text{s}$ & $11.91\times$ KV comp. & $1.63\times 10^{-8}$ \\
-Kernel~B Fused KV Decode & $S = 4{,}096$ & $284.45\,\mu\text{s}$ & $11.91\times$ KV comp. & --- \\
-Kernel~B Fused KV Decode & $S = 8{,}192$ & $547.35\,\mu\text{s}$ & $11.91\times$ KV comp. & --- \\
-Kernel~B Fused KV Decode & $S = 16{,}384$ & $1{,}071.40\,\mu\text{s}$ & $11.91\times$ KV comp. & --- \\
-Kernel~B Fused KV Decode & $S = 32{,}768$ & $1{,}932.40\,\mu\text{s}$ & $11.91\times$ KV comp. & --- \\
+\jdheadrow \textbf{Live End-to-End GPU-Resident Decode} & \textbf{B / S} & \textbf{BF16 (VRAM)} & \textbf{EZ-NVRTC (VRAM)} & \textbf{Speedup} & \textbf{KV Comp.} \\
+\midrule
+\texttt{Qwen2.5-3B} (36L, 16Q/2KV, $D=128$) & 1 / 8K & $30.1\text{\,tok/s}$ (6.37\,G) & \textbf{42.1\,tok/s} (6.05\,G) & \textbf{1.40$\times$} & $11.91\times$ \\
+\texttt{Qwen2.5-3B} & 4 / 8K & $152.7\text{\,tok/s}$ (7.32\,G) & \textbf{192.1\,tok/s} (6.15\,G) & \textbf{1.26$\times$} & $11.91\times$ \\
+\texttt{Qwen2.5-3B} & 8 / 8K & $337.4\text{\,tok/s}$ (8.51\,G) & \textbf{363.5\,tok/s} (6.36\,G) & \textbf{1.08$\times$} & $11.91\times$ \\
+\texttt{Qwen2.5-3B} & 16 / 16K & OOM ($>12\text{\,GiB}$) & \textbf{524.4\,tok/s} (\textbf{7.70\,G}) & \textbf{fits!} & $11.91\times$ \\
+\texttt{SmolLM2-1.7B} (24L, 32Q/32KV, $D=64$) & 8 / 4K & $360.5\text{\,tok/s}$ (9.83\,G) & \textbf{413.4\,tok/s} (\textbf{4.61\,G}) & \textbf{1.15$\times$} & $11.13\times$ \\
+\texttt{SmolLM2-1.7B} & 16 / 4K & OOM ($>12\text{\,GiB}$) & \textbf{853.3\,tok/s} (\textbf{6.01\,G}) & \textbf{fits!} & $11.13\times$ \\
 \bottomrule
+\multicolumn{6}{@{}p{\textwidth}@{}}{\footnotesize Live decode replaces only attention-over-past-KV via \texttt{ALL\_ATTENTION\_FUNCTIONS} while executing 100\% of real BF16 projections, RoPE, RMSNorm, SwiGLU MLP, and \texttt{lm\_head} against a zero-\texttt{torch.cat} static BF16 baseline (32 steps after 4 warmup).}
 \end{tabular}
 \end{table}
 
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=0.96, every node/.style={font=\sffamily\scriptsize}]
+  % Panel A: Cold-L2 GQA Speedup vs BF16 SDPA
+  \draw[->, line width=0.7pt] (0,0) -- (6.5,0) node[below, pos=0.5, yshift=-14pt] {\textbf{(a)} Sequence Length $S$ (Cold-L2 28Q/4KV)};
+  \draw[->, line width=0.7pt] (0,0) -- (0,4.0) node[above, xshift=16pt] {Speedup vs.\ BF16 SDPA};
+  \foreach \y/\lbl in {0.0/0.8$\times$, 0.76/1.0$\times$, 1.52/1.2$\times$, 2.28/1.4$\times$, 3.04/1.6$\times$, 3.80/1.8$\times$} {
+    \draw[color=GRBorder, densely dotted] (0,\y) -- (6.3,\y);
+    \node[left] at (-0.08,\y) {\lbl};
+  }
+  \draw[color=GRRed, dashed, line width=0.8pt] (0,0.76) -- (6.3,0.76);
+  \foreach \x/\lbl in {0.8/2K, 2.0/4K, 3.2/8K, 4.4/16K, 5.6/32K} {
+    \draw (\x,0) -- (\x,-0.08) node[below] {\lbl};
+  }
+  % B=32 (blue)
+  \draw[color=GRBlue, line width=1.4pt] (0.8,3.19) -- (2.0,2.89) -- (3.2,2.70) -- (4.4,2.58) -- (5.6,2.20);
+  \foreach \p in {(0.8,3.19),(2.0,2.89),(3.2,2.70),(4.4,2.58),(5.6,2.20)} \fill[GRBlue] \p circle (2.1pt);
+  % B=8 (green)
+  \draw[color=GRGreen, line width=1.2pt] (0.8,2.74) -- (2.0,2.51) -- (3.2,2.74) -- (4.4,2.55) -- (5.6,2.32);
+  \foreach \p in {(0.8,2.74),(2.0,2.51),(3.2,2.74),(4.4,2.55),(5.6,2.32)} \fill[GRGreen] \p circle (2.0pt);
+  % B=1 (slate)
+  \draw[color=GRSlate, line width=1.1pt, densely dashed] (0.8,0.61) -- (2.0,1.48) -- (3.2,2.09) -- (4.4,2.28) -- (5.6,2.51);
+  \foreach \p in {(0.8,0.61),(2.0,1.48),(3.2,2.09),(4.4,2.28),(5.6,2.51)} \fill[GRSlate] \p circle (1.9pt);
+  % Legend A
+  \node[anchor=west, fill=white, inner sep=2pt, draw=GRBorder, rounded corners=2pt] at (3.65,0.22) {\textcolor{GRBlue}{$\bullet$ $B{=}32$}\;\; \textcolor{GRGreen}{$\bullet$ $B{=}8$}\;\; \textcolor{GRSlate}{$\bullet$ $B{=}1$}};
+
+  % Panel B: Live End-to-End Decode tok/s
+  \draw[->, line width=0.7pt] (8.4,0) -- (15.4,0) node[below, pos=0.5, yshift=-14pt] {\textbf{(b)} Live End-to-End Decode ($\le 12\text{\,GiB}$ VRAM)};
+  \draw[->, line width=0.7pt] (8.4,0) -- (8.4,4.0) node[above, xshift=16pt] {Throughput (tok/s)};
+  \foreach \y/\lbl in {0.0/0, 0.80/200, 1.60/400, 2.40/600, 3.20/800} {
+    \draw[color=GRBorder, densely dotted] (8.4,\y) -- (15.2,\y);
+    \node[left] at (8.32,\y) {\lbl};
+  }
+  % Bars: (x_center, bf16_h, ez_h, label, tag)
+  % 1: Q3B B4 8K (152.7 vs 192.1)
+  \fill[GRBorder] (8.85,0) rectangle (9.22,0.61);
+  \fill[GRBlue] (9.25,0) rectangle (9.62,0.77);
+  \node[above, font=\sffamily\tiny, text=GRBlueDeep] at (9.43,0.77) {1.26$\times$};
+  \node[below, align=center, font=\sffamily\tiny] at (9.23,-0.06) {Q3B\\B4/8K};
+  % 2: Q3B B8 8K (337.4 vs 363.5)
+  \fill[GRBorder] (10.15,0) rectangle (10.52,1.35);
+  \fill[GRBlue] (10.55,0) rectangle (10.92,1.45);
+  \node[above, font=\sffamily\tiny, text=GRBlueDeep] at (10.73,1.45) {1.08$\times$};
+  \node[below, align=center, font=\sffamily\tiny] at (10.53,-0.06) {Q3B\\B8/8K};
+  % 3: Q3B B16 16K (OOM vs 524.4)
+  \node[above, font=\sffamily\tiny\bfseries, text=GRRed] at (11.63,0.08) {OOM};
+  \fill[GRBlue] (11.85,0) rectangle (12.22,2.10);
+  \node[above, font=\sffamily\tiny, text=GRBlueDeep] at (12.03,2.10) {524};
+  \node[below, align=center, font=\sffamily\tiny] at (11.83,-0.06) {Q3B\\B16/16K};
+  % 4: Smol B8 4K (360.5 vs 413.4)
+  \fill[GRBorder] (12.75,0) rectangle (13.12,1.44);
+  \fill[GRGreen] (13.15,0) rectangle (13.52,1.65);
+  \node[above, font=\sffamily\tiny, text=GRGreen] at (13.33,1.65) {1.15$\times$};
+  \node[below, align=center, font=\sffamily\tiny] at (13.13,-0.06) {Smol\\B8/4K};
+  % 5: Smol B16 4K (OOM vs 853.3)
+  \node[above, font=\sffamily\tiny\bfseries, text=GRRed] at (14.23,0.08) {OOM};
+  \fill[GRGreen] (14.45,0) rectangle (14.82,3.41);
+  \node[above, font=\sffamily\tiny, text=GRGreen] at (14.63,3.41) {853};
+  \node[below, align=center, font=\sffamily\tiny] at (14.43,-0.06) {Smol\\B16/4K};
+  % Legend B
+  \node[anchor=west, fill=white, inner sep=2pt, draw=GRBorder, rounded corners=2pt] at (8.6,3.55) {\textcolor{GRSlate}{$\blacksquare$ BF16}\;\; \textcolor{GRBlue}{$\blacksquare$ EZ Q3B}\;\; \textcolor{GRGreen}{$\blacksquare$ EZ Smol}};
+\end{tikzpicture}
+\caption{GPU \texttt{sm\_89} performance of our zero-\texttt{\#include} GQA-fused Split-K NVRTC kernel. (a)~Cold-L2 multi-head GQA ($28\text{Q}/4\text{KV}$, $D=128$) speedup reaches $1.46\times$--$1.64\times$ over native PyTorch BF16 \texttt{SDPA} at $11.9\times$ KV compression. (b)~Live end-to-end GPU-resident decode accelerates \texttt{Qwen2.5-3B} ($1.08\times$--$1.40\times$) and \texttt{SmolLM2-1.7B} ($1.15\times$, $-5.2\text{\,GiB}$ VRAM) while sustaining $524$--$853\text{\,tok/s}$ at $B=16$ where BF16 OOMs $12\text{\,GiB}$.}
+\label{fig:gqa-speedup}
+\end{figure}
+
 \subsection{Suite B: Long-Context \texttt{Qwen2.5-7B-Instruct} KV-Cache Evaluation}
 
-Suite~B evaluates full \texttt{Qwen/Qwen2.5-7B-Instruct} (BF16 weights, \texttt{SDPA}, peak reserved VRAM $9{,}802.0\text{\,MiB} = 9.57\text{\,GiB} \ll 12\text{\,GiB}$ Wall~\#1, $0$ WDDM spill, post-teardown Ollama \texttt{size\_vram=0}) calibrated on $128 \times 1{,}024$ tokens mechanically verified to have \textbf{0 rolling 16-token overlaps} with all holdouts.
+Suite~B evaluates full \texttt{Qwen/Qwen2.5-7B-Instruct} (BF16 weights, \texttt{SDPA}, peak reserved VRAM $9{,}182.0\text{\,MiB} = 8.97\text{\,GiB} \ll 12\text{\,GiB}$ Wall~\#1, $0$ WDDM spill, post-teardown Ollama \texttt{size\_vram=0}) calibrated on $128 \times 1{,}024$ tokens mechanically verified to have \textbf{0 rolling 16-token overlaps} with all holdouts.
 
 \paragraph{Pre-RoPE Static Bias and Position-Invariant Basis Discovery.}
 Diagnostic profiling of \texttt{Qwen2.5} revealed a decisive architectural phenomenon: Layer~0 carries a massive static pre-RoPE \texttt{k\_proj} bias ($\|\mu_K\|_2 = 778.5$, raw RMS $68.93$ vs.\ centered RMS $1.37$). Quantizing raw uncentered Keys per token collapses \emph{every} per-token baseline (\textsc{TurboQuant}, \textsc{RaBitQ-KV}, \textsc{E8-KV}) to $\mathrm{PPL} > 2{,}000$, while post-RoPE basis calibration suffers RoPE phase drift beyond the calibration length. Performing offline-calibrated Pre-RoPE centering ($k_{\mathrm{pre}} - \mu_{K,\mathrm{pre}}$, costing $0\text{\,B/token}$ KV memory) and storing Keys in stationary Pre-RoPE coordinates (offline-foldable into $W_K$, just as $U_V$ folds into $W_V/W_O$) eliminates both collapse and context-length OOD drift. To ensure a strictly non-strawman evaluation, we apply identical Pre-RoPE centering to \textsc{TurboQuant}, \textsc{RaBitQ-KV}, \textsc{E8-KV}, \textsc{SQuat}, and \textsc{EZ-Lattice}, and bill \textbf{100\% of amortized OOD INT8 fallback bytes} directly into every reported EZ-Lattice effective bitrate.
 
 \begin{table}[t]
 \centering
-\caption{Suite~B \texttt{Qwen2.5-7B-Instruct} KV-cache evaluation (peak VRAM $9.57\text{\,GiB}$, $0$ decontamination overlaps). Bytes/tok/head include 100\% of per-band float16 scales, OOD guard bytes, and empirical amortized INT8 fallback bytes.}
+\caption{Suite~B \texttt{Qwen2.5-7B-Instruct} KV-cache evaluation (peak VRAM $8.97\text{\,GiB}$, $0$ decontamination overlaps). Bytes/tok/head include 100\% of per-band float16 scales, OOD guard bytes, and empirical amortized INT8 fallback bytes.}
 \label{tab:suiteb-ppl}
 \footnotesize
-\setlength{\tabcolsep}{4.2pt}
+\setlength{\tabcolsep}{3.0pt}
 \begin{tabular}{@{}l r r r r r r r r@{}}
 \toprule
-\jdheadrow \textbf{Method} & \textbf{Eff.\ B} & \textbf{bpd} & \textbf{WT2 512} & \textbf{WT2 2K} & \textbf{WT2 4K} & \textbf{WT2 8K} & \textbf{Val 2K} & \textbf{NIAH / ARC} \\
+\jdheadrow \textbf{Method} & \textbf{Eff.\ B} & \textbf{bpd} & \textbf{WT2 512} & \textbf{WT2 2K} & \textbf{WT2 4K} & \textbf{WT2 8K} & \textbf{Val 2K} & \textbf{NIAH / ARC / GSM8K} \\
 \midrule
-FP16 & 512.00 & 16.000 & 7.307 & 5.061 & 5.099 & 5.929 & 4.852 & 100\% / 87.5\% \\
+FP16 & 512.00 & 16.000 & 7.306 & 5.061 & 5.099 & 5.929 & 4.852 & 100\% / 93.0\% / 75.0\% \\
 \midrule
-\textbf{EZ-Lattice 1.5b} & \textbf{52.62} & \textbf{1.645} & 8.623 & 6.865 & 7.304 & 8.267 & 5.793 & --- \\
-KIVI \texttt{k2v2} & 80.00 & 2.500 & 9.154 & 6.941 & 7.352 & 8.565 & 5.782 & 50.0\% / 78.1\% \\
+\textbf{EZ-Lattice 1.5b} & \textbf{52.62} & \textbf{1.645} & 8.623 & 6.864 & 7.304 & 8.267 & 5.793 & --- \\
+KIVI \texttt{k2v2} & 80.00 & 2.500 & 9.154 & 6.941 & 7.352 & 8.565 & 5.782 & 50.0\% / 86.0\% / 56.2\% \\
 SQuat \texttt{k2v2} & 80.00 & 2.500 & 14.096 & 13.685 & 14.628 & 18.209 & 8.573 & --- \\
 RaBitQ-KV & 68.00 & 2.125 & 10.206 & 11.601 & 13.204 & 16.894 & 8.431 & --- \\
-TurboQuant \texttt{k2v2} & 68.00 & 2.125 & 8.657 & 6.456 & 6.743 & 7.621 & 5.581 & 100\% / 81.2\% \\
-E8 KV \texttt{k2v2} & 68.00 & 2.125 & 8.660 & 6.501 & 6.770 & 7.680 & 5.540 & 100\% / 81.2\% \\
-\textbf{EZ-Lattice \texttt{k2v2}} & \textbf{67.48} & \textbf{2.109} & \textbf{7.875} & \textbf{5.780} & \textbf{6.248} & \textbf{7.122} & \textbf{5.250} & \textbf{100\% / 90.6\%} \\
+TurboQuant \texttt{k2v2} & 68.00 & 2.125 & 8.657 & 6.456 & 6.743 & 7.621 & 5.581 & 100\% / 86.0\% / 65.6\% \\
+E8 KV \texttt{k2v2} & 68.00 & 2.125 & 8.660 & 6.501 & 6.770 & 7.680 & 5.540 & 100\% / 85.0\% / 59.4\% \\
+\textbf{EZ-Lattice \texttt{k2v2}} & \textbf{67.48} & \textbf{2.109} & \textbf{7.875} & \textbf{5.780} & \textbf{6.248} & \textbf{7.122} & \textbf{5.250} & \textbf{100\% / 89.0\% / 78.1\%} \\
 \midrule
-TurboQuant \texttt{k3v2} & 84.00 & 2.625 & 7.892 & 5.754 & 5.957 & 6.826 & 5.252 & --- \\
-\textbf{EZ-Lattice \texttt{k3v2}} & \textbf{81.91} & \textbf{2.560} & \textbf{7.439} & \textbf{5.630} & \textbf{6.011} & \textbf{6.848} & \textbf{5.132} & \textbf{100\%} / --- \\
+TurboQuant \texttt{k3v2} & 84.00 & 2.625 & 7.891 & 5.754 & 5.957 & 6.826 & 5.252 & --- \\
+\textbf{EZ-Lattice \texttt{k3v2}} & \textbf{81.91} & \textbf{2.560} & \textbf{7.439} & \textbf{5.630} & \textbf{6.011} & \textbf{6.848} & \textbf{5.132} & \textbf{100\%} / --- / --- \\
 \bottomrule
-\multicolumn{9}{@{}p{\textwidth}@{}}{\footnotesize NIAH grid: $4\text{K}, 8\text{K}, 16\text{K}, 32\text{K} \times \{10\%, 50\%, 90\%\}$ depth (12 cells). ARC-Challenge: 32 test questions. (On greedy GSM8K under a 112-token generation cap, verbose CoT truncated prior to the final marker across all methods, yielding 0--8.3\% and not discriminating between quantizers.)}
+\multicolumn{9}{@{}p{\textwidth}@{}}{\footnotesize NIAH grid: $4\text{K}, 8\text{K}, 16\text{K}, 32\text{K} \times \{10\%, 50\%, 90\%\}$ depth (12 cells). ARC-Challenge: 100 test questions (left-padded exact per-row RoPE). GSM8K: 32 test problems, zero-shot greedy CoT up to 512 new tokens.}
 \end{tabular}
 \end{table}
 
@@ -386,10 +464,94 @@ E8 KV \texttt{k2v2} & \textbf{0.9840} & 0.9696 & 0.1965 & 0.9386 & 0.5969 & 0.0\
 \end{tabular}
 \end{table}
 
-Tables~\ref{tab:suiteb-ppl} and~\ref{tab:suiteb-safety} establish three headline Suite~B conclusions:
+\begin{table}[t]
+\centering
+\caption{Cross-architecture Suite~B control on \texttt{HuggingFaceTB/SmolLM2-1.7B} (\texttt{llama}, zero \texttt{k\_proj} bias, 32Q/32KV MHA, $D=64$, peak VRAM $6{,}726\text{\,MiB} = 6.57\text{\,GiB}$, $0$ decontamination overlaps).}
+\label{tab:suiteb-smol}
+\footnotesize
+\setlength{\tabcolsep}{4.0pt}
+\begin{tabular}{@{}l r r r r r r r r@{}}
+\toprule
+\jdheadrow \textbf{Method} & \textbf{Eff.\ B} & \textbf{bpd} & \textbf{WT2 512} & \textbf{WT2 2K} & \textbf{WT2 4K} & \textbf{WT2 8K} & \textbf{Val 2K} & \textbf{NIAH / Ref.\ Cos} \\
+\midrule
+FP16 & 256.00 & 16.000 & 8.227 & 6.272 & 7.384 & 8.476 & 5.699 & 100\% / 1.0000 \\
+\midrule
+\textbf{EZ-Lattice 1.5b} & \textbf{28.43} & \textbf{1.777} & 12.449 & 10.893 & 11.818 & 13.723 & 8.804 & --- \\
+KIVI \texttt{k2v2} & 40.00 & 2.500 & 11.683 & 10.585 & 12.436 & 15.111 & 8.295 & 16.7\% / --- \\
+SQuat \texttt{k2v2} & 40.00 & 2.500 & 22.184 & 24.725 & 31.013 & 40.816 & 14.831 & --- \\
+RaBitQ-KV & 36.00 & 2.250 & 25.528 & 189.501 & 103.553 & 96.370 & 14.999 & --- \\
+TurboQuant \texttt{k2v2} & 36.00 & 2.250 & 11.128 & 9.126 & 10.436 & 12.144 & 7.662 & 91.7\% / 0.9613 \\
+E8 KV \texttt{k2v2} & 36.00 & 2.250 & 10.913 & 8.809 & 10.005 & 11.720 & 7.233 & 91.7\% / 0.9648 \\
+\textbf{EZ-Lattice \texttt{k2v2}} & \textbf{34.72} & \textbf{2.170} & \textbf{10.440} & \textbf{8.617} & \textbf{9.684} & \textbf{11.188} & \textbf{7.214} & 83.3\% / \textbf{0.9855} \\
+\midrule
+TurboQuant \texttt{k3v2} & 44.00 & 2.750 & 9.467 & 7.364 & 8.664 & 9.995 & \textbf{6.472} & --- \\
+\textbf{EZ-Lattice \texttt{k3v2}} & \textbf{43.11} & \textbf{2.694} & \textbf{9.068} & \textbf{7.153} & \textbf{8.463} & \textbf{9.719} & 6.499 & \textbf{100\%} / --- \\
+\bottomrule
+\multicolumn{9}{@{}p{\textwidth}@{}}{\footnotesize NIAH grid: $1\text{K}, 2\text{K}, 4\text{K}, 7.68\text{K} \times \{10\%, 50\%, 90\%\}$ depth (native 8K context). Safety cosine gain vs.\ unguarded: $+0.0048$ ($p < 10^{-4}$); safety KL $0.0367$ vs.\ $0.0466$ (\textsc{E8-KV}) / $0.0503$ (\textsc{TurboQuant}); $0/256$ Theorem~T3b violations ($142.81 \to 0.82$).}
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=0.96, every node/.style={font=\sffamily\scriptsize}]
+  % Panel A: Qwen2.5-7B-Instruct WT2 4K PPL vs Eff Bytes
+  \draw[->, line width=0.7pt] (0,0) -- (6.6,0) node[below, pos=0.5, yshift=-14pt] {\textbf{(a)} \texttt{Qwen2.5-7B} ($D{=}128$) Eff.\ B/tok/hd};
+  \draw[->, line width=0.7pt] (0,0) -- (0,4.2) node[above, xshift=16pt] {WT2 4K PPL ($\downarrow$)};
+  \foreach \y/\lbl in {0.25/5.0, 1.48/6.0, 2.72/7.0, 3.95/8.0} {
+    \draw[color=GRBorder, densely dotted] (0,\y) -- (6.4,\y);
+    \node[left] at (-0.08,\y) {\lbl};
+  }
+  \foreach \x/\lbl in {0.32/50, 1.92/60, 3.52/70, 5.12/80, 6.08/86} {
+    \draw (\x,0) -- (\x,-0.08) node[below] {\lbl};
+  }
+  % FP16 ref
+  \draw[color=GRSlate, dashed, line width=0.8pt] (0,0.37) -- (6.4,0.37) node[above left, font=\sffamily\tiny] {FP16 (512\,B): 5.099};
+  % EZ-Lattice curve
+  \draw[color=GRBlue, line width=1.4pt] (0.74,3.09) -- (3.12,1.79) -- (5.43,1.50);
+  \fill[GRBlue] (0.74,3.09) circle (2.4pt) node[above right, text=GRBlueDeep, font=\sffamily\tiny\bfseries] {EZ 1.5b};
+  \fill[GRBlue] (3.12,1.79) circle (2.4pt) node[below left, text=GRBlueDeep, font=\sffamily\tiny\bfseries] {EZ k2v2};
+  \fill[GRBlue] (5.43,1.50) circle (2.4pt) node[below left, text=GRBlueDeep, font=\sffamily\tiny\bfseries] {EZ k3v2};
+  % Baselines
+  \fill[GRRed] (3.20,2.40) ++(-2.1pt,-2.1pt) rectangle ++(4.2pt,4.2pt);
+  \node[right, text=GRRed, font=\sffamily\tiny] at (3.28,2.45) {TQ/E8 k2v2};
+  \fill[GRRed] (5.76,1.43) ++(-2.1pt,-2.1pt) rectangle ++(4.2pt,4.2pt);
+  \node[above, text=GRRed, font=\sffamily\tiny] at (5.76,1.52) {TQ k3v2};
+  \fill[GRGreen] (3.20,2.43) circle (1.6pt);
+  \fill[AnthroClay] (5.12,3.15) circle (2.2pt) node[above, text=AnthroClay, font=\sffamily\tiny] {KIVI (80\,B)};
+
+  % Panel B: SmolLM2-1.7B WT2 4K PPL vs Eff Bytes
+  \draw[->, line width=0.7pt] (8.4,0) -- (15.2,0) node[below, pos=0.5, yshift=-14pt] {\textbf{(b)} \texttt{SmolLM2-1.7B} ($D{=}64$) Eff.\ B/tok/hd};
+  \draw[->, line width=0.7pt] (8.4,0) -- (8.4,4.2) node[above, xshift=16pt] {WT2 4K PPL ($\downarrow$)};
+  \foreach \y/\lbl in {0.0/7.0, 1.35/9.0, 2.71/11.0, 4.06/13.0} {
+    \draw[color=GRBorder, densely dotted] (8.4,\y) -- (15.0,\y);
+    \node[left] at (8.32,\y) {\lbl};
+  }
+  \foreach \x/\lbl in {9.04/28, 10.32/32, 11.60/36, 12.88/40, 14.16/44} {
+    \draw (\x,0) -- (\x,-0.08) node[below] {\lbl};
+  }
+  % FP16 ref
+  \draw[color=GRSlate, dashed, line width=0.8pt] (8.4,0.26) -- (15.0,0.26) node[above left, font=\sffamily\tiny] {FP16 (256\,B): 7.384};
+  % EZ-Lattice curve
+  \draw[color=GRBlue, line width=1.4pt] (9.18,3.26) -- (11.19,1.82) -- (13.88,0.99);
+  \fill[GRBlue] (9.18,3.26) circle (2.4pt) node[above right, text=GRBlueDeep, font=\sffamily\tiny\bfseries] {EZ 1.5b};
+  \fill[GRBlue] (11.19,1.82) circle (2.4pt) node[below left, text=GRBlueDeep, font=\sffamily\tiny\bfseries] {EZ k2v2};
+  \fill[GRBlue] (13.88,0.99) circle (2.4pt) node[below left, text=GRBlueDeep, font=\sffamily\tiny\bfseries] {EZ k3v2};
+  % Baselines
+  \fill[GRGreen] (11.60,2.03) circle (2.1pt) node[right, text=GRGreen, font=\sffamily\tiny] {E8 k2v2};
+  \fill[GRRed] (11.60,2.33) ++(-2.1pt,-2.1pt) rectangle ++(4.2pt,4.2pt);
+  \node[above right, text=GRRed, font=\sffamily\tiny] at (11.66,2.30) {TQ k2v2};
+  \fill[GRRed] (14.16,1.13) ++(-2.1pt,-2.1pt) rectangle ++(4.2pt,4.2pt);
+  \node[above, text=GRRed, font=\sffamily\tiny] at (14.16,1.22) {TQ k3v2};
+  \fill[AnthroClay] (12.88,3.68) circle (2.2pt) node[right, text=AnthroClay, font=\sffamily\tiny] {KIVI (40\,B)};
+\end{tikzpicture}
+\caption{Exact metadata-inclusive KV-cache Pareto frontiers (WikiText-2 4K PPL vs.\ effective bytes/tok/KV-head, billing 100\% of band float16 scales, OOD guard bytes, and amortized INT8 fallback bytes) across two distinct architectures: (a)~\texttt{Qwen2.5-7B-Instruct} (7:1 GQA, $D=128$) and (b)~\texttt{SmolLM2-1.7B} (\texttt{llama}, zero \texttt{k\_proj} bias, 1:1 MHA, $D=64$). EZ-Lattice strictly dominates \textsc{E8-KV}, \textsc{TurboQuant}, and \textsc{KIVI} on both architectures.}
+\label{fig:pareto}
+\end{figure}
+
+Tables~\ref{tab:suiteb-ppl}--\ref{tab:suiteb-smol} and Figure~\ref{fig:pareto} establish three headline Suite~B conclusions:
 \begin{itemize}
-  \item \textbf{Dominant Pareto Frontier at Strictly Lower Effective Bytes:} At $67.48\text{\,B/tok/head}$ ($2.109\text{\,bpd}$, including $2.48\text{\,B}$ amortized OOD fallback at $7.3\%$ WikiText-2 4K trigger rate), \texttt{EZ\_Lattice\_k2v2} beats $68.00\text{\,B}$ \textsc{TurboQuant\_k2v2} and \textsc{E8\_KV\_k2v2} across all 5 perplexity evaluations ($-0.50$ to $-0.79$ PPL on WikiText-2 $512$--$8\text{K}$; $5.250$ vs.\ $5.540$--$5.581$ on Val 2K), matches $84.00\text{\,B}$ \textsc{TurboQuant\_k3v2} on WT2-512 ($7.875$ vs.\ $7.892$) and Val-2K ($5.250$ vs.\ $5.252$) using $16.5\text{\,B}$ less KV memory, achieves \textbf{100.0\% (12/12)} $4\text{K}$--$32\text{K}$ NIAH (vs.\ $50.0\%$ for $80\text{\,B}$ \textsc{KIVI}), and reaches \textbf{90.6\% (29/32)} on ARC-Challenge ($+9.4\text{\,pp}$ over \textsc{TurboQuant}/\textsc{E8-KV} $81.2\%$ and $+12.5\text{\,pp}$ over \textsc{KIVI} $78.1\%$). Even \texttt{EZ\_Lattice\_1p5b} ($52.62\text{\,B/tok/head}$, $1.645\text{\,bpd}$) beats $80.00\text{\,B}$ \textsc{KIVI} on all four WikiText-2 lengths while using $34.2\%$ less memory.
-  \item \textbf{Empirical Validation of Alignment Protection and Theorem~T3b:} Removing the top-$r$ protector and OOD tail-energy gate (\texttt{unguarded}) degrades OOD logit KL by $2.46\times$ ($0.4092 \to 1.0072$) and safety cosine by $-0.0149$ ($p < 10^{-4}$), validating the safety-subspace fragility concern of~\cite{kvalignment2026}. Guarded \texttt{EZ\_Lattice\_k2v2} outperforms \emph{both} \textsc{TurboQuant} ($-22.8\%$ OOD KL, $-21.1\%$ safety KL) and \textsc{E8-KV} ($-31.4\%$ OOD KL, $-31.7\%$ safety KL), selectively raising its OOD gate from $4.8\%$ (safety prompts) to $17.2\%$ (Base64/Hex/Unicode/DNA shift prompts) and capping orthogonal-tail spike logit error from $217.44$ to $1.19$ with \textbf{0 / 256 Theorem~T3b ceiling violations}.
+  \item \textbf{Cross-Architecture Pareto Dominance and Multi-Step Reasoning Fidelity:} On \texttt{Qwen2.5-7B-Instruct}, \texttt{EZ\_Lattice\_k2v2} ($67.48\text{\,B/tok/head}$, $2.109\text{\,bpd}$, including $2.48\text{\,B}$ amortized OOD fallback) beats $68.00\text{\,B}$ \textsc{TurboQuant\_k2v2} and \textsc{E8\_KV\_k2v2} across all 5 perplexity evaluations ($-0.50$ to $-0.79$ PPL on WikiText-2 $512$--$8\text{K}$; $5.250$ vs.\ $5.540$--$5.581$ on Val 2K), achieves \textbf{100.0\% (12/12)} $4\text{K}$--$32\text{K}$ NIAH (vs.\ $50.0\%$ for $80\text{\,B}$ \textsc{KIVI}), reaches \textbf{89.0\% (89/100)} ARC-Challenge ($+3.0\text{\,pp}$ over \textsc{TurboQuant}/\textsc{KIVI}, $+4.0\text{\,pp}$ over \textsc{E8-KV}), and attains \textbf{78.1\% (25/32)} zero-shot $512$-token GSM8K---\textbf{$+12.5\text{\,pp}$} over \textsc{TurboQuant} ($65.6\%$), \textbf{$+18.8\text{\,pp}$} over \textsc{E8-KV} ($59.4\%$), and \textbf{$+21.9\text{\,pp}$} over \textsc{KIVI} ($56.2\%$), matching full FP16 ($75.0\%$) at $7.59\times$ KV compression. Even \texttt{EZ\_Lattice\_1p5b} ($52.62\text{\,B}$) beats $80.00\text{\,B}$ \textsc{KIVI} on all four WikiText-2 lengths using $34.2\%$ less memory. Crucially, the identical advantage transfers to \texttt{HuggingFaceTB/SmolLM2-1.7B} (\texttt{llama}, zero \texttt{k\_proj} bias, $D=64$ MHA; Table~\ref{tab:suiteb-smol}): \texttt{EZ\_Lattice\_k2v2} ($34.72\text{\,B/tok/head} < 36.00\text{\,B}$) beats \textsc{E8-KV}, \textsc{TurboQuant}, \textsc{KIVI}, \textsc{SQuat}, and \textsc{RaBitQ-KV} across all 5 PPL evaluations while \texttt{EZ\_Lattice\_k3v2} ($43.11\text{\,B} < 44.00\text{\,B}$) beats \textsc{TurboQuant\_k3v2} on all four WT2 lengths and reaches $100\%$ NIAH ($12/12$).
+  \item \textbf{Empirical Validation of Alignment Protection and Theorem~T3b:} Removing the top-$r$ protector and OOD tail-energy gate (\texttt{unguarded}) degrades \texttt{Qwen2.5-7B-Instruct} OOD logit KL by $2.46\times$ ($0.4092 \to 1.0072$) and safety cosine by $-0.0149$ ($p < 10^{-4}$), validating the safety-subspace fragility concern of~\cite{kvalignment2026}. Guarded \texttt{EZ\_Lattice\_k2v2} outperforms \emph{both} \textsc{TurboQuant} ($-22.8\%$ OOD KL, $-21.1\%$ safety KL) and \textsc{E8-KV} ($-31.4\%$ OOD KL, $-31.7\%$ safety KL) on \texttt{Qwen2.5-7B-Instruct}, replicates the highest refusal-direction cosine ($0.9855$ vs.\ $0.9648$ \textsc{E8-KV} / $0.9613$ \textsc{TurboQuant}) and lowest safety KL ($0.0367$) on \texttt{SmolLM2-1.7B} ($p < 10^{-4}$ vs.\ unguarded), and caps orthogonal-tail spike logit error ($217.44 \to 1.19$ on $D=128$; $142.81 \to 0.82$ on $D=64$) with \textbf{0 / 256 Theorem~T3b ceiling violations} on both architectures.
 \end{itemize}
 
 \section{Reproducibility, Licensing, and Independent Research Disclosure}

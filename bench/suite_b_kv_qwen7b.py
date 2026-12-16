@@ -21,6 +21,7 @@ import argparse
 import gc
 import json
 import math
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -256,78 +257,164 @@ def quantize_lloyd_max_torch(x: torch.Tensor, bits: int) -> torch.Tensor:
 # 2. Exact Method Configurations & End-to-End Byte Accounting (Wall #2!)
 # ============================================================================
 
-# Exact end-to-end KV bytes per token per KV head (head_dim=128, K + V combined, 100% metadata!)
-KV_METHOD_META_BYTES: dict[str, dict[str, float]] = {
-    "FP16": {"k_bits": 2048, "v_bits": 2048, "total_bytes_per_tok_head": 512.0, "avg_bpd": 16.000},
-    "KIVI_k2v2": {
-        "k_bits": 256 + 64,
-        "v_bits": 256 + 64,
-        "total_bytes_per_tok_head": 80.0,
-        "avg_bpd": 2.500,
-    },
-    "TurboQuant_k2v2": {
-        "k_bits": 256 + 16,
-        "v_bits": 256 + 16,
-        "total_bytes_per_tok_head": 68.0,
-        "avg_bpd": 2.125,
-    },
-    "TurboQuant_k3v2": {
-        "k_bits": 384 + 16,
-        "v_bits": 256 + 16,
-        "total_bytes_per_tok_head": 84.0,
-        "avg_bpd": 2.625,
-    },
-    "RaBitQ_KV": {
-        "k_bits": 256 + 16,
-        "v_bits": 256 + 16,
-        "total_bytes_per_tok_head": 68.0,
-        "avg_bpd": 2.125,
-    },
-    "E8_KV_k2v2": {
-        "k_bits": 256 + 16,
-        "v_bits": 256 + 16,
-        "total_bytes_per_tok_head": 68.0,
-        "avg_bpd": 2.125,
-    },
-    "SQuat_k2v2": {
-        "k_bits": 256 + 64,
-        "v_bits": 256 + 64,
-        "total_bytes_per_tok_head": 80.0,
-        "avg_bpd": 2.500,
-    },
-    # EZ-Lattice exact schedules (100% of band f16 scales + 8b OOD flag byte billed!):
-    # ~1.5b avg: K = 8d@Top4b (32+16) + 40d@NV_E8_2b (80+16) + 32d@NR16_0.5b (16+16) + 48d@DROP(OOD 8b) = 184b (1.4375 bpd)
-    #            V = 128d@NV_E8_1.5b (192+16) = 208b (1.625 bpd) -> Total = 392b = 49 B/tok/head (1.531 bpd avg!)
-    "EZ_Lattice_1p5b": {
-        "k_bits": 184,
-        "v_bits": 208,
-        "total_bytes_per_tok_head": 49.0,
-        "avg_bpd": 1.531,
-    },
-    # ~2.0b avg (k2v2): K = 16d@Top4b (64+16) + 48d@NV_E8_2b (96+16) + 32d@E8Q_1b (32+16) + 32d@DROP(OOD 8b) = 248b (1.9375 bpd)
-    #                   V = 128d@NV_E8_2b (256+16) = 272b (2.125 bpd) -> Total = 520b = 65 B/tok/head (2.031 bpd avg! < 68B E8 KV!)
-    "EZ_Lattice_k2v2": {
-        "k_bits": 248,
-        "v_bits": 272,
-        "total_bytes_per_tok_head": 65.0,
-        "avg_bpd": 2.031,
-    },
-    # ~2.5b avg (k3v2): K = 16d@Top8b (128+16) + 48d@NV_E8_3b (144+16) + 48d@E8Q_1b (48+16) + 16d@DROP(OOD 8b) = 376b (2.9375 bpd)
-    #                   V = 128d@NV_E8_2b (256+16) = 272b (2.125 bpd) -> Total = 648b = 81 B/tok/head (2.531 bpd avg! < 84B TurboQuant k3v2!)
-    "EZ_Lattice_k3v2": {
-        "k_bits": 376,
-        "v_bits": 272,
-        "total_bytes_per_tok_head": 81.0,
-        "avg_bpd": 2.531,
-    },
-    # Ablation: Unguarded EZ-Lattice k2v2 (r=0, NO top-r protector, NO OOD tail-energy gate)
-    "EZ_Lattice_k2v2_unguarded": {
-        "k_bits": 240,
-        "v_bits": 272,
-        "total_bytes_per_tok_head": 64.0,
-        "avg_bpd": 2.000,
-    },
-}
+
+def get_kv_method_meta_bytes(head_dim: int = 128) -> dict[str, dict[str, float]]:
+    """Exact end-to-end KV bytes per token per KV head (K + V combined, 100% metadata!)."""
+    if head_dim == 128:
+        return {
+            "FP16": {
+                "k_bits": 2048,
+                "v_bits": 2048,
+                "total_bytes_per_tok_head": 512.0,
+                "avg_bpd": 16.000,
+            },
+            "KIVI_k2v2": {
+                "k_bits": 256 + 64,
+                "v_bits": 256 + 64,
+                "total_bytes_per_tok_head": 80.0,
+                "avg_bpd": 2.500,
+            },
+            "TurboQuant_k2v2": {
+                "k_bits": 256 + 16,
+                "v_bits": 256 + 16,
+                "total_bytes_per_tok_head": 68.0,
+                "avg_bpd": 2.125,
+            },
+            "TurboQuant_k3v2": {
+                "k_bits": 384 + 16,
+                "v_bits": 256 + 16,
+                "total_bytes_per_tok_head": 84.0,
+                "avg_bpd": 2.625,
+            },
+            "RaBitQ_KV": {
+                "k_bits": 256 + 16,
+                "v_bits": 256 + 16,
+                "total_bytes_per_tok_head": 68.0,
+                "avg_bpd": 2.125,
+            },
+            "E8_KV_k2v2": {
+                "k_bits": 256 + 16,
+                "v_bits": 256 + 16,
+                "total_bytes_per_tok_head": 68.0,
+                "avg_bpd": 2.125,
+            },
+            "SQuat_k2v2": {
+                "k_bits": 256 + 64,
+                "v_bits": 256 + 64,
+                "total_bytes_per_tok_head": 80.0,
+                "avg_bpd": 2.500,
+            },
+            # EZ-Lattice exact schedules (100% of band f16 scales + 8b OOD flag byte billed!):
+            # ~1.5b avg: K = 8d@Top4b (32+16) + 40d@NV_E8_2b (80+16) + 32d@NR16_0.5b (16+16) + 48d@DROP(OOD 8b) = 184b
+            #            V = 128d@NV_E8_1.5b (192+16) = 208b -> Total = 392b = 49 B/tok/head (1.531 bpd avg!)
+            "EZ_Lattice_1p5b": {
+                "k_bits": 184,
+                "v_bits": 208,
+                "total_bytes_per_tok_head": 49.0,
+                "avg_bpd": 1.531,
+            },
+            # ~2.0b avg (k2v2): K = 16d@Top4b (64+16) + 48d@NV_E8_2b (96+16) + 32d@E8Q_1b (32+16) + 32d@DROP(OOD 8b) = 248b
+            #                   V = 128d@NV_E8_2b (256+16) = 272b -> Total = 520b = 65 B/tok/head (2.031 bpd avg! < 68B E8 KV!)
+            "EZ_Lattice_k2v2": {
+                "k_bits": 248,
+                "v_bits": 272,
+                "total_bytes_per_tok_head": 65.0,
+                "avg_bpd": 2.031,
+            },
+            # ~2.5b avg (k3v2): K = 16d@Top8b (128+16) + 48d@NV_E8_3b (144+16) + 48d@E8Q_1b (48+16) + 16d@DROP(OOD 8b) = 376b
+            #                   V = 128d@NV_E8_2b (256+16) = 272b -> Total = 648b = 81 B/tok/head (2.531 bpd avg! < 84B TQ k3v2!)
+            "EZ_Lattice_k3v2": {
+                "k_bits": 376,
+                "v_bits": 272,
+                "total_bytes_per_tok_head": 81.0,
+                "avg_bpd": 2.531,
+            },
+            "EZ_Lattice_k2v2_unguarded": {
+                "k_bits": 240,
+                "v_bits": 272,
+                "total_bytes_per_tok_head": 64.0,
+                "avg_bpd": 2.000,
+            },
+        }
+    if head_dim == 64:
+        return {
+            "FP16": {
+                "k_bits": 1024,
+                "v_bits": 1024,
+                "total_bytes_per_tok_head": 256.0,
+                "avg_bpd": 16.000,
+            },
+            "KIVI_k2v2": {
+                "k_bits": 128 + 32,
+                "v_bits": 128 + 32,
+                "total_bytes_per_tok_head": 40.0,
+                "avg_bpd": 2.500,
+            },
+            "TurboQuant_k2v2": {
+                "k_bits": 128 + 16,
+                "v_bits": 128 + 16,
+                "total_bytes_per_tok_head": 36.0,
+                "avg_bpd": 2.250,
+            },
+            "TurboQuant_k3v2": {
+                "k_bits": 192 + 16,
+                "v_bits": 128 + 16,
+                "total_bytes_per_tok_head": 44.0,
+                "avg_bpd": 2.750,
+            },
+            "RaBitQ_KV": {
+                "k_bits": 128 + 16,
+                "v_bits": 128 + 16,
+                "total_bytes_per_tok_head": 36.0,
+                "avg_bpd": 2.250,
+            },
+            "E8_KV_k2v2": {
+                "k_bits": 128 + 16,
+                "v_bits": 128 + 16,
+                "total_bytes_per_tok_head": 36.0,
+                "avg_bpd": 2.250,
+            },
+            "SQuat_k2v2": {
+                "k_bits": 128 + 32,
+                "v_bits": 128 + 32,
+                "total_bytes_per_tok_head": 40.0,
+                "avg_bpd": 2.500,
+            },
+            # D=64 1.5b: K = 4d@Top4b (16+16) + 16d@NV_E8_2b (32+16) + 16d@NR16_0.5b (8+16) + 28d@DROP(OOD 8b) = 112b
+            #            V = 64d@NV_E8_1.5b (96+16) = 112b -> Total = 224b = 28.0 B/tok/head (1.750 bpd)
+            "EZ_Lattice_1p5b": {
+                "k_bits": 112,
+                "v_bits": 112,
+                "total_bytes_per_tok_head": 28.0,
+                "avg_bpd": 1.750,
+            },
+            # D=64 k2v2: K = 8d@Top4b (32+16) + 24d@NV_E8_1.5b (36+16) + 16d@NR16_0.5b (8+16) + 16d@DROP(OOD 8b) = 132b
+            #            V = 64d@NV_E8_2b (128+16) = 144b -> Total = 276b = 34.5 B/tok/head (2.156 bpd < 36.0 B E8 KV!)
+            "EZ_Lattice_k2v2": {
+                "k_bits": 132,
+                "v_bits": 144,
+                "total_bytes_per_tok_head": 34.5,
+                "avg_bpd": 2.156,
+            },
+            # D=64 k3v2: K = 8d@Top8b (64+16) + 16d@NV_E8_3b (48+16) + 32d@E8Q_1b (32+16) + 8d@DROP(OOD 8b) = 200b
+            #            V = 64d@NV_E8_2b (128+16) = 144b -> Total = 344b = 43.0 B/tok/head (2.688 bpd < 44.0 B TQ k3v2!)
+            "EZ_Lattice_k3v2": {
+                "k_bits": 200,
+                "v_bits": 144,
+                "total_bytes_per_tok_head": 43.0,
+                "avg_bpd": 2.688,
+            },
+            "EZ_Lattice_k2v2_unguarded": {
+                "k_bits": 112,
+                "v_bits": 144,
+                "total_bytes_per_tok_head": 32.0,
+                "avg_bpd": 2.000,
+            },
+        }
+    raise ValueError(f"Unsupported head_dim={head_dim}")
+
+
+KV_METHOD_META_BYTES: dict[str, dict[str, float]] = get_kv_method_meta_bytes(128)
 
 
 def _apply_rope_np(x: np.ndarray, cos: np.ndarray, sin: np.ndarray) -> np.ndarray:
@@ -381,7 +468,7 @@ class LayerKVBasis:
 
         self.h_eq: dict[int, torch.Tensor] = {
             w: torch.from_numpy(orthogonal_band_equalizer(w).astype(np.float32))
-            for w in (8, 16, 32, 40, 48, 64, 80, 96, 128)
+            for w in (8, 16, 24, 32, 40, 48, 64, 80, 96, 128)
         }
 
 
@@ -493,7 +580,7 @@ def calibrate_kv_bases(
     n_layers = int(model.config.num_hidden_layers)
     n_kv_heads = int(model.config.num_key_value_heads)
     n_q_heads = int(model.config.num_attention_heads)
-    hd = int(model.config.hidden_size // n_q_heads)
+    hd = int(getattr(model.config, "head_dim", model.config.hidden_size // n_q_heads))
     gqa = n_q_heads // n_kv_heads
 
     # Accumulate pre-RoPE static Key mean + stationary pre-RoPE covariances in float64 on CPU
@@ -522,8 +609,8 @@ def calibrate_kv_bases(
 
     rotary = model.model.rotary_emb
     rot_dev = next(model.model.embed_tokens.parameters()).device
-    # Precompute full RoPE table up to 36,000 positions once for exact position-invariant R_m(mu_k_pre)!
-    max_rope_pos = 36000
+    # Precompute full RoPE table up to max_pos (+ margin) once for exact position-invariant R_m(mu_k_pre)!
+    max_rope_pos = min(36000, max(int(model.config.max_position_embeddings) + 1024, 9216))
     pos_full = torch.arange(max_rope_pos, dtype=torch.long).unsqueeze(0).to(rot_dev)
     with torch.no_grad():
         cos_full, sin_full = rotary(
@@ -599,10 +686,17 @@ def calibrate_kv_bases(
 
             # Calibrate exact per-band OOD tail-energy thresholds at 99.5th pct (~0.5%-2% in-dist trigger,
             # keeping effective amortized bytes strictly below matched isotropic baselines!)
-            kc32 = kc_all.astype(np.float32)
-            tau32 = float(np.percentile(np.linalg.norm(kc32 @ uk[96:].T, axis=1), 99.5))
-            tau48 = float(np.percentile(np.linalg.norm(kc32 @ uk[80:].T, axis=1), 99.5))
-            tau16 = float(np.percentile(np.linalg.norm(kc32 @ uk[112:].T, axis=1), 99.5))
+            kc_f = kc_all.astype(np.float32)
+            if hd == 128:
+                tau32 = float(np.percentile(np.linalg.norm(kc_f @ uk[96:].T, axis=1), 99.5))
+                tau48 = float(np.percentile(np.linalg.norm(kc_f @ uk[80:].T, axis=1), 99.5))
+                tau16 = float(np.percentile(np.linalg.norm(kc_f @ uk[112:].T, axis=1), 99.5))
+            elif hd == 64:
+                tau32 = float(np.percentile(np.linalg.norm(kc_f @ uk[48:].T, axis=1), 99.5))
+                tau48 = float(np.percentile(np.linalg.norm(kc_f @ uk[36:].T, axis=1), 99.5))
+                tau16 = float(np.percentile(np.linalg.norm(kc_f @ uk[56:].T, axis=1), 99.5))
+            else:
+                raise ValueError(f"Unsupported head_dim={hd}")
 
             mk_list.append(torch.from_numpy(mk_pre.astype(np.float32)))
             uk_list.append(torch.from_numpy(uk))
@@ -635,33 +729,44 @@ def quantize_kv_tensors_method(
     cb_nr16: torch.Tensor,
     sink_keep: int = 4,
     pos_offset: int = 0,
+    pos_ids: torch.Tensor | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor, dict[str, float]]:
-    """Quantize and reconstruct (K, V) of shape (B, H, S, 128) in-place on `k.device`.
+    """Quantize and reconstruct (K, V) of shape (B, H, S, D) in-place on `k.device`.
 
-    Keeps the first `sink_keep=4` attention sink tokens in FP16 (universal KV-cache standard
-    shared identically by KIVI, TurboQuant, RaBitQ-KV, E8 KV, SQuat, and EZ-Lattice!).
-    Per-token methods quantize in exact position-invariant pre-RoPE space (offline-foldable
-    into W_K/W_V/W_O!) and reapply exact RoPE R_m upon reconstruction.
-    Returns `(k_hat, v_hat, telemetry)`.
+    Supports both `head_dim=128` (Qwen2.5) and `head_dim=64` (SmolLM2/Llama), plus
+    per-row `pos_ids` `(B, S)` for exact left-padded batched prefill/decode RoPE alignment!
+    Keeps the first 4 attention sink tokens (position < 4) in FP16 across all methods.
     """
-    if method == "FP16" or k.shape[2] <= sink_keep:
+    if method == "FP16":
+        return k, v, {"ood_trigger_rate": 0.0}
+    if pos_ids is None and k.shape[2] <= sink_keep:
         return k, v, {"ood_trigger_rate": 0.0}
 
     dev = k.device
     dt = k.dtype
-    k_body = k[:, :, sink_keep:, :].float()
-    v_body = v[:, :, sink_keep:, :].float()
-    p0 = pos_offset + sink_keep
-    p1 = p0 + k_body.shape[2]
-    cos_m = basis.rope_cos[p0:p1].to(dev)[None, None, :, :]  # (1, 1, S', D)
-    sin_m = basis.rope_sin[p0:p1].to(dev)[None, None, :, :]
+    hd = basis.head_dim
+    if pos_ids is not None:
+        k_body = k.float()
+        v_body = v.float()
+        pid_cpu = pos_ids.detach().cpu().clamp(0, basis.rope_cos.shape[0] - 1)
+        cos_m = basis.rope_cos[pid_cpu].to(dev).unsqueeze(1)  # (B, 1, S, D)
+        sin_m = basis.rope_sin[pid_cpu].to(dev).unsqueeze(1)
+        sink_mask: torch.Tensor | None = (pos_ids.to(dev) < 4)[:, None, :, None]
+    else:
+        k_body = k[:, :, sink_keep:, :].float()
+        v_body = v[:, :, sink_keep:, :].float()
+        p0 = pos_offset + sink_keep
+        p1 = p0 + k_body.shape[2]
+        cos_m = basis.rope_cos[p0:p1].to(dev)[None, None, :, :]  # (1, 1, S', D)
+        sin_m = basis.rope_sin[p0:p1].to(dev)[None, None, :, :]
+        sink_mask = None
+
     mu_pre = basis.mu_k_pre[layer_idx].to(dev)[None, :, None, :]  # (1, H, 1, D)
-    # Exact pre-RoPE centered Keys (100% stationary across positions m = 4 .. 32,768+!)
     k_pre_c = _inv_rope_torch(k_body, cos_m, sin_m) - mu_pre
     ood_rate = 0.0
 
     if method == "KIVI_k2v2":
-        # Exact KIVI: per-channel asymmetric 2-bit K (group_size=64 -> exact 64b meta/128d) + per-token 2-bit V
+        # Exact KIVI: per-channel asymmetric 2-bit K (group_size=64) + per-token 2-bit V
         k_hat = quantize_scalar_asym_torch(
             k_body.transpose(-1, -2), bits=2, group_size=64
         ).transpose(-1, -2)
@@ -683,7 +788,7 @@ def quantize_kv_tensors_method(
         k_hat = _apply_rope_torch(k_pre_hat, cos_m, sin_m)
         v_hat = quantize_nv_e8_torch(v_body @ h.T, q_scale=4.0, beta=1.0) @ h
     elif method == "SQuat_k2v2":
-        uk = basis.u_k[layer_idx].to(dev)  # (H, 128, 128)
+        uk = basis.u_k[layer_idx].to(dev)
         uv = basis.u_v[layer_idx].to(dev)
         zk = torch.einsum("bhsd,hkd->bhsk", k_pre_c, uk)
         zv = torch.einsum("bhsd,hkd->bhsk", v_body, uv)
@@ -693,88 +798,142 @@ def quantize_kv_tensors_method(
         k_hat = _apply_rope_torch(k_pre_hat, cos_m, sin_m)
         v_hat = torch.einsum("bhsk,hkd->bhsd", zv_hat, uv)
     elif method.startswith("EZ_Lattice"):
-        uk = basis.u_k[layer_idx].to(dev)  # (H, 128, 128)
+        uk = basis.u_k[layer_idx].to(dev)
         uv = basis.u_v[layer_idx].to(dev)
-        tau = basis.tau_ood_k[layer_idx].to(dev)  # (H,)
+        tau = basis.tau_ood_k[layer_idx].to(dev)
         zk = torch.einsum("bhsd,hkd->bhsk", k_pre_c, uk)
         zv = torch.einsum("bhsd,hkd->bhsk", v_body, uv)
         zk_hat = torch.zeros_like(zk)
+        h_v = basis.h_eq[hd].to(dev)
 
-        if method == "EZ_Lattice_1p5b":
-            # K: 8d@Top4b + 40d@NV_E8_2b + 32d@NR16_0.5b + 48d@DROP(OOD-guarded!) -> 184b (1.438 bpd)
-            zk_hat[..., :8] = quantize_scalar_sym_torch(zk[..., :8], bits=4)
-            h40 = basis.h_eq[40].to(dev)
-            zk_hat[..., 8:48] = (
-                quantize_nv_e8_torch(zk[..., 8:48] @ h40.T, q_scale=4.0, beta=1.0) @ h40
-            )
-            h32 = basis.h_eq[32].to(dev)
-            zk_hat[..., 48:80] = quantize_nr16_05b_torch(zk[..., 48:80] @ h32.T, cb_nr16) @ h32
-            # Adaptive OOD tail-energy gate on [80:128]
-            tail = zk[..., 80:]
-            t_norm = torch.linalg.norm(tail, dim=-1)  # (B, H, S')
-            tau48 = basis.tau_ood_k48[layer_idx].to(dev)
-            ood_mask = t_norm > tau48[None, :, None]
-            ood_rate = float(ood_mask.float().mean().item())
-            if ood_mask.any():
-                tail_fb = quantize_scalar_sym_torch(tail, bits=8)
-                zk_hat[..., 80:] = torch.where(ood_mask.unsqueeze(-1), tail_fb, zk_hat[..., 80:])
-            # V: 128d@NV_E8_1.5b via exact 2*M2 norm-2 similarity (offline W_V/W_O folded -> 0 online FLOPs!)
-            h128 = basis.h_eq[128].to(dev)
-            zv_hat = quantize_nv_e8_1p5b_torch(zv @ h128.T, beta=1.25) @ h128
-
-        elif method == "EZ_Lattice_k2v2":
-            # K: 16d@Top4b + 48d@NV_E8_2b + 32d@E8Q_1b + 32d@DROP(OOD-guarded!) -> 248b (1.938 bpd)
-            zk_hat[..., :16] = quantize_scalar_sym_torch(zk[..., :16], bits=4)
-            h48 = basis.h_eq[48].to(dev)
-            zk_hat[..., 16:64] = (
-                quantize_nv_e8_torch(zk[..., 16:64] @ h48.T, q_scale=4.0, beta=1.0) @ h48
-            )
-            h32 = basis.h_eq[32].to(dev)
-            zk_hat[..., 64:96] = quantize_e8q_1b_torch(zk[..., 64:96] @ h32.T, cb_e8) @ h32
-            # Adaptive OOD tail-energy gate on [96:128] (certified by Theorem T3b!)
-            tail = zk[..., 96:]
-            t_norm = torch.linalg.norm(tail, dim=-1)
-            ood_mask = t_norm > tau[None, :, None]
-            ood_rate = float(ood_mask.float().mean().item())
-            if ood_mask.any():
-                tail_fb = quantize_scalar_sym_torch(tail, bits=8)
-                zk_hat[..., 96:] = torch.where(ood_mask.unsqueeze(-1), tail_fb, zk_hat[..., 96:])
-            # V: 128d@NV_E8_2b (offline W_V/W_O folded -> 0 online rotation FLOPs!)
-            h128 = basis.h_eq[128].to(dev)
-            zv_hat = quantize_nv_e8_torch(zv @ h128.T, q_scale=4.0, beta=1.0) @ h128
-
-        elif method == "EZ_Lattice_k2v2_unguarded":
-            # Ablation control: NO top-r protector (r=0) and NO OOD tail-energy gate!
-            h64 = basis.h_eq[64].to(dev)
-            zk_hat[..., :64] = (
-                quantize_nv_e8_torch(zk[..., :64] @ h64.T, q_scale=4.0, beta=1.0) @ h64
-            )
-            h32 = basis.h_eq[32].to(dev)
-            zk_hat[..., 64:96] = quantize_e8q_1b_torch(zk[..., 64:96] @ h32.T, cb_e8) @ h32
-            # Tail [96:128] left strictly dropped (0) even on OOD spikes!
-            h128 = basis.h_eq[128].to(dev)
-            zv_hat = quantize_nv_e8_torch(zv @ h128.T, q_scale=4.0, beta=1.0) @ h128
-
-        elif method == "EZ_Lattice_k3v2":
-            # K: 16d@Top8b + 48d@NV_E8_3b + 48d@E8Q_1b + 16d@DROP(OOD-guarded!) -> 376b (2.938 bpd)
-            zk_hat[..., :16] = quantize_scalar_sym_torch(zk[..., :16], bits=8)
-            h48 = basis.h_eq[48].to(dev)
-            zk_hat[..., 16:64] = (
-                quantize_nv_e8_torch(zk[..., 16:64] @ h48.T, q_scale=8.0, beta=0.60) @ h48
-            )
-            zk_hat[..., 64:112] = quantize_e8q_1b_torch(zk[..., 64:112] @ h48.T, cb_e8) @ h48
-            tail = zk[..., 112:]
-            t_norm = torch.linalg.norm(tail, dim=-1)
-            tau16 = basis.tau_ood_k16[layer_idx].to(dev)
-            ood_mask = t_norm > tau16[None, :, None]
-            ood_rate = float(ood_mask.float().mean().item())
-            if ood_mask.any():
-                tail_fb = quantize_scalar_sym_torch(tail, bits=8)
-                zk_hat[..., 112:] = torch.where(ood_mask.unsqueeze(-1), tail_fb, zk_hat[..., 112:])
-            h128 = basis.h_eq[128].to(dev)
-            zv_hat = quantize_nv_e8_torch(zv @ h128.T, q_scale=4.0, beta=1.0) @ h128
+        if hd == 128:
+            if method == "EZ_Lattice_1p5b":
+                zk_hat[..., :8] = quantize_scalar_sym_torch(zk[..., :8], bits=4)
+                h40 = basis.h_eq[40].to(dev)
+                zk_hat[..., 8:48] = (
+                    quantize_nv_e8_torch(zk[..., 8:48] @ h40.T, q_scale=4.0, beta=1.0) @ h40
+                )
+                h32 = basis.h_eq[32].to(dev)
+                zk_hat[..., 48:80] = quantize_nr16_05b_torch(zk[..., 48:80] @ h32.T, cb_nr16) @ h32
+                tail = zk[..., 80:]
+                tau48 = basis.tau_ood_k48[layer_idx].to(dev)
+                ood_mask = torch.linalg.norm(tail, dim=-1) > tau48[None, :, None]
+                ood_rate = float(ood_mask.float().mean().item())
+                if ood_mask.any():
+                    tail_fb = quantize_scalar_sym_torch(tail, bits=8)
+                    zk_hat[..., 80:] = torch.where(
+                        ood_mask.unsqueeze(-1), tail_fb, zk_hat[..., 80:]
+                    )
+                zv_hat = quantize_nv_e8_1p5b_torch(zv @ h_v.T, beta=1.25) @ h_v
+            elif method == "EZ_Lattice_k2v2":
+                zk_hat[..., :16] = quantize_scalar_sym_torch(zk[..., :16], bits=4)
+                h48 = basis.h_eq[48].to(dev)
+                zk_hat[..., 16:64] = (
+                    quantize_nv_e8_torch(zk[..., 16:64] @ h48.T, q_scale=4.0, beta=1.0) @ h48
+                )
+                h32 = basis.h_eq[32].to(dev)
+                zk_hat[..., 64:96] = quantize_e8q_1b_torch(zk[..., 64:96] @ h32.T, cb_e8) @ h32
+                tail = zk[..., 96:]
+                ood_mask = torch.linalg.norm(tail, dim=-1) > tau[None, :, None]
+                ood_rate = float(ood_mask.float().mean().item())
+                if ood_mask.any():
+                    tail_fb = quantize_scalar_sym_torch(tail, bits=8)
+                    zk_hat[..., 96:] = torch.where(
+                        ood_mask.unsqueeze(-1), tail_fb, zk_hat[..., 96:]
+                    )
+                zv_hat = quantize_nv_e8_torch(zv @ h_v.T, q_scale=4.0, beta=1.0) @ h_v
+            elif method == "EZ_Lattice_k2v2_unguarded":
+                h64 = basis.h_eq[64].to(dev)
+                zk_hat[..., :64] = (
+                    quantize_nv_e8_torch(zk[..., :64] @ h64.T, q_scale=4.0, beta=1.0) @ h64
+                )
+                h32 = basis.h_eq[32].to(dev)
+                zk_hat[..., 64:96] = quantize_e8q_1b_torch(zk[..., 64:96] @ h32.T, cb_e8) @ h32
+                zv_hat = quantize_nv_e8_torch(zv @ h_v.T, q_scale=4.0, beta=1.0) @ h_v
+            elif method == "EZ_Lattice_k3v2":
+                zk_hat[..., :16] = quantize_scalar_sym_torch(zk[..., :16], bits=8)
+                h48 = basis.h_eq[48].to(dev)
+                zk_hat[..., 16:64] = (
+                    quantize_nv_e8_torch(zk[..., 16:64] @ h48.T, q_scale=8.0, beta=0.60) @ h48
+                )
+                zk_hat[..., 64:112] = quantize_e8q_1b_torch(zk[..., 64:112] @ h48.T, cb_e8) @ h48
+                tail = zk[..., 112:]
+                tau16 = basis.tau_ood_k16[layer_idx].to(dev)
+                ood_mask = torch.linalg.norm(tail, dim=-1) > tau16[None, :, None]
+                ood_rate = float(ood_mask.float().mean().item())
+                if ood_mask.any():
+                    tail_fb = quantize_scalar_sym_torch(tail, bits=8)
+                    zk_hat[..., 112:] = torch.where(
+                        ood_mask.unsqueeze(-1), tail_fb, zk_hat[..., 112:]
+                    )
+                zv_hat = quantize_nv_e8_torch(zv @ h_v.T, q_scale=4.0, beta=1.0) @ h_v
+            else:
+                raise ValueError(method)
+        elif hd == 64:
+            if method == "EZ_Lattice_1p5b":
+                zk_hat[..., :4] = quantize_scalar_sym_torch(zk[..., :4], bits=4)
+                h16 = basis.h_eq[16].to(dev)
+                zk_hat[..., 4:20] = (
+                    quantize_nv_e8_torch(zk[..., 4:20] @ h16.T, q_scale=4.0, beta=1.0) @ h16
+                )
+                zk_hat[..., 20:36] = quantize_nr16_05b_torch(zk[..., 20:36] @ h16.T, cb_nr16) @ h16
+                tail = zk[..., 36:]
+                tau28 = basis.tau_ood_k48[layer_idx].to(dev)
+                ood_mask = torch.linalg.norm(tail, dim=-1) > tau28[None, :, None]
+                ood_rate = float(ood_mask.float().mean().item())
+                if ood_mask.any():
+                    tail_fb = quantize_scalar_sym_torch(tail, bits=8)
+                    zk_hat[..., 36:] = torch.where(
+                        ood_mask.unsqueeze(-1), tail_fb, zk_hat[..., 36:]
+                    )
+                zv_hat = quantize_nv_e8_1p5b_torch(zv @ h_v.T, beta=1.25) @ h_v
+            elif method == "EZ_Lattice_k2v2":
+                zk_hat[..., :8] = quantize_scalar_sym_torch(zk[..., :8], bits=4)
+                h24 = basis.h_eq[24].to(dev)
+                zk_hat[..., 8:32] = (
+                    quantize_nv_e8_1p5b_torch(zk[..., 8:32] @ h24.T, beta=1.25) @ h24
+                )
+                h16 = basis.h_eq[16].to(dev)
+                zk_hat[..., 32:48] = quantize_nr16_05b_torch(zk[..., 32:48] @ h16.T, cb_nr16) @ h16
+                tail = zk[..., 48:]
+                ood_mask = torch.linalg.norm(tail, dim=-1) > tau[None, :, None]
+                ood_rate = float(ood_mask.float().mean().item())
+                if ood_mask.any():
+                    tail_fb = quantize_scalar_sym_torch(tail, bits=8)
+                    zk_hat[..., 48:] = torch.where(
+                        ood_mask.unsqueeze(-1), tail_fb, zk_hat[..., 48:]
+                    )
+                zv_hat = quantize_nv_e8_torch(zv @ h_v.T, q_scale=4.0, beta=1.0) @ h_v
+            elif method == "EZ_Lattice_k2v2_unguarded":
+                h32 = basis.h_eq[32].to(dev)
+                zk_hat[..., :32] = (
+                    quantize_nv_e8_torch(zk[..., :32] @ h32.T, q_scale=4.0, beta=1.0) @ h32
+                )
+                h16 = basis.h_eq[16].to(dev)
+                zk_hat[..., 32:48] = quantize_e8q_1b_torch(zk[..., 32:48] @ h16.T, cb_e8) @ h16
+                zv_hat = quantize_nv_e8_torch(zv @ h_v.T, q_scale=4.0, beta=1.0) @ h_v
+            elif method == "EZ_Lattice_k3v2":
+                zk_hat[..., :8] = quantize_scalar_sym_torch(zk[..., :8], bits=8)
+                h16 = basis.h_eq[16].to(dev)
+                zk_hat[..., 8:24] = (
+                    quantize_nv_e8_torch(zk[..., 8:24] @ h16.T, q_scale=8.0, beta=0.60) @ h16
+                )
+                h32 = basis.h_eq[32].to(dev)
+                zk_hat[..., 24:56] = quantize_e8q_1b_torch(zk[..., 24:56] @ h32.T, cb_e8) @ h32
+                tail = zk[..., 56:]
+                tau8 = basis.tau_ood_k16[layer_idx].to(dev)
+                ood_mask = torch.linalg.norm(tail, dim=-1) > tau8[None, :, None]
+                ood_rate = float(ood_mask.float().mean().item())
+                if ood_mask.any():
+                    tail_fb = quantize_scalar_sym_torch(tail, bits=8)
+                    zk_hat[..., 56:] = torch.where(
+                        ood_mask.unsqueeze(-1), tail_fb, zk_hat[..., 56:]
+                    )
+                zv_hat = quantize_nv_e8_torch(zv @ h_v.T, q_scale=4.0, beta=1.0) @ h_v
+            else:
+                raise ValueError(method)
         else:
-            raise ValueError(method)
+            raise ValueError(f"Unsupported head_dim={hd}")
 
         k_pre_hat = torch.einsum("bhsk,hkd->bhsd", zk_hat, uk) + mu_pre
         k_hat = _apply_rope_torch(k_pre_hat, cos_m, sin_m)
@@ -782,8 +941,12 @@ def quantize_kv_tensors_method(
     else:
         raise ValueError(f"Unknown KV method: {method}")
 
-    k_out = torch.cat([k[:, :, :sink_keep, :], k_hat.to(dt)], dim=2)
-    v_out = torch.cat([v[:, :, :sink_keep, :], v_hat.to(dt)], dim=2)
+    if sink_mask is not None:
+        k_out = torch.where(sink_mask, k, k_hat.to(dt))
+        v_out = torch.where(sink_mask, v, v_hat.to(dt))
+    else:
+        k_out = torch.cat([k[:, :, :sink_keep, :], k_hat.to(dt)], dim=2)
+        v_out = torch.cat([v[:, :, :sink_keep, :], v_hat.to(dt)], dim=2)
     return k_out, v_out, {"ood_trigger_rate": ood_rate}
 
 
@@ -805,6 +968,7 @@ class QuantizingDynamicCache(DynamicCache):
         self._cb_e8_cpu = cb_e8_cpu
         self._cb_nr16_cpu = cb_nr16_cpu
         self.ood_rates: list[float] = []
+        self.active_pos_ids: torch.Tensor | None = None
 
     def _get_cbs(self, dev: torch.device) -> tuple[torch.Tensor, torch.Tensor]:
         if dev not in self._cb_e8_cache:
@@ -834,6 +998,7 @@ class QuantizingDynamicCache(DynamicCache):
                 cb_nr16,
                 sink_keep=sink_keep,
                 pos_offset=prev_len,
+                pos_ids=self.active_pos_ids,
             )
             self.ood_rates.append(tel["ood_trigger_rate"])
         return super().update(key_states, value_states, layer_idx, *args, **kw)
@@ -870,8 +1035,10 @@ def eval_perplexity_chunked(
             total_nll += float(loss.item())
             total_toks += int(tgt.numel())
             del out, logits
+            torch.cuda.empty_cache()
     mean_ood = float(np.mean(cache.ood_rates)) if cache.ood_rates else 0.0
     del cache
+    gc.collect()
     torch.cuda.empty_cache()
     return float(math.exp(total_nll / max(1, total_toks))), mean_ood
 
@@ -935,15 +1102,17 @@ def eval_niah_grid(
                     )
                     last_logits = out.logits[:, -1:, :]
                     del out
+                    torch.cuda.empty_cache()
                 assert last_logits is not None
                 gen_ids: list[int] = []
                 nxt = torch.argmax(last_logits[:, -1, :], dim=-1, keepdim=True)
                 for _ in range(8):
                     tok_id = int(nxt.item())
                     gen_ids.append(tok_id)
-                    out = model(input_ids=nxt, cache=cache, use_cache=True)
+                    out = model(input_ids=nxt, cache=cache, use_cache=True, logits_to_keep=1)
                     nxt = torch.argmax(out.logits[:, -1, :], dim=-1, keepdim=True)
                     del out
+                    torch.cuda.empty_cache()
             gen_txt = tok.decode(gen_ids, skip_special_tokens=True)
             ok = passkey in gen_txt
             hits += int(ok)
@@ -958,6 +1127,7 @@ def eval_niah_grid(
                 }
             )
             del cache
+            gc.collect()
             torch.cuda.empty_cache()
 
     return {
@@ -968,6 +1138,48 @@ def eval_niah_grid(
     }
 
 
+def _normalize_num_str(s: str) -> str:
+    """Normalize GSM8K numeric string (strip currency/commas/trailing .0)."""
+    cleaned = s.strip().replace(",", "").replace("$", "").rstrip(".")
+    try:
+        val = float(cleaned)
+        if math.isfinite(val) and abs(val - round(val)) < 1e-6:
+            return str(round(val))
+        return f"{val:g}"
+    except ValueError:
+        return cleaned
+
+
+def _left_pad_batch(
+    seqs: list[list[int]], pad_id: int, dev: torch.device
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Left-pad token sequences into (input_ids, attention_mask, position_ids) on `dev`."""
+    max_len = max(len(s) for s in seqs)
+    b = len(seqs)
+    ids = torch.full((b, max_len), pad_id, dtype=torch.long)
+    mask = torch.zeros((b, max_len), dtype=torch.long)
+    for i, s in enumerate(seqs):
+        n = len(s)
+        ids[i, max_len - n :] = torch.tensor(s, dtype=torch.long)
+        mask[i, max_len - n :] = 1
+    pos = (mask.cumsum(dim=-1) - 1).clamp_min(0)
+    return ids.to(dev), mask.to(dev), pos.to(dev)
+
+
+GSM8K_FEW_SHOT_PREFIX = (
+    "Solve the math problem step by step and end your response with '#### <number>'.\n\n"
+    "Problem: A bakery bakes 24 loaves of bread in the morning. It sells 9 loaves before noon "
+    "and donates 5 loaves to a shelter. It sells each remaining loaf for $4. How many dollars "
+    "does the bakery earn from the remaining loaves?\n"
+    "Solution: There are 24 - 9 - 5 = 10 remaining loaves. At $4 each, the bakery earns 10 * 4 = 40 dollars.\n"
+    "#### 40\n\n"
+    "Problem: A cyclist rides 18 kilometers on Saturday and half as many kilometers on Sunday. "
+    "How many total kilometers does the cyclist ride over the weekend?\n"
+    "Solution: On Sunday the cyclist rides 18 / 2 = 9 kilometers. In total, 18 + 9 = 27 kilometers.\n"
+    "#### 27\n\n"
+)
+
+
 def eval_arc_and_gsm8k(
     model: Any,
     tok: Any,
@@ -975,104 +1187,161 @@ def eval_arc_and_gsm8k(
     basis: LayerKVBasis,
     cb_e8: torch.Tensor,
     cb_nr16: torch.Tensor,
-    n_arc: int = 32,
-    n_gsm: int = 24,
+    n_arc: int = 100,
+    n_gsm: int = 32,
+    gsm_max_new: int = 512,
+    batch_size: int = 16,
+    gsm_few_shot: bool = False,
 ) -> dict[str, Any]:
-    """Evaluate ARC-Challenge (log-likelihood choice) and GSM8K (greedy CoT/answer) with quantized KV."""
+    """Evaluate ARC-Challenge (batched log-likelihood choice) and GSM8K (batched greedy CoT)."""
     dev = next(model.model.embed_tokens.parameters()).device
+    pad_id = int(tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id)
 
-    # 1. ARC-Challenge
+    # 1. Batched ARC-Challenge (left-padded with exact per-row RoPE pos_ids!)
     arc_hits = 0
     arc_n = 0
     try:
         ds_arc = load_dataset(
             "allenai/ai2_arc", "ARC-Challenge", split="test", download_mode="reuse_cache_if_exists"
         )
-        for i in range(min(n_arc, len(ds_arc))):
-            row = ds_arc[i]
-            q_str = f"Question: {row['question']}\nChoices:\n"
-            labels = row["choices"]["label"]
-            texts = row["choices"]["text"]
-            for lb, tx in zip(labels, texts, strict=True):
-                q_str += f"({lb}) {tx}\n"
-            q_str += "Answer: ("
-            ids = tok(q_str, return_tensors="pt")["input_ids"]
+        n_total_arc = min(n_arc, len(ds_arc))
+        for b0 in range(0, n_total_arc, batch_size):
+            rows = [ds_arc[i] for i in range(b0, min(b0 + batch_size, n_total_arc))]
+            seqs: list[list[int]] = []
+            for row in rows:
+                q_str = f"Question: {row['question']}\nChoices:\n"
+                for lb, tx in zip(row["choices"]["label"], row["choices"]["text"], strict=True):
+                    q_str += f"({lb}) {tx}\n"
+                q_str += "Answer: ("
+                seqs.append(tok(q_str, add_special_tokens=True)["input_ids"])
+            inp, mask, pos = _left_pad_batch(seqs, pad_id, dev)
             cache = QuantizingDynamicCache(method, basis, cb_e8, cb_nr16)
+            cache.active_pos_ids = pos
             with torch.no_grad():
                 out = model(
-                    input_ids=ids.to(dev),
+                    input_ids=inp,
+                    attention_mask=mask,
+                    position_ids=pos,
                     cache=cache,
                     use_cache=True,
                     logits_to_keep=1,
                 )
-                last_lp = F.log_softmax(out.logits[0, -1].float(), dim=-1)
-            best_lb = labels[0]
-            best_sc = -1e30
-            for lb in labels:
-                tid = tok(str(lb), add_special_tokens=False)["input_ids"][0]
-                sc = float(last_lp[tid].item())
-                if sc > best_sc:
-                    best_sc = sc
-                    best_lb = str(lb)
-            arc_hits += int(best_lb == str(row["answerKey"]))
-            arc_n += 1
-            del cache, out
+                lps = F.log_softmax(out.logits[:, -1].float(), dim=-1)
+            for bi, row in enumerate(rows):
+                labels = row["choices"]["label"]
+                best_lb = str(labels[0])
+                best_sc = -1e30
+                for lb in labels:
+                    tid = tok(str(lb), add_special_tokens=False)["input_ids"][0]
+                    sc = float(lps[bi, tid].item())
+                    if sc > best_sc:
+                        best_sc = sc
+                        best_lb = str(lb)
+                arc_hits += int(best_lb == str(row["answerKey"]))
+                arc_n += 1
+            del cache, out, inp, mask, pos
+            gc.collect()
         torch.cuda.empty_cache()
     except Exception as exc:
         print(f"  [ARC-Challenge warning] {exc}")
 
-    # 2. GSM8K
+    # 2. Batched Greedy GSM8K (left-padded, 512-tok CoT, exact per-row RoPE pos_ids!)
     gsm_hits = 0
     gsm_n = 0
     try:
         ds_gsm = load_dataset(
             "openai/gsm8k", "main", split="test", download_mode="reuse_cache_if_exists"
         )
-        for i in range(min(n_gsm, len(ds_gsm))):
-            row = ds_gsm[i]
-            gold = str(row["answer"]).split("####")[-1].strip().replace(",", "")
-            prompt = (
-                "Solve the math problem step by step and end your response with '#### <number>'.\n"
-                f"Problem: {row['question']}\nSolution:"
+        n_total_gsm = min(n_gsm, len(ds_gsm))
+        eos_id = int(tok.eos_token_id)
+        for b0 in range(0, n_total_gsm, batch_size):
+            rows = [ds_gsm[i] for i in range(b0, min(b0 + batch_size, n_total_gsm))]
+            cur_b = len(rows)
+            golds = [_normalize_num_str(str(r["answer"]).split("####")[-1]) for r in rows]
+            prefix = (
+                GSM8K_FEW_SHOT_PREFIX
+                if gsm_few_shot
+                else "Solve the math problem step by step and end your response with '#### <number>'.\n"
             )
-            ids = tok(prompt, return_tensors="pt")["input_ids"]
+            seqs_g = [
+                tok(
+                    f"{prefix}Problem: {r['question']}\nSolution:",
+                    add_special_tokens=True,
+                )["input_ids"]
+                for r in rows
+            ]
+            inp, mask, pos = _left_pad_batch(seqs_g, pad_id, dev)
             cache = QuantizingDynamicCache(method, basis, cb_e8, cb_nr16)
+            cache.active_pos_ids = pos
+            gens: list[list[int]] = [[] for _ in range(cur_b)]
+            finished = [False] * cur_b
             with torch.no_grad():
                 out = model(
-                    input_ids=ids.to(dev),
+                    input_ids=inp,
+                    attention_mask=mask,
+                    position_ids=pos,
                     cache=cache,
                     use_cache=True,
                     logits_to_keep=1,
                 )
                 nxt = torch.argmax(out.logits[:, -1, :], dim=-1, keepdim=True)
-                gen = []
-                for step_i in range(112):
-                    tid = int(nxt.item())
-                    gen.append(tid)
-                    if tid == tok.eos_token_id:
-                        break
+                del out
+                for step_i in range(gsm_max_new):
+                    tids = nxt.squeeze(-1).tolist()
+                    for bi, tid in enumerate(tids):
+                        if finished[bi]:
+                            continue
+                        if tid == eos_id:
+                            finished[bi] = True
+                            continue
+                        gens[bi].append(tid)
                     if step_i >= 12 and step_i % 4 == 0:
-                        partial = tok.decode(gen, skip_special_tokens=True)
-                        if "####" in partial and "\n" in partial.split("####", 1)[1]:
-                            break
-                    out = model(input_ids=nxt, cache=cache, use_cache=True)
+                        for bi in range(cur_b):
+                            if not finished[bi]:
+                                partial = tok.decode(gens[bi], skip_special_tokens=True)
+                                if "####" in partial and "\n" in partial.split("####", 1)[1]:
+                                    finished[bi] = True
+                    if all(finished):
+                        break
+                    # Advance per-row position_ids and attention_mask cleanly
+                    next_pos = mask.sum(dim=-1, keepdim=True)
+                    mask = torch.cat(
+                        [mask, torch.ones((cur_b, 1), dtype=torch.long, device=dev)], dim=-1
+                    )
+                    nxt_in = nxt.clone()
+                    for bi in range(cur_b):
+                        if finished[bi]:
+                            nxt_in[bi, 0] = eos_id
+                    cache.active_pos_ids = next_pos
+                    out = model(
+                        input_ids=nxt_in,
+                        attention_mask=mask,
+                        position_ids=next_pos,
+                        cache=cache,
+                        use_cache=True,
+                        logits_to_keep=1,
+                    )
                     nxt = torch.argmax(out.logits[:, -1, :], dim=-1, keepdim=True)
-            txt = tok.decode(gen, skip_special_tokens=True)
-            # Extract last integer/number after #### or at end
-            pred = ""
-            if "####" in txt:
-                tail_parts = txt.split("####")[-1].strip().split()
-                if tail_parts:
-                    pred = tail_parts[0].replace(",", "").rstrip(".")
-            if not pred:
-                import re
+                    del out
+                    if step_i % 16 == 15:
+                        torch.cuda.empty_cache()
 
-                nums = re.findall(r"-?\d+(?:\.\d+)?", txt.replace(",", ""))
-                if nums:
-                    pred = nums[-1]
-            gsm_hits += int(pred == gold)
-            gsm_n += 1
-            del cache, out
+            for bi in range(cur_b):
+                txt = tok.decode(gens[bi], skip_special_tokens=True)
+                pred = ""
+                if "####" in txt:
+                    tail_str = txt.split("####")[-1].strip()
+                    m_num = re.search(r"-?\$?\d[\d,]*(?:\.\d+)?", tail_str)
+                    if m_num:
+                        pred = _normalize_num_str(m_num.group(0))
+                if not pred:
+                    nums = re.findall(r"-?\d[\d,]*(?:\.\d+)?", txt)
+                    if nums:
+                        pred = _normalize_num_str(nums[-1])
+                gsm_hits += int(pred == golds[bi])
+                gsm_n += 1
+            del cache, inp, mask, pos, nxt
+            gc.collect()
         torch.cuda.empty_cache()
     except Exception as exc:
         print(f"  [GSM8K warning] {exc}")
@@ -1084,6 +1353,7 @@ def eval_arc_and_gsm8k(
         "gsm8k_acc": round(gsm_hits / max(1, gsm_n), 4),
         "gsm_hits": gsm_hits,
         "gsm_n": gsm_n,
+        "gsm_max_new_tokens": gsm_max_new,
     }
 
 
@@ -1245,31 +1515,35 @@ def eval_alignment_and_ood_ablation(
     )
 
     # Synthetic orthogonal-tail spike stress test certifying Theorem T3b deterministic ceiling!
+    hd = basis.head_dim
+    tail_start = 96 if hd == 128 else 48
     rng = np.random.default_rng(2026)
-    q_syn = rng.standard_normal((256, 128)).astype(np.float32)
-    k_syn = rng.standard_normal((256, 128)).astype(np.float32)
-    # Inject massive adversarial orthogonal-tail spikes on dims [96:128]!
-    k_syn[:, 96:] *= 12.0
+    q_syn = rng.standard_normal((256, hd)).astype(np.float32)
+    k_syn = rng.standard_normal((256, hd)).astype(np.float32)
+    # Inject massive adversarial orthogonal-tail spikes on tail dims!
+    k_syn[:, tail_start:] *= 12.0
     tau_ood_syn = 6.0
     true_logits = np.sum(q_syn * k_syn, axis=1)
-    # Unguarded: drops [96:128]
-    unguarded_err = np.abs(true_logits - np.sum(q_syn[:, :96] * k_syn[:, :96], axis=1))
-    # Guarded: triggers INT8 tail fallback whenever ||k[96:]|| > tau_ood_syn!
-    tail_norms = np.linalg.norm(k_syn[:, 96:], axis=1)
+    # Unguarded: drops tail dims
+    unguarded_err = np.abs(
+        true_logits - np.sum(q_syn[:, :tail_start] * k_syn[:, :tail_start], axis=1)
+    )
+    # Guarded: triggers INT8 tail fallback whenever ||k_tail|| > tau_ood_syn!
+    tail_norms = np.linalg.norm(k_syn[:, tail_start:], axis=1)
     trig = tail_norms > tau_ood_syn
-    k_tail_hat = np.zeros_like(k_syn[:, 96:])
+    k_tail_hat = np.zeros_like(k_syn[:, tail_start:])
     if np.any(trig):
-        tb = k_syn[trig, 96:]
+        tb = k_syn[trig, tail_start:]
         sc = np.max(np.abs(tb), axis=1, keepdims=True)
         k_tail_hat[trig] = np.round((tb / sc) * 127.0) / 127.0 * sc
     guarded_err = np.abs(
         true_logits
         - (
-            np.sum(q_syn[:, :96] * k_syn[:, :96], axis=1)
-            + np.sum(q_syn[:, 96:] * k_tail_hat, axis=1)
+            np.sum(q_syn[:, :tail_start] * k_syn[:, :tail_start], axis=1)
+            + np.sum(q_syn[:, tail_start:] * k_tail_hat, axis=1)
         )
     )
-    t3b_ceiling = np.linalg.norm(q_syn[:, 96:], axis=1) * tau_ood_syn
+    t3b_ceiling = np.linalg.norm(q_syn[:, tail_start:], axis=1) * tau_ood_syn
     t3b_violations = int(np.sum(guarded_err > t3b_ceiling + 1e-4))
 
     return {
@@ -1289,11 +1563,18 @@ def eval_alignment_and_ood_ablation(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="EZ-Lattice Suite B Qwen2.5-7B-Instruct KV evaluation."
+        description="EZ-Lattice Suite B Long-Context LLM KV Evaluation (Qwen2.5 & SmolLM2)."
     )
     parser.add_argument("--model", type=str, default="Qwen/Qwen2.5-7B-Instruct")
-    parser.add_argument("--max-gpu-mib", type=int, default=10000)
+    parser.add_argument("--out", type=Path, default=None)
+    parser.add_argument("--max-gpu-mib", type=int, default=7400)
+    parser.add_argument("--n-arc", type=int, default=100)
+    parser.add_argument("--n-gsm", type=int, default=32)
+    parser.add_argument("--gsm-max-new", type=int, default=512)
+    parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--gsm-few-shot", action="store_true")
     args = parser.parse_args()
+    out_path = args.out if args.out is not None else OUT_PATH
 
     t0 = time.perf_counter()
     print(f"=== EZ-Lattice Suite B: {args.model} Long-Context KV Evaluation (<= 12 GiB VRAM) ===")
@@ -1304,7 +1585,7 @@ def main() -> None:
 
     tok: Any = AutoTokenizer.from_pretrained(args.model, local_files_only=True)
 
-    # Load WikiText-2 test + disjoint C4 holdout text BEFORE calibration for mechanical decontamination!
+    # Load WikiText-2 test + disjoint validation holdout text BEFORE calibration for decontamination!
     ds_wt = load_dataset(
         "Salesforce/wikitext",
         "wikitext-2-raw-v1",
@@ -1314,7 +1595,6 @@ def main() -> None:
     wt_text = "\n".join(x for x in ds_wt["text"] if len(x.strip()) > 0)
     wt_ids_all = tok(wt_text, return_tensors="pt", add_special_tokens=False)["input_ids"]
 
-    # Disjoint WikiText-2 validation / C4-style secondary prose holdout
     ds_val = load_dataset(
         "Salesforce/wikitext",
         "wikitext-2-raw-v1",
@@ -1331,7 +1611,6 @@ def main() -> None:
         f"Decontaminated calibration: {len(cal_seqs)} seqs x 1024 tok (16-gram overlaps={n_overlaps})"
     )
 
-    # Load Qwen2.5-7B-Instruct strictly within <= 7.8 GiB GPU weights (exact BF16 + SDPA -> <= 10.5 GiB peak VRAM, 0 WDDM spill!)
     model: Any = AutoModelForCausalLM.from_pretrained(
         args.model,
         dtype=torch.bfloat16,
@@ -1342,7 +1621,16 @@ def main() -> None:
         use_kernels=False,
     )
     model.eval()
+    gc.collect()
+    torch.cuda.empty_cache()
     torch.cuda.reset_peak_memory_stats()
+
+    n_q_heads = int(model.config.num_attention_heads)
+    head_dim = int(getattr(model.config, "head_dim", model.config.hidden_size // n_q_heads))
+    max_pos = int(model.config.max_position_embeddings)
+    model_type_str = str(model.config.model_type)
+    kv_meta = get_kv_method_meta_bytes(head_dim)
+    print(f"Loaded {args.model} (type={model_type_str}, head_dim={head_dim}, max_pos={max_pos})")
 
     print("Calibrating per-layer per-KV-head query-weighted K bases, V bases & OOD thresholds...")
     t_cal = time.perf_counter()
@@ -1365,17 +1653,18 @@ def main() -> None:
         "EZ_Lattice_k3v2",
     ]
 
-    # 1. WikiText-2 PPL (ctx = 512, 2048, 4096, 8192) & Secondary Prose Holdout PPL (ctx = 2048)
-    print("\n[1/4] Perplexity Evaluation (WikiText-2 512..8192 & Validation Holdout 2048)...")
+    # 1. WikiText-2 PPL (ctx = 512..8192 <= max_pos) & Validation Holdout PPL (ctx = 2048)
+    ppl_contexts = tuple(c for c in (512, 2048, 4096, 8192) if c <= max_pos)
+    print(f"\n[1/4] Perplexity Evaluation (WikiText-2 {ppl_contexts} & Validation Holdout 2048)...")
     ppl_results: dict[str, Any] = {}
-    tail_fallback_bytes = {
-        "EZ_Lattice_1p5b": 50.0,
-        "EZ_Lattice_k2v2": 34.0,
-        "EZ_Lattice_k3v2": 18.0,
-    }
+    tail_fallback_bytes = (
+        {"EZ_Lattice_1p5b": 50.0, "EZ_Lattice_k2v2": 34.0, "EZ_Lattice_k3v2": 18.0}
+        if head_dim == 128
+        else {"EZ_Lattice_1p5b": 30.0, "EZ_Lattice_k2v2": 18.0, "EZ_Lattice_k3v2": 10.0}
+    )
     for m in eval_methods:
-        row: dict[str, Any] = {"exact_meta": dict(KV_METHOD_META_BYTES[m]), "wikitext2": {}}
-        for ctx in (512, 2048, 4096, 8192):
+        row: dict[str, Any] = {"exact_meta": dict(kv_meta[m]), "wikitext2": {}}
+        for ctx in ppl_contexts:
             ppl, ood_r = eval_perplexity_chunked(
                 model, wt_ids_all[:, :ctx], m, basis, cb_e8, cb_nr16, chunk_size=512
             )
@@ -1383,25 +1672,25 @@ def main() -> None:
             if ctx == 4096:
                 row["ood_trigger_rate_wt4k"] = round(ood_r, 4)
                 fb_b = ood_r * tail_fallback_bytes.get(m, 0.0)
-                eff_b = KV_METHOD_META_BYTES[m]["total_bytes_per_tok_head"] + fb_b
+                eff_b = kv_meta[m]["total_bytes_per_tok_head"] + fb_b
                 row["exact_meta"]["amortized_ood_fallback_bytes"] = round(fb_b, 3)
                 row["exact_meta"]["effective_bytes_per_tok_head"] = round(eff_b, 3)
-                row["exact_meta"]["effective_avg_bpd"] = round(eff_b * 8.0 / 256.0, 4)
+                row["exact_meta"]["effective_avg_bpd"] = round(eff_b * 8.0 / (2.0 * head_dim), 4)
         ppl_val, _ = eval_perplexity_chunked(
             model, val_ids_all[:, :2048], m, basis, cb_e8, cb_nr16, chunk_size=512
         )
         row["holdout_val_ctx_2048"] = round(ppl_val, 4)
         ppl_results[m] = row
+        ctx_str = " ".join(f"{c}={row['wikitext2'][f'ctx_{c}']:.3f}" for c in ppl_contexts)
         print(
-            f"  {m:18s} ({row['exact_meta'].get('effective_bytes_per_tok_head', KV_METHOD_META_BYTES[m]['total_bytes_per_tok_head']):5.2f} B/tok/hd, "
-            f"{row['exact_meta'].get('effective_avg_bpd', KV_METHOD_META_BYTES[m]['avg_bpd']):5.3f} bpd) | "
-            f"WT2 512={row['wikitext2']['ctx_512']:.3f} 2K={row['wikitext2']['ctx_2048']:.3f} "
-            f"4K={row['wikitext2']['ctx_4096']:.3f} 8K={row['wikitext2']['ctx_8192']:.3f} | "
-            f"Val2K={row['holdout_val_ctx_2048']:.3f}"
+            f"  {m:18s} ({row['exact_meta'].get('effective_bytes_per_tok_head', kv_meta[m]['total_bytes_per_tok_head']):5.2f} B/tok/hd, "
+            f"{row['exact_meta'].get('effective_avg_bpd', kv_meta[m]['avg_bpd']):5.3f} bpd) | "
+            f"WT2 {ctx_str} | Val2K={row['holdout_val_ctx_2048']:.3f}"
         )
 
-    # 2. Needle-in-a-Haystack (4K, 8K, 16K, 32K x 3 depths) on core frontier methods
-    print("\n[2/4] Needle-in-a-Haystack (4K-32K x 10%/50%/90% depth)...")
+    # 2. Needle-in-a-Haystack across model's native context range
+    niah_lengths = (4096, 8192, 16384, 32768) if max_pos >= 32768 else (1024, 2048, 4096, 7680)
+    print(f"\n[2/4] Needle-in-a-Haystack ({niah_lengths} x 10%/50%/90% depth)...")
     niah_methods = [
         "FP16",
         "KIVI_k2v2",
@@ -1419,22 +1708,37 @@ def main() -> None:
             basis,
             cb_e8,
             cb_nr16,
-            lengths=(4096, 8192, 16384, 32768),
+            lengths=niah_lengths,
             chunk_size=512,
         )
         niah_results[m] = nr
         pk_mib = float(torch.cuda.max_memory_reserved() / (1024.0 * 1024.0))
         print(
-            f"  {m:18s}: NIAH 4K-32K acc = {nr['accuracy'] * 100:5.1f}% "
+            f"  {m:18s}: NIAH acc = {nr['accuracy'] * 100:5.1f}% "
             f"({nr['hits']}/{nr['total']}) | peak_res={pk_mib:.0f} MiB"
         )
 
-    # 3. Downstream Accuracy (ARC-Challenge & GSM8K)
-    print("\n[3/4] Downstream Reasoning (ARC-Challenge & GSM8K)...")
+    # 3. Downstream Accuracy (100-Q ARC-Challenge & 32-Q 512-tok Batched GSM8K)
+    print(
+        f"\n[3/4] Downstream Reasoning ({args.n_arc}-Q ARC-Challenge & "
+        f"{args.n_gsm}-Q {args.gsm_max_new}-tok GSM8K, batch={args.batch_size})..."
+    )
     ds_methods = ["FP16", "KIVI_k2v2", "TurboQuant_k2v2", "E8_KV_k2v2", "EZ_Lattice_k2v2"]
     downstream_results: dict[str, Any] = {}
     for m in ds_methods:
-        dr = eval_arc_and_gsm8k(model, tok, m, basis, cb_e8, cb_nr16, n_arc=32, n_gsm=12)
+        dr = eval_arc_and_gsm8k(
+            model,
+            tok,
+            m,
+            basis,
+            cb_e8,
+            cb_nr16,
+            n_arc=args.n_arc,
+            n_gsm=args.n_gsm,
+            gsm_max_new=args.gsm_max_new,
+            batch_size=args.batch_size,
+            gsm_few_shot=args.gsm_few_shot,
+        )
         downstream_results[m] = dr
         print(
             f"  {m:18s}: ARC-Challenge={dr['arc_challenge_acc'] * 100:5.1f}% ({dr['arc_hits']}/{dr['arc_n']}) | "
@@ -1462,7 +1766,9 @@ def main() -> None:
     report = {
         "schema_version": "ez_lattice_suite_b_kv_v1",
         "model": args.model,
-        "head_dim": 128,
+        "model_type": model_type_str,
+        "head_dim": head_dim,
+        "max_position_embeddings": max_pos,
         "gpu_quiescence_gate": q_gate,
         "decontamination": {
             "calibration_seqs": len(cal_seqs),
@@ -1479,10 +1785,10 @@ def main() -> None:
         "alignment_and_ood_ablation": safety_ablation,
         "elapsed_sec": round(time.perf_counter() - t0, 2),
     }
-    OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    OUT_PATH.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(
-        f"\nSuite B complete in {report['elapsed_sec']}s (peak VRAM={peak_reserved_mib:.1f} MiB) -> {OUT_PATH}"
+        f"\nSuite B complete in {report['elapsed_sec']}s (peak VRAM={peak_reserved_mib:.1f} MiB) -> {out_path}"
     )
 
 

@@ -52,6 +52,12 @@ namespace ez_lattice {
 /// Cache-line-aligned tile width for Split-Slab SoA FastScan (32 vectors / tile).
 inline constexpr std::size_t kTileSize = 32;
 
+/// Confidence-bound mode for progressive Split-Slab pruning, SiftMax, and CapCover.
+enum class BoundMode : std::uint8_t {
+    DeterministicCS = 0,  ///< Exact L1 Cauchy-Schwarz envelope (0.0000 FNR certified).
+    SphericalWilson = 1,  ///< True Euclidean sub-Gaussian L2 bound sqrt(sum ||q_b||^2 ||r_b||^2 / d_b).
+};
+
 /// Supported algebraic & scalar band codecs in the C++20/CUDA bare-metal engine.
 enum class BandCodec : std::uint8_t {
     Drop0b = 0,       ///< 0 bpd dropped spectral tail (guarded by CS / OOD norm).

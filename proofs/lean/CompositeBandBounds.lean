@@ -512,6 +512,54 @@ theorem lattice_covering_radii_exact :
     2 * leech_r2 = leech_dmin2 := by
   omega
 
+-- ============================================================================
+-- 5. T2d: Composite-Band Euclidean L2 <= L1 Tightness (Spherical-Wilson vs CS)
+-- ============================================================================
+
+def AllNonneg : List Int -> Prop
+  | [] => True
+  | r :: rs => 0 ≤ r ∧ AllNonneg rs
+
+def sumRad : List Int -> Int
+  | [] => 0
+  | r :: rs => r + sumRad rs
+
+def sumSqRad : List Int -> Int
+  | [] => 0
+  | r :: rs => r * r + sumSqRad rs
+
+theorem sumRad_nonneg (rs : List Int) (h : AllNonneg rs) : 0 ≤ sumRad rs := by
+  induction rs with
+  | nil => simp [sumRad]
+  | cons r rt ih =>
+    rcases h with ⟨hr, hrt⟩
+    have hrec := ih hrt
+    simp only [sumRad]
+    omega
+
+/-- Theorem T2d (`composite_band_l2_le_l1_sq`):
+    For arbitrary non-negative per-band error radii `r_b >= 0`, the squared
+    Euclidean (Spherical-Wilson) composite radius `sum_b r_b^2` is always `<=`
+    the squared deterministic L1 Cauchy-Schwarz sum `(sum_b r_b)^2` (strictly
+    tighter whenever at least two bands have positive radii). -/
+theorem composite_band_l2_le_l1_sq (rs : List Int) (h : AllNonneg rs) :
+    sumSqRad rs ≤ sumRad rs * sumRad rs := by
+  induction rs with
+  | nil => simp [sumSqRad, sumRad]
+  | cons r rt ih =>
+    rcases h with ⟨hr, hrt⟩
+    have hrec := ih hrt
+    have hs_nn := sumRad_nonneg rt hrt
+    have hcross : 0 ≤ r * sumRad rt := Int.mul_nonneg hr hs_nn
+    simp only [sumSqRad, sumRad]
+    have hexp : (r + sumRad rt) * (r + sumRad rt) =
+        r * r + 2 * (r * sumRad rt) + sumRad rt * sumRad rt := by
+      rw [Int.add_mul, Int.mul_add, Int.mul_add]
+      have hc : sumRad rt * r = r * sumRad rt := Int.mul_comm _ _
+      omega
+    rw [hexp]
+    omega
+
 -- Explicit axiom audits on every headline theorem
 #print axioms cauchy_schwarz_int_sq
 #print axioms composite_band_ip_unbiased
@@ -524,5 +572,6 @@ theorem lattice_covering_radii_exact :
 #print axioms siftmax_query_prop_sound
 #print axioms capcover_zero_fn_sound
 #print axioms lattice_covering_radii_exact
+#print axioms composite_band_l2_le_l1_sq
 
 end EZLattice.Bounds

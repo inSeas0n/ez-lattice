@@ -636,35 +636,53 @@ public:
         const QueryPrepared& qp,
         float* out_scores,
         float* out_err_ub = nullptr,
-        bool force_scalar = false) const noexcept {
+        bool force_scalar = false,
+        BoundMode bound_mode = BoundMode::DeterministicCS,
+        float z_alpha = 2.5758f) const noexcept {
+        const std::size_t tail_dim = (dim > active_dim) ? static_cast<std::size_t>(dim - active_dim) : 0u;
+        const float inv_tail_d = (tail_dim > 0u) ? (1.0f / static_cast<float>(tail_dim)) : 0.0f;
         alignas(64) float tile_s[32];
         for (std::size_t t = 0; t < n_tiles; ++t) {
             const std::size_t base = t * kTileSize;
             const std::size_t lim = std::min(kTileSize, n_vecs - base);
             alignas(64) float sum_s[32] = {};
             alignas(64) float sum_e[32] = {};
+            alignas(64) float sum_v[32] = {};
             for (std::size_t si = 0; si < slabs.size(); ++si) {
                 score_slab_tile(si, t, qp.bands[si], tile_s, force_scalar);
                 const float qn = qp.bands[si].q_norm;
+                const float inv_db = 1.0f / static_cast<float>(std::max<std::uint32_t>(1u, slabs[si].desc.width));
                 for (std::size_t v = 0; v < lim; ++v) {
                     sum_s[v] += tile_s[v];
                     if (out_err_ub) {
-                        sum_e[v] += qn * f16_to_f32(slabs[si].res_norm_f16[base + v]);
+                        const float cs_b = qn * f16_to_f32(slabs[si].res_norm_f16[base + v]);
+                        sum_e[v] += cs_b;
+                        if (bound_mode == BoundMode::SphericalWilson) {
+                            sum_v[v] += (cs_b * cs_b) * inv_db;
+                        }
                     }
                 }
             }
             for (std::size_t v = 0; v < lim; ++v) {
                 out_scores[base + v] = sum_s[v];
                 if (out_err_ub) {
-                    out_err_ub[base + v] =
-                        sum_e[v] + qp.q_tail_norm * f16_to_f32(tail_norm_f16[base + v]);
+                    const float cs_tail = qp.q_tail_norm * f16_to_f32(tail_norm_f16[base + v]);
+                    const float cs_tot = sum_e[v] + cs_tail;
+                    if (bound_mode == BoundMode::SphericalWilson) {
+                        const float var_tot = sum_v[v] + (cs_tail * cs_tail) * inv_tail_d;
+                        const float sw_rad = z_alpha * std::sqrt(var_tot);
+                        out_err_ub[base + v] = std::min(cs_tot, sw_rad);
+                    } else {
+                        out_err_ub[base + v] = cs_tot;
+                    }
                 }
             }
         }
     }
 
-    /// Two-stage progressive Split-Slab Top-k search with exact UCB pruning (`T2b`).
-    /// `ucb_scale`: 1.0f = deterministic zero-FN Cauchy-Schwarz; < 1.0f = Spherical-Wilson quantile factor.
+    /// Two-stage progressive Split-Slab Top-k search with exact CS or Spherical-Wilson UCB pruning (`T2b`/`T2d`).
+    /// For `DeterministicCS`: `ucb_scale = 1.0f` certifies 0.0000 FN.
+    /// For `SphericalWilson`: `ucb_scale` is the normal quantile `z_alpha` (e.g. `2.5758f` for two-sided delta=0.01).
     /// If `raw_vectors` (shape n_vecs x dim) is non-null, performs exact reranking on Stage-2 survivors.
     [[nodiscard]] std::vector<std::pair<float, std::uint32_t>> search_progressive(
         const float* q_rot,
@@ -672,7 +690,8 @@ public:
         float ucb_scale = 1.0f,
         const float* raw_vectors = nullptr,
         ProgressiveSearchStats* out_stats = nullptr,
-        bool force_scalar = false) const {
+        bool force_scalar = false,
+        BoundMode bound_mode = BoundMode::DeterministicCS) const {
         const QueryPrepared qp = prepare_query(q_rot);
         ProgressiveSearchStats st{};
         st.n_scanned = n_vecs;
@@ -681,6 +700,7 @@ public:
         std::vector<std::size_t> sec_idx;
         std::size_t prim_bytes_per_vec = 0;
         std::size_t sec_bytes_per_vec = 0;
+        std::size_t sec_dim = 0;
         for (std::size_t si = 0; si < slabs.size(); ++si) {
             if (slabs[si].desc.is_primary) {
                 prim_idx.push_back(si);
@@ -688,8 +708,12 @@ public:
             } else {
                 sec_idx.push_back(si);
                 sec_bytes_per_vec += slabs[si].payload_bytes_per_vec() + 4u;
+                sec_dim += slabs[si].desc.width;
             }
         }
+        const std::size_t tail_dim = (dim > active_dim) ? static_cast<std::size_t>(dim - active_dim) : 0u;
+        const float inv_sec_d = (sec_dim > 0u) ? (1.0f / static_cast<float>(sec_dim)) : 0.0f;
+        const float inv_tail_d = (tail_dim > 0u) ? (1.0f / static_cast<float>(tail_dim)) : 0.0f;
         st.bytes_primary_touched = n_vecs * (prim_bytes_per_vec + 4u);
 
         // Stage 1: scan ONLY primary slabs across all 32-vector tiles
@@ -698,7 +722,7 @@ public:
         std::vector<float> s1_lcb(n_vecs, 0.0f);
         alignas(64) float tile_s[32];
 
-        // Maintain top-k highest LCB threshold for guaranteed zero-FN pruning!
+        // Maintain top-k highest LCB threshold for guaranteed zero-FN / delta-calibrated pruning!
         std::vector<float> top_lcbs;
         top_lcbs.reserve(top_k + 1u);
         float tau = -std::numeric_limits<float>::infinity();
@@ -708,20 +732,32 @@ public:
             const std::size_t lim = std::min(kTileSize, n_vecs - base);
             alignas(64) float acc_s[32] = {};
             alignas(64) float acc_e[32] = {};
+            alignas(64) float acc_v[32] = {};
             for (const std::size_t si : prim_idx) {
                 score_slab_tile(si, t, qp.bands[si], tile_s, force_scalar);
                 const float qn = qp.bands[si].q_norm;
+                const float inv_db = 1.0f / static_cast<float>(std::max<std::uint32_t>(1u, slabs[si].desc.width));
                 for (std::size_t v = 0; v < lim; ++v) {
                     acc_s[v] += tile_s[v];
-                    acc_e[v] += qn * f16_to_f32(slabs[si].res_norm_f16[base + v]);
+                    const float cs_b = qn * f16_to_f32(slabs[si].res_norm_f16[base + v]);
+                    acc_e[v] += cs_b;
+                    if (bound_mode == BoundMode::SphericalWilson) {
+                        acc_v[v] += (cs_b * cs_b) * inv_db;
+                    }
                 }
             }
             for (std::size_t v = 0; v < lim; ++v) {
                 const std::size_t vid = base + v;
-                const float unread_b =
-                    qp.q_secondary_norm * f16_to_f32(secondary_norm_f16[vid]) +
-                    qp.q_tail_norm * f16_to_f32(tail_norm_f16[vid]);
-                const float rad = ucb_scale * (acc_e[v] + unread_b);
+                const float cs_sec = qp.q_secondary_norm * f16_to_f32(secondary_norm_f16[vid]);
+                const float cs_tail = qp.q_tail_norm * f16_to_f32(tail_norm_f16[vid]);
+                const float cs_tot = acc_e[v] + cs_sec + cs_tail;
+                float rad = 0.0f;
+                if (bound_mode == BoundMode::SphericalWilson) {
+                    const float var_tot = acc_v[v] + (cs_sec * cs_sec) * inv_sec_d + (cs_tail * cs_tail) * inv_tail_d;
+                    rad = std::min(cs_tot, ucb_scale * std::sqrt(var_tot));
+                } else {
+                    rad = ucb_scale * cs_tot;
+                }
                 s1_score[vid] = acc_s[v];
                 s1_ucb[vid] = acc_s[v] + rad;
                 s1_lcb[vid] = acc_s[v] - rad;
@@ -776,25 +812,44 @@ public:
 
                 alignas(64) float sec_s[32] = {};
                 alignas(64) float sec_e[32] = {};
+                alignas(64) float sec_v[32] = {};
                 for (const std::size_t si : sec_idx) {
                     score_slab_tile(si, t, qp.bands[si], tile_s, force_scalar);
                     const float qn = qp.bands[si].q_norm;
+                    const float inv_db = 1.0f / static_cast<float>(std::max<std::uint32_t>(1u, slabs[si].desc.width));
                     for (std::size_t p = i; p < j; ++p) {
                         const std::size_t lane = s1_surv[p] % kTileSize;
                         sec_s[lane] += tile_s[lane];
-                        sec_e[lane] += qn * f16_to_f32(slabs[si].res_norm_f16[s1_surv[p]]);
+                        const float cs_b = qn * f16_to_f32(slabs[si].res_norm_f16[s1_surv[p]]);
+                        sec_e[lane] += cs_b;
+                        if (bound_mode == BoundMode::SphericalWilson) {
+                            sec_v[lane] += (cs_b * cs_b) * inv_db;
+                        }
                     }
                 }
                 for (std::size_t p = i; p < j; ++p) {
                     const std::uint32_t vid = s1_surv[p];
                     const std::size_t lane = vid % kTileSize;
                     float prim_e = 0.0f;
+                    float prim_v = 0.0f;
                     for (const std::size_t si : prim_idx) {
-                        prim_e += qp.bands[si].q_norm * f16_to_f32(slabs[si].res_norm_f16[vid]);
+                        const float cs_b = qp.bands[si].q_norm * f16_to_f32(slabs[si].res_norm_f16[vid]);
+                        prim_e += cs_b;
+                        if (bound_mode == BoundMode::SphericalWilson) {
+                            const float inv_db = 1.0f / static_cast<float>(std::max<std::uint32_t>(1u, slabs[si].desc.width));
+                            prim_v += (cs_b * cs_b) * inv_db;
+                        }
                     }
+                    const float cs_tail = qp.q_tail_norm * f16_to_f32(tail_norm_f16[vid]);
+                    const float cs_tot = prim_e + sec_e[lane] + cs_tail;
                     const float est = s1_score[vid] + sec_s[lane];
-                    const float rad = ucb_scale * (prim_e + sec_e[lane] +
-                                                   qp.q_tail_norm * f16_to_f32(tail_norm_f16[vid]));
+                    float rad = 0.0f;
+                    if (bound_mode == BoundMode::SphericalWilson) {
+                        const float var_tot = prim_v + sec_v[lane] + (cs_tail * cs_tail) * inv_tail_d;
+                        rad = std::min(cs_tot, ucb_scale * std::sqrt(var_tot));
+                    } else {
+                        rad = ucb_scale * cs_tot;
+                    }
                     s2_est[p] = est;
                     s2_ucb[p] = est + rad;
                     const float lcb = est - rad;

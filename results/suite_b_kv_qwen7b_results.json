@@ -1,7 +1,9 @@
 {
   "schema_version": "ez_lattice_suite_b_kv_v1",
   "model": "Qwen/Qwen2.5-7B-Instruct",
+  "model_type": "qwen2",
   "head_dim": 128,
+  "max_position_embeddings": 32768,
   "gpu_quiescence_gate": {
     "quiescent": true,
     "ollama_size_vram": 0,
@@ -9,20 +11,20 @@
       "gpu_name": "NVIDIA GeForce RTX 4070 Ti SUPER",
       "pstate": "P8",
       "clock_gr_mhz": 210.0,
-      "sm_util_pct": 1.0,
-      "mem_used_mib": 844.0,
-      "mem_free_mib": 15218.0,
-      "power_w": 12.55,
+      "sm_util_pct": 15.0,
+      "mem_used_mib": 827.0,
+      "mem_free_mib": 15235.0,
+      "power_w": 14.0,
       "competing_compute_apps": []
     },
     "sample_2": {
       "gpu_name": "NVIDIA GeForce RTX 4070 Ti SUPER",
       "pstate": "P8",
       "clock_gr_mhz": 210.0,
-      "sm_util_pct": 2.0,
-      "mem_used_mib": 844.0,
-      "mem_free_mib": 15218.0,
-      "power_w": 12.31,
+      "sm_util_pct": 1.0,
+      "mem_used_mib": 827.0,
+      "mem_free_mib": 15235.0,
+      "power_w": 13.49,
       "competing_compute_apps": []
     }
   },
@@ -33,7 +35,7 @@
     "holdout_overlaps": 0
   },
   "peak_vram_allocated_mib": 8791.5,
-  "peak_vram_reserved_mib": 9802.0,
+  "peak_vram_reserved_mib": 9182.0,
   "vram_cap_12gib_pass": true,
   "perplexity": {
     "FP16": {
@@ -777,44 +779,49 @@
   },
   "downstream_arc_gsm8k": {
     "FP16": {
-      "arc_challenge_acc": 0.875,
-      "arc_hits": 28,
-      "arc_n": 32,
-      "gsm8k_acc": 0.0833,
-      "gsm_hits": 1,
-      "gsm_n": 12
+      "arc_challenge_acc": 0.93,
+      "arc_hits": 93,
+      "arc_n": 100,
+      "gsm8k_acc": 0.75,
+      "gsm_hits": 24,
+      "gsm_n": 32,
+      "gsm_max_new_tokens": 512
     },
     "KIVI_k2v2": {
-      "arc_challenge_acc": 0.7812,
-      "arc_hits": 25,
-      "arc_n": 32,
-      "gsm8k_acc": 0.0833,
-      "gsm_hits": 1,
-      "gsm_n": 12
+      "arc_challenge_acc": 0.86,
+      "arc_hits": 86,
+      "arc_n": 100,
+      "gsm8k_acc": 0.5625,
+      "gsm_hits": 18,
+      "gsm_n": 32,
+      "gsm_max_new_tokens": 512
     },
     "TurboQuant_k2v2": {
-      "arc_challenge_acc": 0.8125,
-      "arc_hits": 26,
-      "arc_n": 32,
-      "gsm8k_acc": 0.0,
-      "gsm_hits": 0,
-      "gsm_n": 11
+      "arc_challenge_acc": 0.86,
+      "arc_hits": 86,
+      "arc_n": 100,
+      "gsm8k_acc": 0.6562,
+      "gsm_hits": 21,
+      "gsm_n": 32,
+      "gsm_max_new_tokens": 512
     },
     "E8_KV_k2v2": {
-      "arc_challenge_acc": 0.8125,
-      "arc_hits": 26,
-      "arc_n": 32,
-      "gsm8k_acc": 0.0833,
-      "gsm_hits": 1,
-      "gsm_n": 12
+      "arc_challenge_acc": 0.85,
+      "arc_hits": 85,
+      "arc_n": 100,
+      "gsm8k_acc": 0.5938,
+      "gsm_hits": 19,
+      "gsm_n": 32,
+      "gsm_max_new_tokens": 512
     },
     "EZ_Lattice_k2v2": {
-      "arc_challenge_acc": 0.9062,
-      "arc_hits": 29,
-      "arc_n": 32,
-      "gsm8k_acc": 0.0,
-      "gsm_hits": 0,
-      "gsm_n": 3
+      "arc_challenge_acc": 0.89,
+      "arc_hits": 89,
+      "arc_n": 100,
+      "gsm8k_acc": 0.7812,
+      "gsm_hits": 25,
+      "gsm_n": 32,
+      "gsm_max_new_tokens": 512
     }
   },
   "alignment_and_ood_ablation": {
@@ -877,5 +884,5 @@
       "gate_trigger_rate": 1.0
     }
   },
-  "elapsed_sec": 7956.28
+  "elapsed_sec": 8654.84
 }

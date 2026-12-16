@@ -25,6 +25,10 @@ NB_MODULE(_ez_lattice_ext, m) {
 
     m.def("active_simd_backend", []() { return std::string(active_simd_backend()); });
 
+    nb::enum_<BoundMode>(m, "BoundMode")
+        .value("DeterministicCS", BoundMode::DeterministicCS)
+        .value("SphericalWilson", BoundMode::SphericalWilson);
+
     nb::enum_<BandCodec>(m, "BandCodec")
         .value("Drop0b", BandCodec::Drop0b)
         .value("TopScalar4b", BandCodec::TopScalar4b)
@@ -63,7 +67,8 @@ NB_MODULE(_ez_lattice_ext, m) {
         .def("build", [](SplitSlabIndex& self, F32Array2D z_all, const std::vector<BandDescriptor>& bands) {
             self.build(z_all.data(), z_all.shape(0), static_cast<std::uint32_t>(z_all.shape(1)), bands);
         })
-        .def("score_all", [](const SplitSlabIndex& self, F32Array1D q_rot, bool force_scalar) {
+        .def("score_all", [](const SplitSlabIndex& self, F32Array1D q_rot, bool force_scalar,
+                             BoundMode bound_mode, float z_alpha) {
             if (q_rot.shape(0) != self.dim) {
                 throw std::invalid_argument("Query dim mismatch");
             }
@@ -72,12 +77,14 @@ NB_MODULE(_ez_lattice_ext, m) {
             std::vector<float> errs(self.n_vecs);
             {
                 nb::gil_scoped_release release;
-                self.score_all(qp, scores.data(), errs.data(), force_scalar);
+                self.score_all(qp, scores.data(), errs.data(), force_scalar, bound_mode, z_alpha);
             }
             return std::make_pair(std::move(scores), std::move(errs));
-        }, nb::arg("q_rot"), nb::arg("force_scalar") = false)
+        }, nb::arg("q_rot"), nb::arg("force_scalar") = false,
+           nb::arg("bound_mode") = BoundMode::DeterministicCS, nb::arg("z_alpha") = 2.5758f)
         .def("search_progressive", [](const SplitSlabIndex& self, F32Array1D q_rot,
-                                      std::size_t top_k, float ucb_scale, bool force_scalar) {
+                                      std::size_t top_k, float ucb_scale, bool force_scalar,
+                                      BoundMode bound_mode) {
             if (q_rot.shape(0) != self.dim) {
                 throw std::invalid_argument("Query dim mismatch");
             }
@@ -85,13 +92,15 @@ NB_MODULE(_ez_lattice_ext, m) {
             std::vector<std::pair<float, std::uint32_t>> res;
             {
                 nb::gil_scoped_release release;
-                res = self.search_progressive(q_rot.data(), top_k, ucb_scale, nullptr, &st, force_scalar);
+                res = self.search_progressive(q_rot.data(), top_k, ucb_scale, nullptr, &st, force_scalar, bound_mode);
             }
             return std::make_pair(std::move(res), st);
-        }, nb::arg("q_rot"), nb::arg("top_k"), nb::arg("ucb_scale") = 1.0f, nb::arg("force_scalar") = false)
+        }, nb::arg("q_rot"), nb::arg("top_k"), nb::arg("ucb_scale") = 1.0f,
+           nb::arg("force_scalar") = false, nb::arg("bound_mode") = BoundMode::DeterministicCS)
         .def("search_progressive_rerank", [](const SplitSlabIndex& self, F32Array1D q_rot,
                                              F32Array2D raw_vecs, std::size_t top_k,
-                                             float ucb_scale, bool force_scalar) {
+                                             float ucb_scale, bool force_scalar,
+                                             BoundMode bound_mode) {
             if (q_rot.shape(0) != self.dim || raw_vecs.shape(0) != self.n_vecs || raw_vecs.shape(1) != self.dim) {
                 throw std::invalid_argument("Shape mismatch in search_progressive_rerank");
             }
@@ -99,22 +108,26 @@ NB_MODULE(_ez_lattice_ext, m) {
             std::vector<std::pair<float, std::uint32_t>> res;
             {
                 nb::gil_scoped_release release;
-                res = self.search_progressive(q_rot.data(), top_k, ucb_scale, raw_vecs.data(), &st, force_scalar);
+                res = self.search_progressive(q_rot.data(), top_k, ucb_scale, raw_vecs.data(), &st, force_scalar, bound_mode);
             }
             return std::make_pair(std::move(res), st);
-        }, nb::arg("q_rot"), nb::arg("raw_vecs"), nb::arg("top_k"), nb::arg("ucb_scale") = 1.0f, nb::arg("force_scalar") = false)
+        }, nb::arg("q_rot"), nb::arg("raw_vecs"), nb::arg("top_k"), nb::arg("ucb_scale") = 1.0f,
+           nb::arg("force_scalar") = false, nb::arg("bound_mode") = BoundMode::DeterministicCS)
         .def("capcover_filter", [](const SplitSlabIndex& self, F32Array1D q_rot, float tau,
-                                   float slack_eps, bool force_scalar) {
+                                   float slack_eps, bool force_scalar,
+                                   BoundMode bound_mode, float z_alpha) {
             if (q_rot.shape(0) != self.dim) {
                 throw std::invalid_argument("Query dim mismatch");
             }
             CapCoverResult cc;
             {
                 nb::gil_scoped_release release;
-                cc = capcover_filter(self, q_rot.data(), tau, slack_eps, force_scalar);
+                cc = capcover_filter(self, q_rot.data(), tau, slack_eps, force_scalar, bound_mode, z_alpha);
             }
             return std::make_pair(std::move(cc.passes), cc.n_passed);
-        }, nb::arg("q_rot"), nb::arg("tau"), nb::arg("slack_eps") = 1e-5f, nb::arg("force_scalar") = false)
+        }, nb::arg("q_rot"), nb::arg("tau"), nb::arg("slack_eps") = 1e-5f,
+           nb::arg("force_scalar") = false, nb::arg("bound_mode") = BoundMode::DeterministicCS,
+           nb::arg("z_alpha") = 2.5758f)
         .def("num_slabs", [](const SplitSlabIndex& self) { return self.slabs.size(); })
         .def("export_slab_dict", [](const SplitSlabIndex& self, std::size_t si) {
             if (si >= self.slabs.size()) throw std::out_of_range("slab index out of range");
@@ -202,11 +215,18 @@ NB_MODULE(_ez_lattice_ext, m) {
         })
         .def("search_maxsim", [](const SiftMaxIndex& self, F32Array2D q_tokens,
                                  F32Array2D raw_tokens, std::size_t top_k_docs,
-                                 float ucb_scale, bool force_scalar) {
+                                 float ucb_scale, bool force_scalar,
+                                 BoundMode bound_mode) {
             SiftMaxStats st{};
-            auto res = self.search_maxsim(
-                q_tokens.data(), q_tokens.shape(0), top_k_docs, ucb_scale, raw_tokens.data(), &st, force_scalar);
+            std::vector<std::pair<float, std::uint32_t>> res;
+            {
+                nb::gil_scoped_release release;
+                res = self.search_maxsim(
+                    q_tokens.data(), q_tokens.shape(0), top_k_docs, ucb_scale,
+                    raw_tokens.data(), &st, force_scalar, bound_mode);
+            }
             return std::make_pair(std::move(res), st);
         }, nb::arg("q_tokens"), nb::arg("raw_tokens"), nb::arg("top_k_docs"),
-           nb::arg("ucb_scale") = 1.0f, nb::arg("force_scalar") = false);
+           nb::arg("ucb_scale") = 1.0f, nb::arg("force_scalar") = false,
+           nb::arg("bound_mode") = BoundMode::DeterministicCS);
 }

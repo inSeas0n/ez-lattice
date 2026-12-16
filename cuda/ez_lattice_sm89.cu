@@ -477,3 +477,397 @@ extern "C" __global__ void k_ez_kv_fused_attn_decode(
         out_val_128[d] = vacc;
     }
 }
+
+// ============================================================================
+// Kernel B2: GQA-Fused + Split-K Online-Softmax Fused Decode (sm_89)
+//   * Grid = (n_splits, n_kv_heads, batch_size): ONE CTA serves ALL G = Hq/Hkv
+//     Q-heads sharing a KV head simultaneously (7x-8x KV DRAM & Value decode reuse!).
+//   * Takes raw BF16 query tensor directly (ZERO host/PyTorch query-LUT launches!).
+//   * Zero global logits DRAM traffic: tiled 128-token online softmax in smem.
+//   * Padded E8 codebook [256][9] eliminates 4-way smem bank conflicts; NR16
+//     encoded as exact 512-byte bitmask (uint16_t[256] -> +/-1.0f).
+//   * Supports head_dim in {64, 128} (with 2-way even/odd token split for D=64).
+//   * Stage-2 reduction implements exact `splitk_weighted_merge_exact` (Lean T3c-2).
+// ============================================================================
+
+__device__ __forceinline__ float bf16_to_f32_exact(uint16_t h) {
+    return __uint_as_float(((uint32_t)h) << 16);
+}
+
+template <uint32_t G, uint32_t HD>
+__device__ __forceinline__ void ez_kv_gqa_splitk_stage1_impl(
+    const uint16_t* __restrict__ q_bf16,
+    const int8_t* __restrict__ k_top_i8,
+    const uint16_t* __restrict__ k_top_scale,
+    const uint8_t* __restrict__ k_e8_codes,
+    const uint16_t* __restrict__ k_e8_scale,
+    const uint8_t* __restrict__ k_nr_codes,
+    const uint16_t* __restrict__ k_nr_scale,
+    const uint8_t* __restrict__ k_ood_flag,
+    const int8_t* __restrict__ k_tail_fb_i8,
+    const uint16_t* __restrict__ k_tail_scale,
+    const uint8_t* __restrict__ v_e8_codes,
+    const uint16_t* __restrict__ v_scale_f16,
+    const float* __restrict__ e8_codebook_f32,
+    const uint16_t* __restrict__ nr16_bits,
+    float* __restrict__ partial_max,
+    float* __restrict__ partial_sum,
+    float* __restrict__ partial_out,
+    uint32_t seq_len,
+    uint32_t n_q_heads,
+    uint32_t n_kv_heads,
+    uint32_t r_top,
+    uint32_t n_e8_blk,
+    uint32_t n_nr_blk,
+    uint32_t d_tail,
+    uint32_t n_splits,
+    float inv_sqrt_d)
+{
+    const uint32_t split_id = blockIdx.x;
+    const uint32_t kvh = blockIdx.y;
+    const uint32_t bi = blockIdx.z;
+    const uint32_t q_head_base = kvh * G;
+    const uint32_t kv_row = bi * n_kv_heads + kvh;
+    constexpr uint32_t v_blk_cnt = HD >> 3;
+    const uint32_t e8_off = r_top;
+    const uint32_t nr_off = r_top + (n_e8_blk << 3);
+    const uint32_t tail_off = nr_off + (n_nr_blk << 4);
+
+    // Zero local-memory spill! Every per-head array is indexed by compile-time constant G!
+    __shared__ float s_e8_cb[256 * 9];      // 9 KiB (stride 9 -> zero systematic bank conflicts!)
+    __shared__ float s_q[G * HD];           // <= 4 KiB (tightly packed!)
+    __shared__ uint16_t s_nr_bits[256];     // 0.5 KiB (exact +/-1 NR16 codebook)
+    __shared__ float s_tile_wv[G * 128];    // <= 4 KiB
+    __shared__ uint8_t s_tile_vc[128 * v_blk_cnt]; // 1-2 KiB coalesced V codes
+    __shared__ float s_red_max[G * 4];
+    __shared__ float s_red_sum[G * 4];
+    __shared__ float s_v_odd[(HD == 64u) ? (G * 64u) : 1u]; // 0 overhead when HD == 128!
+
+    const uint32_t tid = threadIdx.x;
+    for (uint32_t i = tid; i < 2048u; i += 128u) {
+        uint32_t cw = i >> 3;
+        uint32_t sub = i & 7u;
+        s_e8_cb[cw * 9u + sub] = e8_codebook_f32[i];
+    }
+    for (uint32_t i = tid; i < 256u; i += 128u) {
+        s_nr_bits[i] = nr16_bits[i];
+    }
+    const uint64_t q_base_row = (uint64_t)(bi * n_q_heads + q_head_base);
+    constexpr uint32_t q_elems = G * HD;
+    for (uint32_t i = tid; i < q_elems; i += 128u) {
+        s_q[i] = bf16_to_f32_exact(q_bf16[q_base_row * HD + i]);
+    }
+    __syncthreads();
+
+    const uint32_t chunk = (seq_len + n_splits - 1u) / n_splits;
+    const uint32_t m_start = split_id * chunk;
+    const uint32_t m_end = (m_start + chunk < seq_len) ? (m_start + chunk) : seq_len;
+
+    const uint64_t kv_base = (uint64_t)kv_row * seq_len;
+    const int8_t* kt_base = k_top_i8 + kv_base * r_top;
+    const uint16_t* kts_base = k_top_scale + kv_base;
+    const uint8_t* ke_base = k_e8_codes + kv_base * n_e8_blk;
+    const uint16_t* kes_base = k_e8_scale + kv_base;
+    const uint8_t* kn_base = k_nr_codes + kv_base * n_nr_blk;
+    const uint16_t* kns_base = k_nr_scale + kv_base;
+    const uint8_t* kood_base = k_ood_flag + kv_base;
+    const int8_t* kfb_base = k_tail_fb_i8 + kv_base * d_tail;
+    const uint16_t* kfbs_base = k_tail_scale + kv_base;
+    const uint8_t* ve_base = v_e8_codes + kv_base * v_blk_cnt;
+    const uint16_t* vs_base = v_scale_f16 + kv_base;
+
+    float run_max[G];
+    float run_sum[G];
+    float vacc[G];
+    #pragma unroll
+    for (uint32_t g = 0; g < G; ++g) {
+        run_max[g] = -1e30f;
+        run_sum[g] = 0.0f;
+        vacc[g] = 0.0f;
+    }
+
+    const uint32_t lane = tid & 31u;
+    const uint32_t wid = tid >> 5;
+    const uint32_t my_d = (HD == 64u) ? (tid & 63u) : tid;
+    const uint32_t half_id = (HD == 64u) ? (tid >> 6) : 0u;
+    const uint32_t d_blk = my_d >> 3;
+    const uint32_t d_sub = my_d & 7u;
+
+    for (uint32_t t0 = m_start; t0 < m_end; t0 += 128u) {
+        const uint32_t m = t0 + tid;
+        const uint32_t t_len = (m_end - t0 < 128u) ? (m_end - t0) : 128u;
+        float logit[G];
+        #pragma unroll
+        for (uint32_t g = 0; g < G; ++g) logit[g] = -1e30f;
+
+        float my_vs = 0.0f;
+        if (m < m_end) {
+            float dot[G];
+            #pragma unroll
+            for (uint32_t g = 0; g < G; ++g) dot[g] = 0.0f;
+
+            // Band 1: Top-r INT8 Protector (loaded ONCE, shared across all G Q-heads!)
+            if (r_top > 0u) {
+                const float kts = f16_to_f32_exact(kts_base[m]) * (1.0f / 127.0f);
+                const int8_t* kp = kt_base + (uint64_t)m * r_top;
+                for (uint32_t j = 0; j < r_top; ++j) {
+                    const float kv = (float)kp[j] * kts;
+                    #pragma unroll
+                    for (uint32_t g = 0; g < G; ++g) {
+                        dot[g] = __fmaf_rn(s_q[g * HD + j], kv, dot[g]);
+                    }
+                }
+            }
+            // Band 2: E8Q Spherical Lattice (codebook point loaded ONCE, shared across all G Q-heads!)
+            if (n_e8_blk > 0u) {
+                const float kes = f16_to_f32_exact(kes_base[m]);
+                const uint8_t* cp = ke_base + (uint64_t)m * n_e8_blk;
+                for (uint32_t b = 0; b < n_e8_blk; ++b) {
+                    const float* cb_row = s_e8_cb + (uint32_t)cp[b] * 9u;
+                    const float c0 = cb_row[0] * kes, c1 = cb_row[1] * kes;
+                    const float c2 = cb_row[2] * kes, c3 = cb_row[3] * kes;
+                    const float c4 = cb_row[4] * kes, c5 = cb_row[5] * kes;
+                    const float c6 = cb_row[6] * kes, c7 = cb_row[7] * kes;
+                    const uint32_t q_off = e8_off + (b << 3);
+                    #pragma unroll
+                    for (uint32_t g = 0; g < G; ++g) {
+                        const float* qp = s_q + g * HD + q_off;
+                        float dacc = dot[g];
+                        dacc = __fmaf_rn(qp[0], c0, dacc);
+                        dacc = __fmaf_rn(qp[1], c1, dacc);
+                        dacc = __fmaf_rn(qp[2], c2, dacc);
+                        dacc = __fmaf_rn(qp[3], c3, dacc);
+                        dacc = __fmaf_rn(qp[4], c4, dacc);
+                        dacc = __fmaf_rn(qp[5], c5, dacc);
+                        dacc = __fmaf_rn(qp[6], c6, dacc);
+                        dacc = __fmaf_rn(qp[7], c7, dacc);
+                        dot[g] = dacc;
+                    }
+                }
+            }
+            // Band 3: NR16 exact +/-1 bitmask (loaded ONCE, shared across all G Q-heads!)
+            if (n_nr_blk > 0u) {
+                const float kns = f16_to_f32_exact(kns_base[m]);
+                const uint8_t* cp = kn_base + (uint64_t)m * n_nr_blk;
+                for (uint32_t b = 0; b < n_nr_blk; ++b) {
+                    const uint32_t bits = (uint32_t)s_nr_bits[cp[b]];
+                    const uint32_t q_off = nr_off + (b << 4);
+                    #pragma unroll
+                    for (uint32_t g = 0; g < G; ++g) {
+                        const float* qp = s_q + g * HD + q_off;
+                        float nd = 0.0f;
+                        #pragma unroll
+                        for (uint32_t j = 0; j < 16u; ++j) {
+                            nd += ((bits >> j) & 1u) ? qp[j] : -qp[j];
+                        }
+                        dot[g] = __fmaf_rn(nd, kns, dot[g]);
+                    }
+                }
+            }
+            // Band 4: Adaptive OOD Tail-Energy Fallback (1% rate; 0 cost on in-dist tokens!)
+            if (d_tail > 0u && kood_base[m] != 0u) {
+                const float kfs = f16_to_f32_exact(kfbs_base[m]) * (1.0f / 127.0f);
+                const int8_t* tp = kfb_base + (uint64_t)m * d_tail;
+                for (uint32_t j = 0; j < d_tail; ++j) {
+                    const float tv = (float)tp[j] * kfs;
+                    #pragma unroll
+                    for (uint32_t g = 0; g < G; ++g) {
+                        dot[g] = __fmaf_rn(s_q[g * HD + tail_off + j], tv, dot[g]);
+                    }
+                }
+            }
+            #pragma unroll
+            for (uint32_t g = 0; g < G; ++g) {
+                logit[g] = dot[g] * inv_sqrt_d;
+            }
+            my_vs = f16_to_f32_exact(vs_base[m]);
+        }
+
+        // Vectorized 32-bit coalesced load of tile's compressed Value codes ONCE for all G heads!
+        const uint32_t total_v_u32 = (t_len * v_blk_cnt) >> 2;
+        const uint32_t* ve_tile_u32 = reinterpret_cast<const uint32_t*>(ve_base + (uint64_t)t0 * v_blk_cnt);
+        uint32_t* s_vc_u32 = reinterpret_cast<uint32_t*>(s_tile_vc);
+        for (uint32_t i = tid; i < total_v_u32; i += 128u) {
+            s_vc_u32[i] = ve_tile_u32[i];
+        }
+
+        #pragma unroll
+        for (uint32_t g = 0; g < G; ++g) {
+            float tmax = logit[g];
+            for (int off = 16; off > 0; off >>= 1) {
+                float o = __shfl_xor_sync(0xFFFFFFFFu, tmax, off);
+                if (o > tmax) tmax = o;
+            }
+            if (lane == 0u) s_red_max[g * 4u + wid] = tmax;
+        }
+        __syncthreads();
+
+        float new_max[G];
+        float rescale[G];
+        #pragma unroll
+        for (uint32_t g = 0; g < G; ++g) {
+            float tm = s_red_max[g * 4u + 0u];
+            if (s_red_max[g * 4u + 1u] > tm) tm = s_red_max[g * 4u + 1u];
+            if (s_red_max[g * 4u + 2u] > tm) tm = s_red_max[g * 4u + 2u];
+            if (s_red_max[g * 4u + 3u] > tm) tm = s_red_max[g * 4u + 3u];
+            float nm = (tm > run_max[g]) ? tm : run_max[g];
+            float rs = (run_sum[g] > 0.0f) ? __expf(run_max[g] - nm) : 0.0f;
+            float w = (m < m_end) ? __expf(logit[g] - nm) : 0.0f;
+            new_max[g] = nm;
+            rescale[g] = rs;
+            s_tile_wv[g * 128u + tid] = w * my_vs;
+
+            float tsum = w;
+            for (int off = 16; off > 0; off >>= 1) {
+                tsum += __shfl_xor_sync(0xFFFFFFFFu, tsum, off);
+            }
+            if (lane == 0u) s_red_sum[g * 4u + wid] = tsum;
+        }
+        __syncthreads();
+
+        #pragma unroll
+        for (uint32_t g = 0; g < G; ++g) {
+            float tile_sum = s_red_sum[g * 4u + 0u] + s_red_sum[g * 4u + 1u] +
+                             s_red_sum[g * 4u + 2u] + s_red_sum[g * 4u + 3u];
+            run_sum[g] = run_sum[g] * rescale[g] + tile_sum;
+            run_max[g] = new_max[g];
+            vacc[g] *= rescale[g];
+        }
+
+        const float* cb_col = s_e8_cb + d_sub;
+        if constexpr (HD == 64u) {
+            #pragma unroll 4
+            for (uint32_t k = half_id; k < t_len; k += 2u) {
+                uint8_t code = s_tile_vc[k * 8u + d_blk];
+                float v = cb_col[(uint32_t)code * 9u];
+                #pragma unroll
+                for (uint32_t g = 0; g < G; ++g) {
+                    vacc[g] = __fmaf_rn(s_tile_wv[g * 128u + k], v, vacc[g]);
+                }
+            }
+        } else {
+            #pragma unroll 4
+            for (uint32_t k = 0; k < t_len; ++k) {
+                uint8_t code = s_tile_vc[k * 16u + d_blk];
+                float v = cb_col[(uint32_t)code * 9u];
+                #pragma unroll
+                for (uint32_t g = 0; g < G; ++g) {
+                    vacc[g] = __fmaf_rn(s_tile_wv[g * 128u + k], v, vacc[g]);
+                }
+            }
+        }
+        __syncthreads();
+    }
+
+    if constexpr (HD == 64u) {
+        if (half_id == 1u) {
+            #pragma unroll
+            for (uint32_t g = 0; g < G; ++g) {
+                s_v_odd[g * 64u + my_d] = vacc[g];
+            }
+        }
+        __syncthreads();
+        if (half_id == 0u) {
+            #pragma unroll
+            for (uint32_t g = 0; g < G; ++g) {
+                vacc[g] += s_v_odd[g * 64u + my_d];
+            }
+        }
+    }
+
+    if (tid == 0u) {
+        #pragma unroll
+        for (uint32_t g = 0; g < G; ++g) {
+            const uint64_t p_idx = (uint64_t)(q_base_row + g) * n_splits + split_id;
+            partial_max[p_idx] = run_max[g];
+            partial_sum[p_idx] = run_sum[g];
+        }
+    }
+    if (tid < HD) {
+        #pragma unroll
+        for (uint32_t g = 0; g < G; ++g) {
+            const uint64_t p_idx = (uint64_t)(q_base_row + g) * n_splits + split_id;
+            partial_out[p_idx * HD + tid] = vacc[g];
+        }
+    }
+}
+
+#define DEFINE_EZ_KV_GQA_KERNEL(NAME, GVAL, HDVAL) \
+extern "C" __global__ void NAME( \
+    const uint16_t* __restrict__ q_bf16, \
+    const int8_t* __restrict__ k_top_i8, \
+    const uint16_t* __restrict__ k_top_scale, \
+    const uint8_t* __restrict__ k_e8_codes, \
+    const uint16_t* __restrict__ k_e8_scale, \
+    const uint8_t* __restrict__ k_nr_codes, \
+    const uint16_t* __restrict__ k_nr_scale, \
+    const uint8_t* __restrict__ k_ood_flag, \
+    const int8_t* __restrict__ k_tail_fb_i8, \
+    const uint16_t* __restrict__ k_tail_scale, \
+    const uint8_t* __restrict__ v_e8_codes, \
+    const uint16_t* __restrict__ v_scale_f16, \
+    const float* __restrict__ e8_codebook_f32, \
+    const uint16_t* __restrict__ nr16_bits, \
+    float* __restrict__ partial_max, \
+    float* __restrict__ partial_sum, \
+    float* __restrict__ partial_out, \
+    uint32_t seq_len, \
+    uint32_t n_q_heads, \
+    uint32_t n_kv_heads, \
+    uint32_t head_dim, \
+    uint32_t r_top, \
+    uint32_t n_e8_blk, \
+    uint32_t n_nr_blk, \
+    uint32_t d_tail, \
+    uint32_t n_splits, \
+    float inv_sqrt_d) \
+{ \
+    (void)head_dim; \
+    ez_kv_gqa_splitk_stage1_impl<GVAL, HDVAL>( \
+        q_bf16, k_top_i8, k_top_scale, k_e8_codes, k_e8_scale, k_nr_codes, k_nr_scale, \
+        k_ood_flag, k_tail_fb_i8, k_tail_scale, v_e8_codes, v_scale_f16, e8_codebook_f32, \
+        nr16_bits, partial_max, partial_sum, partial_out, seq_len, n_q_heads, n_kv_heads, \
+        r_top, n_e8_blk, n_nr_blk, d_tail, n_splits, inv_sqrt_d); \
+}
+
+DEFINE_EZ_KV_GQA_KERNEL(k_ez_kv_gqa_g1_d64,  1u, 64u)
+DEFINE_EZ_KV_GQA_KERNEL(k_ez_kv_gqa_g4_d64,  4u, 64u)
+DEFINE_EZ_KV_GQA_KERNEL(k_ez_kv_gqa_g1_d128, 1u, 128u)
+DEFINE_EZ_KV_GQA_KERNEL(k_ez_kv_gqa_g4_d128, 4u, 128u)
+DEFINE_EZ_KV_GQA_KERNEL(k_ez_kv_gqa_g7_d128, 7u, 128u)
+DEFINE_EZ_KV_GQA_KERNEL(k_ez_kv_gqa_g8_d128, 8u, 128u)
+#undef DEFINE_EZ_KV_GQA_KERNEL
+
+extern "C" __global__ void k_ez_kv_gqa_splitk_reduce(
+    const float* __restrict__ partial_max,  // [B * Hq, n_splits]
+    const float* __restrict__ partial_sum,  // [B * Hq, n_splits]
+    const float* __restrict__ partial_out,  // [B * Hq, n_splits, head_dim]
+    float* __restrict__ out_val,            // [B * Hq, head_dim]
+    uint32_t n_q_heads,
+    uint32_t head_dim,
+    uint32_t n_splits)
+{
+    const uint32_t qh = blockIdx.x;
+    const uint32_t bi = blockIdx.y;
+    const uint32_t q_row = bi * n_q_heads + qh;
+    const uint32_t tid = threadIdx.x;
+    if (tid >= head_dim) return;
+
+    const uint64_t base = (uint64_t)q_row * n_splits;
+    float g_max = -1e30f;
+    for (uint32_t s = 0; s < n_splits; ++s) {
+        float pm = partial_max[base + s];
+        if (pm > g_max) g_max = pm;
+    }
+    float z_tot = 0.0f;
+    float v_tot = 0.0f;
+    for (uint32_t s = 0; s < n_splits; ++s) {
+        float ps = partial_sum[base + s];
+        if (ps > 0.0f) {
+            float a = __expf(partial_max[base + s] - g_max);
+            z_tot += a * ps;
+            v_tot += a * partial_out[(base + s) * head_dim + tid];
+        }
+    }
+    out_val[(uint64_t)q_row * head_dim + tid] = v_tot / (z_tot + 1e-12f);
+}

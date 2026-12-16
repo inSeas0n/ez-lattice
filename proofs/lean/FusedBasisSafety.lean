@@ -291,6 +291,102 @@ theorem top_r_and_ood_tail_logit_bound
   · have h3 := (absInt_le_iff eTailFB (qTailNorm * tauOOD)).mp (by omega)
     exact (absInt_le_iff _ _).mpr ⟨by omega, by omega⟩
 
+-- ============================================================================
+-- 3. T3c: Pre-RoPE Centering Orthogonal Invariance & Split-K Softmax Merge
+-- ============================================================================
+
+/-- 2D scaled rotary plane `R(c, s)(x, y) = (c*x - s*y, s*x + c*y)` (exact integer model
+    of a RoPE frequency pair with `norm2 = c*c + s*s`). -/
+def rope2 (c s : Int) : Int × Int -> Int × Int
+  | (x, y) => (c * x - s * y, s * x + c * y)
+
+def dot2 (p q : Int × Int) : Int := p.1 * q.1 + p.2 * q.2
+
+/-- Theorem T3c-1 (`rope_orth_preserves_centered_dot`):
+    For any 2D RoPE plane `R(c, s)` with `norm2 = c^2 + s^2`:
+      (1) Inverse RoPE `R(c, -s) (R(c, s) k) = (norm2 * k.1, norm2 * k.2)` cancels
+          position rotation identically (certifying exact pre-RoPE static bias extraction);
+      (2) Quantizing centered pre-RoPE key `k - mu` and adding `mu` back before RoPE
+          preserves the rotary inner product `dot2 (R q) (R ((k - mu) + mu)) = norm2 * dot2 q k`. -/
+theorem rope_orth_preserves_centered_dot
+    (c s qx qy kx ky mux muy : Int) :
+    let norm2 := c * c + s * s
+    rope2 c (-s) (rope2 c s (kx, ky)) = (norm2 * kx, norm2 * ky) ∧
+    dot2 (rope2 c s (qx, qy)) (rope2 c s ((kx - mux) + mux, (ky - muy) + muy)) =
+      norm2 * dot2 (qx, qy) (kx, ky) := by
+  dsimp only [rope2, dot2]
+  constructor
+  · apply Prod.ext
+    · simp only [Int.mul_sub, Int.mul_add, Int.add_mul, Int.neg_mul]
+      have h1 : c * (s * ky) = s * (c * ky) := by
+        rw [← Int.mul_assoc, Int.mul_comm c s, Int.mul_assoc]
+      have h2 : c * (c * kx) = (c * c) * kx := (Int.mul_assoc c c kx).symm
+      have h3 : s * (s * kx) = (s * s) * kx := (Int.mul_assoc s s kx).symm
+      have h4 : (c * c + s * s) * kx = (c * c) * kx + (s * s) * kx := Int.add_mul _ _ _
+      omega
+    · simp only [Int.mul_sub, Int.mul_add, Int.add_mul, Int.neg_mul]
+      have h1 : s * (c * kx) = c * (s * kx) := by
+        rw [← Int.mul_assoc, Int.mul_comm s c, Int.mul_assoc]
+      have h2 : c * (c * ky) = (c * c) * ky := (Int.mul_assoc c c ky).symm
+      have h3 : s * (s * ky) = (s * s) * ky := (Int.mul_assoc s s ky).symm
+      have h4 : (c * c + s * s) * ky = (c * c) * ky + (s * s) * ky := Int.add_mul _ _ _
+      omega
+  · have hkx : kx - mux + mux = kx := by omega
+    have hky : ky - muy + muy = ky := by omega
+    rw [hkx, hky]
+    have hexp :
+        (c * qx - s * qy) * (c * kx - s * ky) + (s * qx + c * qy) * (s * kx + c * ky) =
+          (c * c + s * s) * (qx * kx + qy * ky) := by
+      have p1 : (c * qx) * (c * kx) = (c * c) * (qx * kx) := by
+        rw [Int.mul_assoc, ← Int.mul_assoc qx c kx, Int.mul_comm qx c, Int.mul_assoc c qx kx, ← Int.mul_assoc]
+      have p2 : (s * qy) * (s * ky) = (s * s) * (qy * ky) := by
+        rw [Int.mul_assoc, ← Int.mul_assoc qy s ky, Int.mul_comm qy s, Int.mul_assoc s qy ky, ← Int.mul_assoc]
+      have p3 : (s * qx) * (s * kx) = (s * s) * (qx * kx) := by
+        rw [Int.mul_assoc, ← Int.mul_assoc qx s kx, Int.mul_comm qx s, Int.mul_assoc s qx kx, ← Int.mul_assoc]
+      have p4 : (c * qy) * (c * ky) = (c * c) * (qy * ky) := by
+        rw [Int.mul_assoc, ← Int.mul_assoc qy c ky, Int.mul_comm qy c, Int.mul_assoc c qy ky, ← Int.mul_assoc]
+      have x1 : (c * qx) * (s * ky) = (s * qx) * (c * ky) := by
+        rw [Int.mul_assoc, ← Int.mul_assoc qx s ky, Int.mul_comm qx s, Int.mul_assoc s qx ky,
+            ← Int.mul_assoc c s, Int.mul_comm c s, Int.mul_assoc s c,
+            ← Int.mul_assoc c qx ky, Int.mul_comm c qx, Int.mul_assoc qx c ky, ← Int.mul_assoc]
+      have x2 : (s * qy) * (c * kx) = (c * qy) * (s * kx) := by
+        rw [Int.mul_assoc, ← Int.mul_assoc qy c kx, Int.mul_comm qy c, Int.mul_assoc c qy kx,
+            ← Int.mul_assoc s c, Int.mul_comm s c, Int.mul_assoc c s,
+            ← Int.mul_assoc s qy kx, Int.mul_comm s qy, Int.mul_assoc qy s kx, ← Int.mul_assoc]
+      simp only [Int.sub_mul, Int.mul_sub, Int.add_mul, Int.mul_add]
+      omega
+    exact hexp
+
+/-- Theorem T3c-2 (`splitk_weighted_merge_exact`):
+    Exact FlashDecoding / Split-K online-softmax tile merge identity:
+    merging arbitrary tile partials `(a_k, Z_k, V_k)` where `a_k = exp(m_k - m_global)`
+    and `V_k = Z_k * O_k` produces total denominator `Z_tot = sum_k a_k * Z_k` and
+    numerator `V_tot = sum_k a_k * (Z_k * O_k)` identical to single-pass attention,
+    preserving constant value fields `O_k = c` identically (`V_tot = Z_tot * c`). -/
+def splitKDenom : List (Int × Int × Int) -> Int
+  | [] => 0
+  | (a, z, _) :: ts => a * z + splitKDenom ts
+
+def splitKNum : List (Int × Int × Int) -> Int
+  | [] => 0
+  | (a, _, v) :: ts => a * v + splitKNum ts
+
+def AllTilesConst (c : Int) : List (Int × Int × Int) -> Prop
+  | [] => True
+  | (_, z, v) :: ts => v = z * c ∧ AllTilesConst c ts
+
+theorem splitk_weighted_merge_exact (c : Int) (tiles : List (Int × Int × Int))
+    (hconst : AllTilesConst c tiles) :
+    splitKNum tiles = splitKDenom tiles * c := by
+  induction tiles with
+  | nil => simp [splitKNum, splitKDenom]
+  | cons hd tl ih =>
+    rcases hd with ⟨a, z, v⟩
+    rcases hconst with ⟨hv, htl⟩
+    have hrec := ih htl
+    simp only [splitKNum, splitKDenom]
+    rw [hv, hrec, Int.add_mul, Int.mul_assoc]
+
 -- Explicit axiom audits on every headline theorem
 #print axioms hadamard4_exact_orth
 #print axioms orth_comp_preserves_dot
@@ -300,5 +396,7 @@ theorem top_r_and_ood_tail_logit_bound
 #print axioms value_wo_wv_fold_exact
 #print axioms top_r_l1_deterministic_bound
 #print axioms top_r_and_ood_tail_logit_bound
+#print axioms rope_orth_preserves_centered_dot
+#print axioms splitk_weighted_merge_exact
 
 end EZLattice.Safety

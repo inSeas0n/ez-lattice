@@ -99,10 +99,13 @@ def verify_lean_tower() -> dict[str, Any]:
         total_theorems_audited += len(axiom_lines)
         pos_summary[pf.name] = {"rc": 0, "audited_theorems": len(axiom_lines)}
 
+    if total_theorems_audited < 29:
+        raise RuntimeError(f"Expected >= 29 audited Lean theorems, found {total_theorems_audited}")
+
     neg_dir = REPO_ROOT / "proofs" / "lean" / "neg"
     neg_files = sorted(neg_dir.glob("*.lean"))
-    if len(neg_files) < 6:
-        raise RuntimeError(f"Expected >= 6 failing negative controls, found {len(neg_files)}")
+    if len(neg_files) < 9:
+        raise RuntimeError(f"Expected >= 9 failing negative controls, found {len(neg_files)}")
     neg_summary: dict[str, int] = {}
     for nf in neg_files:
         proc = subprocess.run(
@@ -227,33 +230,51 @@ def verify_empirical_results() -> dict[str, Any]:
             )
         if float(p2a["peak_vram_mib"]) > 12288.0:
             raise RuntimeError(f"CUDA peak VRAM exceeded 12 GiB: {p2a['peak_vram_mib']}")
+        b2 = p2a.get("fused_kv_gqa_splitk_kernel_b2", {})
+        if b2:
+            if float(b2["parity_qwen7b_d128_max_abs_err"]) > 1e-5:
+                raise RuntimeError(
+                    f"Kernel B2 D=128 parity failed: {b2['parity_qwen7b_d128_max_abs_err']}"
+                )
+            if float(b2["parity_smollm2_d64_max_abs_err"]) > 1e-5:
+                raise RuntimeError(
+                    f"Kernel B2 D=64 parity failed: {b2['parity_smollm2_d64_max_abs_err']}"
+                )
         out["phase2a_cuda"] = {
             "bit_mismatches": 0,
             "n_vecs": p2a["parity_100k"]["n_vecs"],
+            "kernel_b2_d128_max_err": b2.get("parity_qwen7b_d128_max_abs_err"),
+            "kernel_b2_d64_max_err": b2.get("parity_smollm2_d64_max_abs_err"),
             "peak_vram_mib": p2a["peak_vram_mib"],
         }
 
-    # Suite B Qwen2.5-7B-Instruct KV
-    sb_path = REPO_ROOT / "results" / "suite_b_kv_qwen7b_results.json"
-    if sb_path.exists():
-        sb = json.loads(sb_path.read_text(encoding="utf-8"))
-        if not sb.get("vram_cap_12gib_pass"):
-            raise RuntimeError("Suite B VRAM cap 12 GiB failed")
-        if int(sb["decontamination"]["holdout_overlaps"]) != 0:
-            raise RuntimeError("Suite B decontamination overlap != 0")
-        t3b_viol = int(
-            sb["alignment_and_ood_ablation"]["orthogonal_tail_spike_stress_test"][
-                "t3b_ceiling_violations"
-            ]
-        )
-        if t3b_viol != 0:
-            raise RuntimeError(f"Theorem T3b OOD ceiling violations: {t3b_viol}")
-        out["suite_b_kv"] = {
-            "vram_cap_12gib_pass": True,
-            "peak_vram_reserved_mib": sb["peak_vram_reserved_mib"],
-            "decontamination_overlaps": 0,
-            "t3b_ceiling_violations": 0,
-        }
+    # Suite B Qwen2.5-7B-Instruct & SmolLM2-1.7B KV
+    for key_name, fname in (
+        ("suite_b_kv_qwen7b", "suite_b_kv_qwen7b_results.json"),
+        ("suite_b_kv_smollm2_1p7b", "suite_b_kv_smollm2_1p7b_results.json"),
+    ):
+        sb_path = REPO_ROOT / "results" / fname
+        if sb_path.exists():
+            sb = json.loads(sb_path.read_text(encoding="utf-8"))
+            if not sb.get("vram_cap_12gib_pass"):
+                raise RuntimeError(f"{key_name} VRAM cap 12 GiB failed")
+            if int(sb["decontamination"]["holdout_overlaps"]) != 0:
+                raise RuntimeError(f"{key_name} decontamination overlap != 0")
+            t3b_viol = int(
+                sb["alignment_and_ood_ablation"]["orthogonal_tail_spike_stress_test"][
+                    "t3b_ceiling_violations"
+                ]
+            )
+            if t3b_viol != 0:
+                raise RuntimeError(f"{key_name} Theorem T3b OOD ceiling violations: {t3b_viol}")
+            out[key_name] = {
+                "model": sb.get("model"),
+                "head_dim": sb.get("head_dim"),
+                "vram_cap_12gib_pass": True,
+                "peak_vram_reserved_mib": sb["peak_vram_reserved_mib"],
+                "decontamination_overlaps": 0,
+                "t3b_ceiling_violations": 0,
+            }
 
     return out
 

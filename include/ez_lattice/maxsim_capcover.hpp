@@ -28,19 +28,21 @@ struct CapCoverResult {
     std::size_t n_passed = 0;
 };
 
-/// Zero-FN Spherical-Cap Semantic Filter (`CapCover`, Theorem T2c-3).
-/// Guarantees 0.0000 FNR by checking:
-///   `score_hat(q, x) >= tau - sum_l ||q_l|| * ||x_l - xhat_l|| - ||q_B0|| * ||x_B0||`.
+/// Dual-mode Spherical-Cap Semantic Filter (`CapCover`, Theorem T2c-3 & T2d).
+/// - `DeterministicCS`: guarantees exact 0.0000 FNR via L1 Cauchy-Schwarz envelope.
+/// - `SphericalWilson`: delta-calibrated Euclidean sub-Gaussian L2 bound (z_alpha=2.5758 -> delta=0.01).
 [[nodiscard]] inline CapCoverResult capcover_filter(
     const SplitSlabIndex& index,
     const float* q_rot,
     float tau,
     float slack_eps = 1e-5f,
-    bool force_scalar = false) {
+    bool force_scalar = false,
+    BoundMode bound_mode = BoundMode::DeterministicCS,
+    float z_alpha = 2.5758f) {
     const QueryPrepared qp = index.prepare_query(q_rot);
     std::vector<float> scores(index.n_vecs);
     std::vector<float> errs(index.n_vecs);
-    index.score_all(qp, scores.data(), errs.data(), force_scalar);
+    index.score_all(qp, scores.data(), errs.data(), force_scalar, bound_mode, z_alpha);
 
     CapCoverResult res;
     res.passes.resize(index.n_vecs, 0u);
@@ -88,7 +90,8 @@ public:
         float ucb_scale = 1.0f,
         const float* raw_all_tokens = nullptr,
         SiftMaxStats* out_stats = nullptr,
-        bool force_scalar = false) const {
+        bool force_scalar = false,
+        BoundMode bound_mode = BoundMode::DeterministicCS) const {
         const std::size_t n_docs = doc_offsets.empty() ? 0u : (doc_offsets.size() - 1u);
         const std::size_t n_toks = token_index.n_vecs;
         const std::uint32_t dim = token_index.dim;
@@ -111,7 +114,9 @@ public:
         for (std::size_t qi = 0; qi < n_q_tokens; ++qi) {
             const float* qv = q_tokens_rot + qi * dim;
             const QueryPrepared qp = token_index.prepare_query(qv);
-            token_index.score_all(qp, tok_scores.data(), tok_errs.data(), force_scalar);
+            const float z_use = (bound_mode == BoundMode::SphericalWilson) ? ucb_scale : 1.0f;
+            token_index.score_all(qp, tok_scores.data(), tok_errs.data(), force_scalar, bound_mode, z_use);
+            const float mul_err = (bound_mode == BoundMode::SphericalWilson) ? 1.0f : ucb_scale;
             for (std::size_t d = 0; d < n_docs; ++d) {
                 const std::uint32_t s = doc_offsets[d];
                 const std::uint32_t e = doc_offsets[d + 1u];
@@ -120,7 +125,7 @@ public:
                 float max_l = -std::numeric_limits<float>::infinity();
                 float max_m = -std::numeric_limits<float>::infinity();
                 for (std::uint32_t t = s; t < e; ++t) {
-                    const float rad = ucb_scale * tok_errs[t] + 1e-5f;
+                    const float rad = mul_err * tok_errs[t] + 1e-5f;
                     const float u = tok_scores[t] + rad;
                     const float l = tok_scores[t] - rad;
                     if (u > max_u) max_u = u;

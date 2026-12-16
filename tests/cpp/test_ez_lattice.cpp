@@ -114,14 +114,19 @@ static bool test_100k_cross_isa_parity() {
     std::vector<float> scores_simd(N), err_simd(N);
 
     std::size_t mismatches = 0;
+    std::vector<float> sw_scalar(N), sw_simd(N);
+    std::size_t l2_gt_l1 = 0;
     for (int qi = 0; qi < 3; ++qi) {
         for (std::uint32_t d = 0; d < D; ++d) q[d] = norm(rng);
         const QueryPrepared qp = idx.prepare_query(q.data());
-        idx.score_all(qp, scores_scalar.data(), err_scalar.data(), true);
-        idx.score_all(qp, scores_simd.data(), err_simd.data(), false);
+        idx.score_all(qp, scores_scalar.data(), err_scalar.data(), true, BoundMode::DeterministicCS);
+        idx.score_all(qp, scores_simd.data(), err_simd.data(), false, BoundMode::DeterministicCS);
+        idx.score_all(qp, scores_scalar.data(), sw_scalar.data(), true, BoundMode::SphericalWilson, 2.5758f);
+        idx.score_all(qp, scores_simd.data(), sw_simd.data(), false, BoundMode::SphericalWilson, 2.5758f);
         for (std::size_t i = 0; i < N; ++i) {
             if (f32_bits(scores_scalar[i]) != f32_bits(scores_simd[i]) ||
-                f32_bits(err_scalar[i]) != f32_bits(err_simd[i])) {
+                f32_bits(err_scalar[i]) != f32_bits(err_simd[i]) ||
+                f32_bits(sw_scalar[i]) != f32_bits(sw_simd[i])) {
                 if (mismatches < 5u) {
                     std::cerr << "MISMATCH q=" << qi << " v=" << i
                               << " scalar=" << scores_scalar[i]
@@ -129,12 +134,15 @@ static bool test_100k_cross_isa_parity() {
                 }
                 ++mismatches;
             }
+            if (sw_simd[i] > err_simd[i] + 1e-6f) {
+                ++l2_gt_l1;
+            }
         }
     }
     std::cout << "[parity] backend=" << active_simd_backend()
-              << " N=" << N << " (3 queries = " << (3u * N) << " scores)"
-              << " bit_mismatches=" << mismatches << "\n";
-    return mismatches == 0u;
+              << " N=" << N << " (3 queries = " << (3u * N) << " CS+SW scores)"
+              << " bit_mismatches=" << mismatches << " sw_gt_cs=" << l2_gt_l1 << "\n";
+    return mismatches == 0u && l2_gt_l1 == 0u;
 }
 
 static bool test_progressive_capcover_and_siftmax() {
