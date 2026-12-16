@@ -238,11 +238,16 @@ def quantize_e8q_1b_v2_torch(
 def load_wikitext2_tokens(tok: Any, max_tokens: int = 16384) -> tuple[Any, list[str]]:
     from datasets import load_dataset
 
-    ds = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
-    texts = [str(r["text"]) for r in ds if str(r["text"]).strip()]
-    joined = "\n\n".join(texts)
+    ds = load_dataset(
+        "Salesforce/wikitext",
+        "wikitext-2-raw-v1",
+        split="test",
+        download_mode="reuse_cache_if_exists",
+    )
+    texts = [str(r["text"]) for r in ds if len(str(r["text"]).strip()) > 0]
+    joined = "\n".join(texts)
     ids = tok(joined, return_tensors="pt", add_special_tokens=False).input_ids[:, :max_tokens]
-    return ids, texts[:200]
+    return ids, [joined[:100_000]]
 
 
 def run_model_phase0_shootout(model_name: str, dev: torch.device) -> dict[str, Any]:
@@ -251,10 +256,16 @@ def run_model_phase0_shootout(model_name: str, dev: torch.device) -> dict[str, A
     model = AutoModelForCausalLM.from_pretrained(
         model_name,
         dtype=torch.bfloat16,
-        device_map="cuda:0",
+        device_map="auto",
+        max_memory={0: "9600MiB", "cpu": "48GiB"},
+        attn_implementation="sdpa",
         local_files_only=True,
+        use_kernels=False,
     )
     model.eval()
+    emb_dev = next(model.model.embed_tokens.parameters()).device
+    torch.cuda.empty_cache()
+    torch.cuda.reset_peak_memory_stats()
 
     n_l = int(model.config.num_hidden_layers)
     n_q = int(model.config.num_attention_heads)
@@ -277,7 +288,7 @@ def run_model_phase0_shootout(model_name: str, dev: torch.device) -> dict[str, A
     n_cal_tok = 0
     with torch.no_grad():
         for seq in cal_seqs[:24]:
-            out = model(input_ids=seq[:, :256].to(dev), use_cache=True)
+            out = model(input_ids=seq[:, :256].to(emb_dev), use_cache=True, logits_to_keep=1)
             pkv = out.past_key_values
             for li in range(n_l):
                 k_t = (
@@ -304,8 +315,8 @@ def run_model_phase0_shootout(model_name: str, dev: torch.device) -> dict[str, A
     hold_v: list[list[list[np.ndarray]]] = [[[] for _ in range(n_kv)] for _ in range(n_l)]
     with torch.no_grad():
         for ci in range(4):
-            chunk = wt_ids[:, ci * 512 : (ci + 1) * 512].to(dev)
-            out = model(input_ids=chunk, use_cache=True)
+            chunk = wt_ids[:, ci * 512 : (ci + 1) * 512].to(emb_dev)
+            out = model(input_ids=chunk, use_cache=True, logits_to_keep=1)
             pkv = out.past_key_values
             for li in range(n_l):
                 v_t = (
@@ -513,13 +524,13 @@ def run_model_phase0_shootout(model_name: str, dev: torch.device) -> dict[str, A
     k_act_dim = 96 if hd == 128 else 48
     with torch.no_grad():
         for seq in cal_seqs[:12]:
-            out = model(input_ids=seq[:, :256].to(dev), use_cache=True)
+            out = model(input_ids=seq[:, :256].to(emb_dev), use_cache=True, logits_to_keep=1)
             pkv = out.past_key_values
             for li in range(n_l):
                 k_t = (
-                    pkv.layers[li].keys[0, :, 4:].float()
+                    pkv.layers[li].keys[0, :, 4:].to(dev).float()
                     if hasattr(pkv, "layers")
-                    else pkv[li][0][0, :, 4:].float()
+                    else pkv[li][0][0, :, 4:].to(dev).float()
                 )
                 uk = u_k_post[li].to(dev)
                 zk = torch.einsum("hsd,hkd->hsk", k_t, uk)
@@ -548,17 +559,20 @@ def run_model_phase0_shootout(model_name: str, dev: torch.device) -> dict[str, A
         def update(
             self, key_states: torch.Tensor, value_states: torch.Tensor, layer_idx: int, *args: Any, **kw: Any
         ) -> tuple[torch.Tensor, torch.Tensor]:
-            k_all, v_all = super().update(key_states, value_states, layer_idx, *args, **kw)
             if self.variant == "FP16":
-                return k_all, v_all
-            s_tot = k_all.shape[2]
-            if s_tot <= self.sink_keep:
-                return k_all, v_all
-            k_body = k_all[:, :, self.sink_keep :, :].float()
-            v_body = v_all[:, :, self.sink_keep :, :].float()
-            dt = k_all.dtype
-            p0 = self.sink_keep
-            p1 = s_tot
+                return super().update(key_states, value_states, layer_idx, *args, **kw)
+            prev_len = int(self.get_seq_length(layer_idx))
+            s_new = int(key_states.shape[2])
+            sink_now = max(0, self.sink_keep - prev_len)
+            if s_new <= sink_now:
+                return super().update(key_states, value_states, layer_idx, *args, **kw)
+
+            orig_dev = key_states.device
+            dt = key_states.dtype
+            k_body = key_states[:, :, sink_now:, :].to(dev).float()
+            v_body = value_states[:, :, sink_now:, :].to(dev).float()
+            p0 = prev_len + sink_now
+            p1 = prev_len + s_new
             cos_m = basis.rope_cos[p0:p1].to(dev)[None, None, :, :]
             sin_m = basis.rope_sin[p0:p1].to(dev)[None, None, :, :]
             mu_pre = basis.mu_k_pre[layer_idx].to(dev)[None, :, None, :]
@@ -680,45 +694,39 @@ def run_model_phase0_shootout(model_name: str, dev: torch.device) -> dict[str, A
                 zv_hat = _quant_v_split(zv, v_bands_ue5, "ue5m3", self.cb_e8_ref)
                 v_hat = torch.einsum("bhsk,hdk->bhsd", zv_hat, ai)
 
-            k_out = torch.cat([k_all[:, :, : self.sink_keep, :], k_hat.to(dt)], dim=2) if self.sink_keep > 0 else k_hat.to(dt)
-            v_out = torch.cat([v_all[:, :, : self.sink_keep, :], v_hat.to(dt)], dim=2) if self.sink_keep > 0 else v_hat.to(dt)
-            return k_out, v_out
+            k_q = k_hat.to(device=orig_dev, dtype=dt)
+            v_q = v_hat.to(device=orig_dev, dtype=dt)
+            k_out = torch.cat([key_states[:, :, :sink_now, :], k_q], dim=2) if sink_now > 0 else k_q
+            v_out = torch.cat([value_states[:, :, :sink_now, :], v_q], dim=2) if sink_now > 0 else v_q
+            return super().update(k_out, v_out, layer_idx, *args, **kw)
 
     def eval_wt2_ppl(
         mdl: Any, variant: str, ctx_len: int, sink_keep: int, cb_e8_ref: torch.Tensor
     ) -> tuple[float, float]:
         # Chunked prefill + scoring (exact same protocol as Suite B: 256-tok chunks)
-        ids = wt_ids[:, :ctx_len].to(dev)
+        ids = wt_ids[:, :ctx_len]
         cache = _ShootoutCache(variant, sink_keep=sink_keep, cb_e8_ref=cb_e8_ref)
         nll = 0.0
         n_tok = 0
         chunk_sz = 256
         with torch.no_grad():
             for pos in range(0, ctx_len - 1, chunk_sz):
-                end = min(ctx_len, pos + chunk_sz)
-                inp = ids[:, pos:end]
+                end = min(pos + chunk_sz, ctx_len - 1)
+                inp = ids[:, pos:end].to(emb_dev)
+                tgt = ids[:, pos + 1 : end + 1].to(emb_dev)
                 out = mdl(input_ids=inp, past_key_values=cache, use_cache=True)
                 logits = out.logits.float()
-                if pos + 1 < end:
-                    # Shift within chunk
-                    loss = torch.nn.functional.cross_entropy(
-                        logits[:, :-1, :].reshape(-1, logits.shape[-1]),
-                        inp[:, 1:].reshape(-1),
-                        reduction="sum",
-                    )
-                    nll += float(loss.item())
-                    n_tok += int(inp.shape[1] - 1)
-                if end < ctx_len:
-                    # Cross-chunk boundary token
-                    loss_b = torch.nn.functional.cross_entropy(
-                        logits[:, -1:, :].reshape(-1, logits.shape[-1]),
-                        ids[:, end : end + 1].reshape(-1),
-                        reduction="sum",
-                    )
-                    nll += float(loss_b.item())
-                    n_tok += 1
+                loss = torch.nn.functional.cross_entropy(
+                    logits.reshape(-1, logits.shape[-1]),
+                    tgt.reshape(-1),
+                    reduction="sum",
+                )
+                nll += float(loss.item())
+                n_tok += int(tgt.numel())
+                del out, logits
         ood_r = float(np.mean(cache.ood_rates)) if cache.ood_rates else 0.0
         del cache
+        gc.collect()
         torch.cuda.empty_cache()
         return float(np.exp(nll / max(n_tok, 1))), ood_r
 
@@ -774,6 +782,7 @@ def run_model_phase0_shootout(model_name: str, dev: torch.device) -> dict[str, A
 def run_sm89_v2_parity_smoke() -> dict[str, Any]:
     """Verify bit-exact 100K NV-E8 round-trip + fused paged quant_append + GQA v2 decode on sm_89."""
     dev = torch.device("cuda:0")
+    _ = torch.zeros(1, device=dev)  # Ensure PyTorch CUDA primary context is active before NVRTC
     bridge = NvrtcKVv2Bridge()
     try:
         # 1. 100,000-block NV-E8 GPU vs CPU parity
@@ -863,6 +872,9 @@ def run_sm89_v2_parity_smoke() -> dict[str, Any]:
             )
 
             q_in = torch.randn((b_sz, n_q, hd), device=dev, dtype=torch.bfloat16)
+            # Test non-zero left-padding start_offsets on batch item 1 (verifies batched GSM8K/ARC masking!)
+            start_off_np = np.array([0, 37], dtype=np.int32)
+            start_off_t = torch.from_numpy(start_off_np).to(dev)
             n_splits = 4
             p_max = torch.empty((b_sz * n_q, n_splits), dtype=torch.float32, device=dev)
             p_sum = torch.empty((b_sz * n_q, n_splits), dtype=torch.float32, device=dev)
@@ -886,6 +898,7 @@ def run_sm89_v2_parity_smoke() -> dict[str, Any]:
                 n_splits,
                 inv_sqrt_d,
                 stream_ptr=stream,
+                start_offsets=start_off_t,
             )
             torch.cuda.synchronize()
 
@@ -954,13 +967,14 @@ def run_sm89_v2_parity_smoke() -> dict[str, Any]:
             out_ref = np.zeros((b_sz, n_q, hd), dtype=np.float64)
             g_ratio = n_q // n_kv
             for b in range(b_sz):
+                t0_b = int(start_off_np[b])
                 for qh in range(n_q):
                     kh = qh // g_ratio
-                    logits = (k_rec[b, kh].astype(np.float64) @ q_np[b, qh]) * inv_sqrt_d
+                    logits = (k_rec[b, kh, t0_b:].astype(np.float64) @ q_np[b, qh]) * inv_sqrt_d
                     logits -= np.max(logits)
                     w = np.exp(logits)
                     w /= np.sum(w)
-                    out_ref[b, qh] = w @ v_rec[b, kh].astype(np.float64)
+                    out_ref[b, qh] = w @ v_rec[b, kh, t0_b:].astype(np.float64)
             max_attn_err = float(np.max(np.abs(out_gpu.cpu().numpy().astype(np.float64) - out_ref)))
             ood_count = int(k_ood_arr.sum())
             parity_configs[cfg_name] = {
@@ -1020,6 +1034,7 @@ def main() -> None:
     sm89_parity = run_sm89_v2_parity_smoke()
     iso_ctrl = run_blind_iso_null_control()
     qwen7b = run_model_phase0_shootout("Qwen/Qwen2.5-7B-Instruct", dev)
+    qwen3b = run_model_phase0_shootout("Qwen/Qwen2.5-3B", dev)
     smollm2 = run_model_phase0_shootout("HuggingFaceTB/SmolLM2-1.7B", dev)
 
     # Evaluate Go / Honest-Kill Pivot Gate
@@ -1043,12 +1058,15 @@ def main() -> None:
         "sm89_v2_parity_smoke": sm89_parity,
         "blind_iso_null_control": iso_ctrl,
         "qwen25_7b_instruct": qwen7b,
+        "qwen25_3b": qwen3b,
         "smollm2_1p7b": smollm2,
         "go_pivot_summary": {
             "qwen7b_best_value_gain_vs_v1_db": round(q7_gain, 4),
             "qwen7b_wo_folding_marginal_gain_over_euclidean_split_db": round(wo_vs_euc_q7, 4),
             "qwen7b_v1_wt2_8k": q7_v1_8k,
             "qwen7b_best_v2_wt2_8k": q7_best_v2_8k,
+            "qwen3b_best_value_gain_vs_v1_db": round(qwen3b["best_value_gain_vs_v1_db"], 4),
+            "smollm2_best_value_gain_vs_v1_db": round(smollm2["best_value_gain_vs_v1_db"], 4),
             "verdict": verdict,
         },
     }

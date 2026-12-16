@@ -308,6 +308,7 @@ class NvrtcKVv2Bridge:
         n_splits: int,
         inv_sqrt_d: float,
         stream_ptr: int = 0,
+        start_offsets: Any | None = None,
     ) -> None:
         b_sz = int(q_bf16.shape[0])
         max_pages = int(page_table.shape[1])
@@ -319,6 +320,7 @@ class NvrtcKVv2Bridge:
         args1 = [
             ctypes.c_uint64(q_bf16.data_ptr()),
             ctypes.c_uint64(page_table.data_ptr()),
+            ctypes.c_uint64(_dummy_ptr(start_offsets)),
             ctypes.c_uint64(_dummy_ptr(bufs["k_top_i8"])),
             ctypes.c_uint64(_dummy_ptr(bufs["k_top_sc_f16"])),
             ctypes.c_uint64(_dummy_ptr(bufs["k_top_sc_u8"])),
@@ -480,7 +482,8 @@ def apply_offline_value_folding_to_model(
             ow_orig = attn.o_proj.weight.detach().clone().cpu()
             saved.append((vw_orig, vb_orig, ow_orig))
 
-            dev = attn.v_proj.weight.device
+            v_dev = attn.v_proj.weight.device
+            o_dev = attn.o_proj.weight.device
             dt = attn.v_proj.weight.dtype
             vw_new = attn.v_proj.weight.detach().float().clone()
             vb_new = (
@@ -491,8 +494,8 @@ def apply_offline_value_folding_to_model(
             ow_new = attn.o_proj.weight.detach().float().clone()
 
             for hi in range(n_kv):
-                a_f = torch_mod.from_numpy(folds_h[hi].a_fold.astype(np.float32)).to(dev)
-                a_i = torch_mod.from_numpy(folds_h[hi].a_inv.astype(np.float32)).to(dev)
+                a_f = torch_mod.from_numpy(folds_h[hi].a_fold.astype(np.float32)).to(v_dev)
+                a_i = torch_mod.from_numpy(folds_h[hi].a_inv.astype(np.float32)).to(o_dev)
                 r0, r1 = hi * hd, (hi + 1) * hd
                 vw_new[r0:r1, :] = a_f @ vw_new[r0:r1, :]
                 if vb_new is not None:

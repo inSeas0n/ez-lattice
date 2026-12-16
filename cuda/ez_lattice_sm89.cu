@@ -982,6 +982,19 @@ __device__ __forceinline__ float e8_cvp_lane8(float x, uint32_t sub, uint32_t gr
     return (d0 <= d1) ? q0 : q1;
 }
 
+__device__ __forceinline__ float e8_cvp_decode_lane8(float x, uint32_t sub, uint32_t grp_mask) {
+    // 3-shuffle bit-exact CVP for NV-E8 decode (exhaustively verified 0/65,536 diffs, min |delta|=9/1024)
+    float q0 = d8_cvp_lane8(x, sub, grp_mask);
+    float q1 = d8_cvp_lane8(x - 0.5f, sub, grp_mask) + 0.5f;
+    float e0 = x - q0;
+    float e1 = x - q1;
+    float delta = e0 * e0 - e1 * e1;
+    delta += __shfl_xor_sync(grp_mask, delta, 1);
+    delta += __shfl_xor_sync(grp_mask, delta, 2);
+    delta += __shfl_xor_sync(grp_mask, delta, 4);
+    return (delta <= 0.0f) ? q0 : q1;
+}
+
 __device__ __forceinline__ float nv_e8_decode_lane8(
     uint16_t code, uint32_t sub, uint32_t grp_mask)
 {
@@ -1001,7 +1014,7 @@ __device__ __forceinline__ float nv_e8_decode_lane8(
         up = h7;
     }
     float c0 = c0_nv_e8_lane(sub);
-    float qc = e8_cvp_lane8((up - c0) * 0.25f, sub, grp_mask);
+    float qc = e8_cvp_decode_lane8((up - c0) * 0.25f, sub, grp_mask);
     return up - 4.0f * qc - c0;
 }
 
@@ -1454,6 +1467,7 @@ template <uint32_t G, uint32_t HD>
 __device__ __forceinline__ void ez_kv_gqa_splitk_v2_impl(
     const uint16_t* __restrict__ q_bf16,        // [B, Hq, HD] (in P_EZ_K space)
     const int32_t* __restrict__ page_table,     // [B, max_pages]
+    const uint32_t* __restrict__ start_offsets, // [B] optional left-pad skip (nullptr => 0)
     const int8_t* __restrict__ k_top_i8,
     const uint16_t* __restrict__ k_top_sc_f16,
     const uint8_t* __restrict__ k_top_sc_u8,
@@ -1507,12 +1521,16 @@ __device__ __forceinline__ void ez_kv_gqa_splitk_v2_impl(
     const uint32_t tok_slot = tid >> 3;  // 0..15 within a 16-token page!
     const uint32_t grp_base = lane & 24u;
     const uint32_t grp_mask = 0xFFu << grp_base;
+    const uint32_t t_start_b = (start_offsets != nullptr) ? start_offsets[bi] : 0u;
 
     __shared__ float s_e8_cb[256 * 9];      // 9 KiB (only loaded when k/v_e8q_blk > 0)
     __shared__ float s_q[G * HD];           // <= 4 KiB
-    __shared__ float s_tile_logit[G * 128]; // <= 4 KiB (8-lane cooperative K scores)
-    __shared__ float s_tile_w[G * 128];     // <= 4 KiB (unscaled softmax weights)
+    __shared__ float s_tile_w[G * 128];     // <= 4 KiB (aliased: logits in Stage A/B -> weights in Stage C!)
     __shared__ uint32_t s_tile_pages[8];    // 8 pages = 128 tokens per tile!
+    __shared__ uint64_t s_tile_tslot[128];  // 1 KiB precomputed physical token slots
+    __shared__ float s_v_top_sc[128];       // 0.5 KiB preloaded Value Band 1 scales (* inv_qmax)
+    __shared__ float s_v_nv_sc[128];        // 0.5 KiB preloaded Value Band 2 scales
+    __shared__ float s_v_e8_sc[128];        // 0.5 KiB preloaded Value Band 3 scales
     __shared__ float s_red_max[G * 4];
     __shared__ float s_red_sum[G * 4];
     __shared__ float s_v_odd[(HD == 64u) ? (G * 64u) : 1u];
@@ -1561,94 +1579,132 @@ __device__ __forceinline__ void ez_kv_gqa_splitk_v2_impl(
     // Loop over tiles of up to 8 contiguous pages (128 tokens)
     for (uint32_t pg0 = p_start; pg0 < p_end; pg0 += 8u) {
         const uint32_t n_pg = (p_end - pg0 < 8u) ? (p_end - pg0) : 8u;
+        const uint32_t t_base = pg0 << 4;
+        const uint32_t t_end = ((pg0 + n_pg) << 4 < seq_len) ? ((pg0 + n_pg) << 4) : seq_len;
+        if (t_end <= t_start_b) continue;
+        const uint32_t t_len = t_end - t_base;
+
         if (tid < n_pg) {
             s_tile_pages[tid] = (uint32_t)pt_row[pg0 + tid];
         }
         __syncthreads();
 
-        const uint32_t t_base = pg0 << 4;
-        const uint32_t t_end = ((pg0 + n_pg) << 4 < seq_len) ? ((pg0 + n_pg) << 4) : seq_len;
-        const uint32_t t_len = t_end - t_base;
+        // Precompute physical token slot + preload Value scales ONCE per tile (128 coalesced reads!)
+        if (tid < t_len) {
+            const uint32_t phys_pg = s_tile_pages[tid >> 4];
+            const uint64_t pg_head = (uint64_t)phys_pg * n_kv_heads + kvh;
+            const uint64_t t_sl = (pg_head << 4) + (tid & 15u);
+            s_tile_tslot[tid] = t_sl;
+            if (v_top_r > 0u) {
+                s_v_top_sc[tid] = load_scale_v2(v_top_sc_f16, v_top_sc_u8, pg_head, t_sl, scale_mode) * v_top_inv_qmax;
+            }
+            if (v_nve8_blk > 0u) {
+                s_v_nv_sc[tid] = load_scale_v2(v_nve8_sc_f16, v_nve8_sc_u8, pg_head, t_sl, scale_mode);
+            }
+            if (v_e8q_blk > 0u) {
+                s_v_e8_sc[tid] = load_scale_v2(v_e8q_sc_f16, v_e8q_sc_u8, pg_head, t_sl, scale_mode);
+            }
+        }
 
         // ---- Stage A: 8-Lane Warp-Cooperative Key Scoring (1 physical page per step!) ----
         for (uint32_t step = 0u; step < n_pg; ++step) {
             const uint32_t local_t = (step << 4) + tok_slot;
             const uint32_t global_t = t_base + local_t;
+            const bool valid_t = (global_t >= t_start_b && global_t < seq_len);
             float dot[G];
             #pragma unroll
             for (uint32_t g = 0u; g < G; ++g) dot[g] = 0.0f;
 
-            if (global_t < seq_len) {
+            if (valid_t) {
                 const uint32_t phys_pg = s_tile_pages[step];
                 const uint64_t pg_head = (uint64_t)phys_pg * n_kv_heads + kvh;
                 const uint64_t t_slot = (pg_head << 4) + tok_slot;
 
-                // Band K1: Top-r INT4 (packed 2-per-byte) or INT8 (8 lanes stride in chunks of 8)
+                // Band K1: Top-r INT4 (packed 2-per-byte) or INT8 (scale hoisted outside inner loop!)
                 if (k_top_r > 0u) {
                     const float kts = load_scale_v2(k_top_sc_f16, k_top_sc_u8, pg_head, t_slot, scale_mode) * k_top_inv_qmax;
+                    float bd[G];
+                    #pragma unroll
+                    for (uint32_t g = 0u; g < G; ++g) bd[g] = 0.0f;
                     if (k_top_bits == 4u) {
                         const uint8_t* kp4 = reinterpret_cast<const uint8_t*>(k_top_i8) + t_slot * (k_top_r >> 1);
                         for (uint32_t j = sub; j < k_top_r; j += 8u) {
                             uint8_t pk = kp4[j >> 1];
-                            int32_t qv = (int32_t)(((j & 1u) == 0u) ? (pk & 0xFu) : ((pk >> 4) & 0xFu)) - 8;
-                            const float kv = (float)qv * kts;
+                            float qv = (float)((int32_t)(((j & 1u) == 0u) ? (pk & 0xFu) : ((pk >> 4) & 0xFu)) - 8);
                             #pragma unroll
                             for (uint32_t g = 0u; g < G; ++g) {
-                                dot[g] = __fmaf_rn(s_q[g * HD + j], kv, dot[g]);
+                                bd[g] = __fmaf_rn(s_q[g * HD + j], qv, bd[g]);
                             }
                         }
                     } else {
                         const int8_t* kp = k_top_i8 + t_slot * k_top_r;
                         for (uint32_t j = sub; j < k_top_r; j += 8u) {
-                            const float kv = (float)kp[j] * kts;
+                            float qv = (float)kp[j];
                             #pragma unroll
                             for (uint32_t g = 0u; g < G; ++g) {
-                                dot[g] = __fmaf_rn(s_q[g * HD + j], kv, dot[g]);
+                                bd[g] = __fmaf_rn(s_q[g * HD + j], qv, bd[g]);
                             }
                         }
                     }
+                    #pragma unroll
+                    for (uint32_t g = 0u; g < G; ++g) dot[g] = __fmaf_rn(bd[g], kts, dot[g]);
                 }
-                // Band K2: LUT-free Shifted-Voronoi NV-E8 (uint16)
+                // Band K2: LUT-free Shifted-Voronoi NV-E8 (uint16; scale hoisted!)
                 if (k_nve8_blk > 0u) {
                     const float kns = load_scale_v2(k_nve8_sc_f16, k_nve8_sc_u8, pg_head, t_slot, scale_mode);
                     const uint16_t* cp = k_nve8_u16 + t_slot * k_nve8_blk;
+                    float bd[G];
+                    #pragma unroll
+                    for (uint32_t g = 0u; g < G; ++g) bd[g] = 0.0f;
                     for (uint32_t b = 0u; b < k_nve8_blk; ++b) {
-                        const float kv = nv_e8_decode_lane8(cp[b], sub, grp_mask) * kns;
+                        const float kv = nv_e8_decode_lane8(cp[b], sub, grp_mask);
                         const uint32_t dim_i = k_nve8_off + (b << 3) + sub;
                         #pragma unroll
                         for (uint32_t g = 0u; g < G; ++g) {
-                            dot[g] = __fmaf_rn(s_q[g * HD + dim_i], kv, dot[g]);
+                            bd[g] = __fmaf_rn(s_q[g * HD + dim_i], kv, bd[g]);
                         }
                     }
+                    #pragma unroll
+                    for (uint32_t g = 0u; g < G; ++g) dot[g] = __fmaf_rn(bd[g], kns, dot[g]);
                 }
-                // Band K3: Spherical E8Q (1b, uint8)
+                // Band K3: Spherical E8Q (1b, uint8; scale hoisted!)
                 if (k_e8q_blk > 0u) {
                     const float kes = load_scale_v2(k_e8q_sc_f16, k_e8q_sc_u8, pg_head, t_slot, scale_mode);
                     const uint8_t* cp = k_e8q_u8 + t_slot * k_e8q_blk;
+                    float bd[G];
+                    #pragma unroll
+                    for (uint32_t g = 0u; g < G; ++g) bd[g] = 0.0f;
                     for (uint32_t b = 0u; b < k_e8q_blk; ++b) {
-                        const float kv = s_e8_cb[(uint32_t)cp[b] * 9u + sub] * kes;
+                        const float kv = s_e8_cb[(uint32_t)cp[b] * 9u + sub];
                         const uint32_t dim_i = k_e8q_off + (b << 3) + sub;
                         #pragma unroll
                         for (uint32_t g = 0u; g < G; ++g) {
-                            dot[g] = __fmaf_rn(s_q[g * HD + dim_i], kv, dot[g]);
+                            bd[g] = __fmaf_rn(s_q[g * HD + dim_i], kv, bd[g]);
                         }
                     }
+                    #pragma unroll
+                    for (uint32_t g = 0u; g < G; ++g) dot[g] = __fmaf_rn(bd[g], kes, dot[g]);
                 }
                 // Band K4: OOD INT8 tail fallback (~0.5% trigger rate)
                 if (k_tail_dim > 0u && k_ood_flag[t_slot] != 0u) {
                     const float kfs = f16_to_f32_exact(k_tail_sc_f16[t_slot]) * (1.0f / 127.0f);
                     const int8_t* tp = k_tail_fb_i8 + t_slot * k_tail_dim;
+                    float bd[G];
+                    #pragma unroll
+                    for (uint32_t g = 0u; g < G; ++g) bd[g] = 0.0f;
                     for (uint32_t j = sub; j < k_tail_dim; j += 8u) {
-                        const float tv = (float)tp[j] * kfs;
+                        const float tv = (float)tp[j];
                         #pragma unroll
                         for (uint32_t g = 0u; g < G; ++g) {
-                            dot[g] = __fmaf_rn(s_q[g * HD + k_tail_off + j], tv, dot[g]);
+                            bd[g] = __fmaf_rn(s_q[g * HD + k_tail_off + j], tv, bd[g]);
                         }
                     }
+                    #pragma unroll
+                    for (uint32_t g = 0u; g < G; ++g) dot[g] = __fmaf_rn(bd[g], kfs, dot[g]);
                 }
             }
 
-            // 8-lane sub-warp reduction of dot[g] -> lane 0 writes s_tile_logit!
+            // 8-lane sub-warp reduction of dot[g] -> lane 0 writes s_tile_w (logit phase)!
             #pragma unroll
             for (uint32_t g = 0u; g < G; ++g) {
                 float d = dot[g];
@@ -1656,17 +1712,18 @@ __device__ __forceinline__ void ez_kv_gqa_splitk_v2_impl(
                 d += __shfl_xor_sync(grp_mask, d, 2);
                 d += __shfl_xor_sync(grp_mask, d, 4);
                 if (sub == 0u) {
-                    s_tile_logit[g * 128u + local_t] = (global_t < seq_len) ? (d * inv_sqrt_d) : -1e30f;
+                    s_tile_w[g * 128u + local_t] = valid_t ? (d * inv_sqrt_d) : -1e30f;
                 }
             }
         }
         __syncthreads();
 
         // ---- Stage B: Online Softmax across 128-token tile ----
+        const bool valid_tid = (tid < t_len && (t_base + tid) >= t_start_b);
         float logit[G];
         #pragma unroll
         for (uint32_t g = 0u; g < G; ++g) {
-            logit[g] = (tid < t_len) ? s_tile_logit[g * 128u + tid] : -1e30f;
+            logit[g] = valid_tid ? s_tile_w[g * 128u + tid] : -1e30f;
             float tmax = logit[g];
             for (int off = 16; off > 0; off >>= 1) {
                 float o = __shfl_xor_sync(0xFFFFFFFFu, tmax, off);
@@ -1686,7 +1743,7 @@ __device__ __forceinline__ void ez_kv_gqa_splitk_v2_impl(
             if (s_red_max[g * 4u + 3u] > tm) tm = s_red_max[g * 4u + 3u];
             float nm = (tm > run_max[g]) ? tm : run_max[g];
             float rs = (run_sum[g] > 0.0f) ? __expf(run_max[g] - nm) : 0.0f;
-            float w = (tid < t_len) ? __expf(logit[g] - nm) : 0.0f;
+            float w = valid_tid ? __expf(logit[g] - nm) : 0.0f;
             new_max[g] = nm;
             rescale[g] = rs;
             s_tile_w[g * 128u + tid] = w;
@@ -1708,8 +1765,7 @@ __device__ __forceinline__ void ez_kv_gqa_splitk_v2_impl(
             vacc[g] *= rescale[g];
         }
 
-        // ---- Stage C: Mixed-Lattice Value Accumulation (0 SMEM LUT for NV-E8!) ----
-        // Every 8-lane group (d_sub = 0..7) is 100% uniform across all 3 Value bands!
+        // ---- Stage C: Mixed-Lattice Value Accumulation (0 SMEM LUT for NV-E8; 0 global scale reads!) ----
         const uint32_t k_start = (HD == 64u) ? half_id : 0u;
         const uint32_t k_step = (HD == 64u) ? 2u : 1u;
 
@@ -1720,13 +1776,10 @@ __device__ __forceinline__ void ez_kv_gqa_splitk_v2_impl(
                 const uint32_t v_stride = v_top_r >> 1;
                 const uint8_t* vp4 = reinterpret_cast<const uint8_t*>(v_top_i8);
                 for (uint32_t k = k_start; k < t_len; k += k_step) {
-                    const uint32_t phys_pg = s_tile_pages[k >> 4];
-                    const uint64_t pg_head = (uint64_t)phys_pg * n_kv_heads + kvh;
-                    const uint64_t t_slot = (pg_head << 4) + (k & 15u);
-                    const float vts = load_scale_v2(v_top_sc_f16, v_top_sc_u8, pg_head, t_slot, scale_mode) * v_top_inv_qmax;
+                    const uint64_t t_slot = s_tile_tslot[k];
                     uint8_t pk = vp4[t_slot * v_stride + v_byte];
                     int32_t qv = (int32_t)(v_odd ? ((pk >> 4) & 0xFu) : (pk & 0xFu)) - 8;
-                    const float vv = (float)qv * vts;
+                    const float vv = (float)qv * s_v_top_sc[k];
                     #pragma unroll
                     for (uint32_t g = 0u; g < G; ++g) {
                         vacc[g] = __fmaf_rn(s_tile_w[g * 128u + k], vv, vacc[g]);
@@ -1734,11 +1787,8 @@ __device__ __forceinline__ void ez_kv_gqa_splitk_v2_impl(
                 }
             } else {
                 for (uint32_t k = k_start; k < t_len; k += k_step) {
-                    const uint32_t phys_pg = s_tile_pages[k >> 4];
-                    const uint64_t pg_head = (uint64_t)phys_pg * n_kv_heads + kvh;
-                    const uint64_t t_slot = (pg_head << 4) + (k & 15u);
-                    const float vts = load_scale_v2(v_top_sc_f16, v_top_sc_u8, pg_head, t_slot, scale_mode) * v_top_inv_qmax;
-                    const float vv = (float)v_top_i8[t_slot * v_top_r + my_d] * vts;
+                    const uint64_t t_slot = s_tile_tslot[k];
+                    const float vv = (float)v_top_i8[t_slot * v_top_r + my_d] * s_v_top_sc[k];
                     #pragma unroll
                     for (uint32_t g = 0u; g < G; ++g) {
                         vacc[g] = __fmaf_rn(s_tile_w[g * 128u + k], vv, vacc[g]);
@@ -1748,12 +1798,9 @@ __device__ __forceinline__ void ez_kv_gqa_splitk_v2_impl(
         } else if (my_d < v_e8q_off) {
             const uint32_t v_blk = (my_d - v_nve8_off) >> 3;
             for (uint32_t k = k_start; k < t_len; k += k_step) {
-                const uint32_t phys_pg = s_tile_pages[k >> 4];
-                const uint64_t pg_head = (uint64_t)phys_pg * n_kv_heads + kvh;
-                const uint64_t t_slot = (pg_head << 4) + (k & 15u);
-                const float vns = load_scale_v2(v_nve8_sc_f16, v_nve8_sc_u8, pg_head, t_slot, scale_mode);
+                const uint64_t t_slot = s_tile_tslot[k];
                 const uint16_t vc = v_nve8_u16[t_slot * v_nve8_blk + v_blk];
-                const float vv = nv_e8_decode_lane8(vc, d_sub, grp_mask) * vns;
+                const float vv = nv_e8_decode_lane8(vc, d_sub, grp_mask) * s_v_nv_sc[k];
                 #pragma unroll
                 for (uint32_t g = 0u; g < G; ++g) {
                     vacc[g] = __fmaf_rn(s_tile_w[g * 128u + k], vv, vacc[g]);
@@ -1763,12 +1810,9 @@ __device__ __forceinline__ void ez_kv_gqa_splitk_v2_impl(
             const uint32_t v_blk = (my_d - v_e8q_off) >> 3;
             const float* cb_col = s_e8_cb + d_sub;
             for (uint32_t k = k_start; k < t_len; k += k_step) {
-                const uint32_t phys_pg = s_tile_pages[k >> 4];
-                const uint64_t pg_head = (uint64_t)phys_pg * n_kv_heads + kvh;
-                const uint64_t t_slot = (pg_head << 4) + (k & 15u);
-                const float ves = load_scale_v2(v_e8q_sc_f16, v_e8q_sc_u8, pg_head, t_slot, scale_mode);
+                const uint64_t t_slot = s_tile_tslot[k];
                 const uint8_t vc = v_e8q_u8[t_slot * v_e8q_blk + v_blk];
-                const float vv = cb_col[(uint32_t)vc * 9u] * ves;
+                const float vv = cb_col[(uint32_t)vc * 9u] * s_v_e8_sc[k];
                 #pragma unroll
                 for (uint32_t g = 0u; g < G; ++g) {
                     vacc[g] = __fmaf_rn(s_tile_w[g * 128u + k], vv, vacc[g]);
@@ -1811,6 +1855,7 @@ __device__ __forceinline__ void ez_kv_gqa_splitk_v2_impl(
 extern "C" __global__ void NAME( \
     const uint16_t* __restrict__ q_bf16, \
     const int32_t* __restrict__ page_table, \
+    const uint32_t* __restrict__ start_offsets, \
     const int8_t* __restrict__ k_top_i8, \
     const uint16_t* __restrict__ k_top_sc_f16, \
     const uint8_t* __restrict__ k_top_sc_u8, \
@@ -1854,7 +1899,7 @@ extern "C" __global__ void NAME( \
     float inv_sqrt_d) \
 { \
     ez_kv_gqa_splitk_v2_impl<GVAL, HDVAL>( \
-        q_bf16, page_table, \
+        q_bf16, page_table, start_offsets, \
         k_top_i8, k_top_sc_f16, k_top_sc_u8, \
         k_nve8_u16, k_nve8_sc_f16, k_nve8_sc_u8, \
         k_e8q_u8, k_e8q_sc_f16, k_e8q_sc_u8, \
