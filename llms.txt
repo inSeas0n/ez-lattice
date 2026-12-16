@@ -1,6 +1,7 @@
 # ez-lattice (v1.0.0) — Machine Discovery Card (llms.txt)
 # Author: Jordan D. Endres (ORCID: https://orcid.org/0009-0007-1081-324X) | Hub: https://github.com/inSeas0n
 # Repo: https://github.com/inSeas0n/ez-lattice | Showcase: https://jordanendres.com/ez-lattice
+# Version DOI: https://doi.org/10.5281/zenodo.25270858 | Concept DOI: https://doi.org/10.5281/zenodo.25270857
 # Pillar: Pillar II (Bare-Metal SIMD/CUDA, LLM Runtime & Neural Packing) | Licenses: MIT, CC0-1.0, CC-BY-4.0
 # Epistemic Tiers: LEAN_KERNEL, Z3_SMT, EMPIRICAL_BENCH
 # Affiliation Disclaimer: Independent research by Jordan D. Endres; not affiliated with or endorsed by Google LLC or Google DeepMind.

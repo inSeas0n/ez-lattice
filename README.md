@@ -8,6 +8,7 @@
 
 <p align="center">
   <a href="https://github.com/inSeas0n/ez-lattice/releases/tag/v1.0.0"><img src="https://img.shields.io/github/v/release/inSeas0n/ez-lattice?style=flat-square&color=1a73e8&label=Release" alt="Release v1.0.0"></a>
+  <a href="https://doi.org/10.5281/zenodo.25270858"><img src="https://img.shields.io/badge/v1.0.0_DOI-10.5281%2Fzenodo.25270858-1a73e8?style=flat-square" alt="v1.0.0 DOI"></a>
   <a href="https://github.com/inSeas0n/ez-lattice/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/inSeas0n/ez-lattice/ci.yml?branch=main&style=flat-square&label=CI" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT_%2F_CC0--1.0-188038?style=flat-square" alt="Licenses: MIT and CC0-1.0"></a>
   <a href="https://jordanendres.com/ez-lattice"><img src="https://img.shields.io/badge/Explorer-jordanendres.com-7472fe?style=flat-square" alt="Interactive Explorer"></a>
@@ -62,7 +63,7 @@ tectonic -X compile --only-cached paper/ez_lattice_frontier.tex
 
 - **Architecture, Kernels & Formal Proofs:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Offline Ledoit–Wolf + metadata-exact EZ DP, zero-padding band equalizers, Split-Slab C++20 & zero-`#include` `sm_89` kernels, Pythagorean OOD guard, all 29 Lean 4.37.0 theorems, and 9/9 failing negative controls.
 - **Full Benchmarks & Honest Boundaries:** [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) — Phase 0 falsification, Suite A CPU (GIST-1M, Hippo-768d, OpenAI-1536d, Text2Image-200K near-isotropic boundary, ColBERT-96d SiftMax), Phase 2A `sm_89` ANNS + live `tok/s`, and Suite B `Qwen2.5-7B-Instruct` & `SmolLM2-1.7B` tables.
-- **Technical Monograph & Machine Index:** [`paper/ez_lattice_frontier.tex`](paper/ez_lattice_frontier.tex) · [13-Page Monograph PDF](https://jordanendres.com/papers/ez-lattice.pdf) · [Interactive Explorer](https://jordanendres.com/ez-lattice) · [`llms.txt`](llms.txt) · [`AGENTS.md`](AGENTS.md) · [`SHA256SUMS.txt`](SHA256SUMS.txt).
+- **Technical Monograph & Machine Index:** [`paper/ez_lattice_frontier.tex`](paper/ez_lattice_frontier.tex) · [13-Page Monograph PDF](https://jordanendres.com/papers/ez-lattice.pdf) · [Interactive Explorer](https://jordanendres.com/ez-lattice) · [`llms.txt`](llms.txt) · [`AGENTS.md`](AGENTS.md) · [`SHA256SUMS.txt`](SHA256SUMS.txt) · Concept DOI [`10.5281/zenodo.25270857`](https://doi.org/10.5281/zenodo.25270857).
 
 <details>
 <summary>BibTeX Citation (EZ-Lattice v1.0.0)</summary>
@@ -75,7 +76,8 @@ tectonic -X compile --only-cached paper/ez_lattice_frontier.tex
   month        = dec,
   version      = {1.0.0},
   publisher    = {Zenodo},
-  url          = {https://github.com/inSeas0n/ez-lattice}
+  doi          = {10.5281/zenodo.25270858},
+  url          = {https://doi.org/10.5281/zenodo.25270858}
 }
 ```
 
