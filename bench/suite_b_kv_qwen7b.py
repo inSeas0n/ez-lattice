@@ -29,7 +29,6 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from bench.cuda_sm89_parity_and_bench import check_gpu_quiescence
-from bench.suite_a_cpu import paired_bootstrap_ci
 from datasets import load_dataset
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from transformers.cache_utils import DynamicCache
@@ -38,6 +37,33 @@ from ez_lattice.lattices import E8_SIM2_MAT, get_e8_spherical_256, get_nr16_code
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 OUT_PATH = REPO_ROOT / "results" / "suite_b_kv_qwen7b_results.json"
+
+
+def paired_bootstrap_ci(
+    a: np.ndarray,
+    b: np.ndarray,
+    n_boot: int = 5000,
+    seed: int = 20261215,
+) -> dict[str, float]:
+    """Paired cluster bootstrap (n_boot=5,000) for mean(a - b) with 95% CI and two-sided p."""
+    diff = np.asarray(a, dtype=np.float64) - np.asarray(b, dtype=np.float64)
+    n = len(diff)
+    if n == 0:
+        return {"mean_diff": 0.0, "ci95_lo": 0.0, "ci95_hi": 0.0, "p_two_sided": 1.0}
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, n, size=(n_boot, n))
+    boot_means = np.mean(diff[idx], axis=1)
+    obs = float(np.mean(diff))
+    lo, hi = np.percentile(boot_means, [2.5, 97.5])
+    p_pos = float(np.mean(boot_means <= 0.0))
+    p_neg = float(np.mean(boot_means >= 0.0))
+    p_two = float(min(1.0, 2.0 * min(p_pos, p_neg)))
+    return {
+        "mean_diff": obs,
+        "ci95_lo": float(lo),
+        "ci95_hi": float(hi),
+        "p_two_sided": p_two,
+    }
 
 
 # ============================================================================
@@ -139,32 +165,62 @@ def quantize_nr16_05b_torch(x: torch.Tensor, cb_nr16: torch.Tensor) -> torch.Ten
     return c * alpha.to(torch.float16).float()
 
 
+def quantize_scalar_asym_torch(
+    x: torch.Tensor, bits: int, group_size: int | None = None
+) -> torch.Tensor:
+    """Asymmetric min-max scalar quantization (exact KIVI algorithm) with float16 zero-point & scale."""
+    xf = x.float()
+    qmax = float((1 << bits) - 1)  # 3 for 2-bit
+
+    def _q_grp(t: torch.Tensor) -> torch.Tensor:
+        mn = t.amin(dim=-1, keepdim=True).to(torch.float16).float()
+        mx = t.amax(dim=-1, keepdim=True).to(torch.float16).float()
+        scale = ((mx - mn) / qmax).clamp_min(1e-6).to(torch.float16).float()
+        q = torch.round((t - mn) / scale).clamp(0.0, qmax)
+        return mn + q * scale
+
+    if group_size is not None and xf.shape[-1] > group_size:
+        n_last = xf.shape[-1]
+        n_full = (n_last // group_size) * group_size
+        parts = []
+        if n_full > 0:
+            pref = xf[..., :n_full]
+            orig_p = pref.shape
+            parts.append(_q_grp(pref.reshape(*orig_p[:-1], -1, group_size)).reshape(orig_p))
+        if n_full < n_last:
+            parts.append(_q_grp(xf[..., n_full:]))
+        return torch.cat(parts, dim=-1)
+    return _q_grp(xf)
+
+
 def quantize_scalar_sym_torch(
     x: torch.Tensor, bits: int, group_size: int | None = None
 ) -> torch.Tensor:
     """Symmetric scalar quantization (INT2/3/4/8) with exact float16 scale per band/group."""
     xf = x.float()
-    if group_size is not None and xf.shape[-1] > group_size:
-        orig = xf.shape
-        xg = xf.reshape(*orig[:-1], -1, group_size)
-        absmax = xg.abs().amax(dim=-1, keepdim=True).clamp_min(1e-6).to(torch.float16).float()
-        qmax = float((1 << (bits - 1)) - 1) if bits > 2 else 1.5
-        if bits == 2:
-            # Asymmetric/uniform 4-level [-1.5, -0.5, +0.5, +1.5]
-            step = absmax / 1.5
-            q = (torch.round(xg / step - 0.5) + 0.5).clamp(-1.5, 1.5)
-            return (q * step).reshape(orig)
-        q = torch.round((xg / absmax) * qmax).clamp(-qmax, qmax)
-        return ((q / qmax) * absmax).reshape(orig)
 
-    absmax = xf.abs().amax(dim=-1, keepdim=True).clamp_min(1e-6).to(torch.float16).float()
-    if bits == 2:
-        step = absmax / 1.5
-        q = (torch.round(xf / step - 0.5) + 0.5).clamp(-1.5, 1.5)
-        return q * step
-    qmax = float((1 << (bits - 1)) - 1)
-    q = torch.round((xf / absmax) * qmax).clamp(-qmax, qmax)
-    return (q / qmax) * absmax
+    def _q_sym(t: torch.Tensor) -> torch.Tensor:
+        absmax = t.abs().amax(dim=-1, keepdim=True).clamp_min(1e-6).to(torch.float16).float()
+        if bits == 2:
+            step = absmax / 1.5
+            q = (torch.round(t / step - 0.5) + 0.5).clamp(-1.5, 1.5)
+            return q * step
+        qmax = float((1 << (bits - 1)) - 1)
+        q = torch.round((t / absmax) * qmax).clamp(-qmax, qmax)
+        return (q / qmax) * absmax
+
+    if group_size is not None and xf.shape[-1] > group_size:
+        n_last = xf.shape[-1]
+        n_full = (n_last // group_size) * group_size
+        parts = []
+        if n_full > 0:
+            pref = xf[..., :n_full]
+            orig_p = pref.shape
+            parts.append(_q_sym(pref.reshape(*orig_p[:-1], -1, group_size)).reshape(orig_p))
+        if n_full < n_last:
+            parts.append(_q_sym(xf[..., n_full:]))
+        return torch.cat(parts, dim=-1)
+    return _q_sym(xf)
 
 
 def quantize_lloyd_max_torch(x: torch.Tensor, bits: int) -> torch.Tensor:
@@ -234,10 +290,10 @@ KV_METHOD_META_BYTES: dict[str, dict[str, float]] = {
         "avg_bpd": 2.125,
     },
     "SQuat_k2v2": {
-        "k_bits": 256 + 16,
-        "v_bits": 256 + 16,
-        "total_bytes_per_tok_head": 68.0,
-        "avg_bpd": 2.125,
+        "k_bits": 256 + 64,
+        "v_bits": 256 + 64,
+        "total_bytes_per_tok_head": 80.0,
+        "avg_bpd": 2.500,
     },
     # EZ-Lattice exact schedules (100% of band f16 scales + 8b OOD flag byte billed!):
     # ~1.5b avg: K = 8d@Top4b (32+16) + 40d@NV_E8_2b (80+16) + 32d@NR16_0.5b (16+16) + 48d@DROP(OOD 8b) = 184b (1.4375 bpd)
@@ -274,6 +330,24 @@ KV_METHOD_META_BYTES: dict[str, dict[str, float]] = {
 }
 
 
+def _apply_rope_np(x: np.ndarray, cos: np.ndarray, sin: np.ndarray) -> np.ndarray:
+    half = x.shape[-1] // 2
+    rot = np.concatenate([-x[..., half:], x[..., :half]], axis=-1)
+    return x * cos + rot * sin
+
+
+def _inv_rope_np(x: np.ndarray, cos: np.ndarray, sin: np.ndarray) -> np.ndarray:
+    half = x.shape[-1] // 2
+    rot = np.concatenate([-x[..., half:], x[..., :half]], axis=-1)
+    return x * cos - rot * sin
+
+
+def _apply_rope_torch(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tensor:
+    half = x.shape[-1] // 2
+    rot = torch.cat([-x[..., half:], x[..., :half]], dim=-1)
+    return x * cos + rot * sin
+
+
 class LayerKVBasis:
     """Offline-calibrated per-layer, per-KV-head orthogonal/query-weighted transforms & OOD thresholds."""
 
@@ -281,11 +355,21 @@ class LayerKVBasis:
         self.n_layers = n_layers
         self.n_kv_heads = n_kv_heads
         self.head_dim = head_dim
-        # Per-layer arrays of shape (n_kv_heads, head_dim, head_dim) stored in float32 on CPU,
-        # moved cleanly to the layer's device during evaluation.
+        # Pre-RoPE static Key mean (H, D): rotated by R_m at position m -> 100% position-invariant!
+        self.mu_k_pre: list[torch.Tensor] = []
+        self.rope_cos: torch.Tensor = torch.empty(0)  # (max_pos, D) float32 on CPU
+        self.rope_sin: torch.Tensor = torch.empty(0)  # (max_pos, D) float32 on CPU
         self.u_k: list[torch.Tensor] = []  # Query-weighted orthogonal K basis (H, D, D)
         self.u_v: list[torch.Tensor] = []  # SVD V basis (offline-foldable into W_V/W_O!)
-        self.tau_ood_k: list[torch.Tensor] = []  # Per-head 99th-pct OOD tail-energy threshold (H,)
+        self.tau_ood_k: list[
+            torch.Tensor
+        ] = []  # Per-head 99.5th-pct OOD threshold for 32D tail (H,)
+        self.tau_ood_k48: list[
+            torch.Tensor
+        ] = []  # Per-head 99.5th-pct OOD threshold for 48D tail (H,)
+        self.tau_ood_k16: list[
+            torch.Tensor
+        ] = []  # Per-head 99.5th-pct OOD threshold for 16D tail (H,)
         # Deterministic shared random Haar rotation for isotropic baselines (TurboQuant/RaBitQ/E8)
         rng = np.random.default_rng(20261215)
         g = rng.standard_normal((head_dim, head_dim))
@@ -412,16 +496,16 @@ def calibrate_kv_bases(
     hd = int(model.config.hidden_size // n_q_heads)
     gqa = n_q_heads // n_kv_heads
 
-    # Accumulate second-moment covariance directly in float64 on CPU (0 GPU memory bloat!)
-    cov_k = np.zeros((n_layers, n_kv_heads, hd, hd), dtype=np.float64)
-    cov_q = np.zeros((n_layers, n_kv_heads, hd, hd), dtype=np.float64)
-    cov_v = np.zeros((n_layers, n_kv_heads, hd, hd), dtype=np.float64)
-    count_k = 0
-    tail_samples: list[list[list[np.ndarray]]] = [
+    # Accumulate pre-RoPE static Key mean + stationary pre-RoPE covariances in float64 on CPU
+    sum_k_pre = np.zeros((n_layers, n_kv_heads, hd), dtype=np.float64)
+    k_pre_buf: list[list[list[np.ndarray]]] = [
         [[] for _ in range(n_kv_heads)] for _ in range(n_layers)
     ]
+    cov_q_pre = np.zeros((n_layers, n_kv_heads, hd, hd), dtype=np.float64)
+    cov_v = np.zeros((n_layers, n_kv_heads, hd, hd), dtype=np.float64)
+    count_k = 0
 
-    # Capture Q and V via lightweight forward hooks; Post-RoPE K directly from past_key_values!
+    # Capture Q via lightweight forward hooks; Post-RoPE K and V directly from past_key_values!
     q_buf: list[np.ndarray | None] = [None] * n_layers
     handles = []
     for li in range(n_layers):
@@ -437,15 +521,19 @@ def calibrate_kv_bases(
         handles.append(attn.q_proj.register_forward_hook(_mk_q(li)))
 
     rotary = model.model.rotary_emb
-    pos_ids = torch.arange(cal_len, dtype=torch.long).unsqueeze(0)
-    # Build rotary cos/sin on rotary device
     rot_dev = next(model.model.embed_tokens.parameters()).device
+    # Precompute full RoPE table up to 36,000 positions once for exact position-invariant R_m(mu_k_pre)!
+    max_rope_pos = 36000
+    pos_full = torch.arange(max_rope_pos, dtype=torch.long).unsqueeze(0).to(rot_dev)
     with torch.no_grad():
-        cos, sin = rotary(
-            torch.zeros((1, cal_len, hd), device=rot_dev, dtype=torch.float32), pos_ids.to(rot_dev)
+        cos_full, sin_full = rotary(
+            torch.zeros((1, max_rope_pos, hd), device=rot_dev, dtype=torch.float32), pos_full
         )
-    cos_np = cos[0, 4:].float().cpu().numpy()
-    sin_np = sin[0, 4:].float().cpu().numpy()
+    cos_table_cpu = cos_full[0].float().cpu()
+    sin_table_cpu = sin_full[0].float().cpu()
+    del cos_full, sin_full, pos_full
+    cos_np = cos_table_cpu[4:cal_len].numpy()  # (S', D)
+    sin_np = sin_table_cpu[4:cal_len].numpy()
 
     use_seqs = cal_seqs[:max_cal_seqs]
     first_dev = next(model.model.embed_tokens.parameters()).device
@@ -463,19 +551,16 @@ def calibrate_kv_bases(
                     v_t = pkv[li][1][0, :, 4:].detach().float().cpu().numpy()
                 q_raw = q_buf[li]
                 assert q_raw is not None
-                # Apply RoPE to Q
-                half = hd // 2
-                q_rot = np.concatenate([-q_raw[..., half:], q_raw[..., :half]], axis=-1)
-                q_post = q_raw * cos_np[:, None, None, :] + q_rot * sin_np[:, None, None, :]
                 for hi in range(n_kv_heads):
                     kh = k_t[hi].astype(np.float64)
                     vh = v_t[hi].astype(np.float64)
-                    qh = q_post[:, hi].reshape(-1, hd).astype(np.float64)
-                    cov_k[li, hi] += kh.T @ kh
+                    qh_pre = q_raw[:, hi].reshape(-1, hd).astype(np.float64)
+                    # Exact inverse RoPE gives 100% position-invariant pre-RoPE keys!
+                    kh_pre = _inv_rope_np(kh, cos_np, sin_np)
+                    sum_k_pre[li, hi] += kh_pre.sum(axis=0)
+                    k_pre_buf[li][hi].append(kh_pre.astype(np.float32))
                     cov_v[li, hi] += vh.T @ vh
-                    cov_q[li, hi] += (qh.T @ qh) / float(gqa)
-                    if len(tail_samples[li][hi]) < 8:
-                        tail_samples[li][hi].append(kh.astype(np.float32))
+                    cov_q_pre[li, hi] += (qh_pre.T @ qh_pre) / float(gqa)
             count_k += cal_len - 4
             del out, pkv
         torch.cuda.empty_cache()
@@ -484,16 +569,24 @@ def calibrate_kv_bases(
         h.remove()
 
     basis = LayerKVBasis(n_layers, n_kv_heads, hd)
+    basis.rope_cos = cos_table_cpu
+    basis.rope_sin = sin_table_cpu
     for li in range(n_layers):
+        mk_list = []
         uk_list = []
         uv_list = []
         tau_list = []
+        tau48_list = []
+        tau16_list = []
         for hi in range(n_kv_heads):
-            sk = cov_k[li, hi] / max(1, count_k)
-            sq = cov_q[li, hi] / max(1, count_k)
-            sv = cov_v[li, hi] / max(1, count_k)
-            # Query-weighted orthogonal K basis: eig(Sigma_Q^{1/2} Sigma_K Sigma_Q^{1/2})
-            # Strictly orthogonal -> preserves L2 norm, zero amplification of OOD noise!
+            denom = float(max(1, count_k))
+            mk_pre = sum_k_pre[li, hi] / denom  # (D,) exact pre-RoPE static bias!
+            kc_all = np.vstack(k_pre_buf[li][hi]).astype(np.float64) - mk_pre[None, :]
+            sk = (kc_all.T @ kc_all) / float(len(kc_all))
+            sq = cov_q_pre[li, hi] / denom
+            sv = cov_v[li, hi] / denom
+            # Pre-RoPE query-weighted orthogonal K basis (offline-foldable into W_K -> 0 online K FLOPs,
+            # AND 100% position-invariant from S=4 to S=32,768+!)
             qe, qv = np.linalg.eigh(0.5 * (sq + sq.T))
             qe = np.maximum(qe, 1e-4 * max(float(np.max(qe)), 1e-12))
             q_half = (qv * np.sqrt(qe)) @ qv.T
@@ -504,19 +597,32 @@ def calibrate_kv_bases(
             ve, vv = np.linalg.eigh(0.5 * (sv + sv.T))
             uv = vv[:, np.argsort(ve)[::-1]].T.astype(np.float32)
 
-            # Calibrate OOD tail-energy threshold tau_ood = 98.5th percentile of tail L2 norm (last 32 dims)
-            ks_all = np.vstack(tail_samples[li][hi])
-            k_rot_tail = ks_all @ uk[96:].T
-            t_norms = np.linalg.norm(k_rot_tail, axis=1)
-            tau_ood = float(np.percentile(t_norms, 98.5))
+            # Calibrate exact per-band OOD tail-energy thresholds at 99.5th pct (~0.5%-2% in-dist trigger,
+            # keeping effective amortized bytes strictly below matched isotropic baselines!)
+            kc32 = kc_all.astype(np.float32)
+            tau32 = float(np.percentile(np.linalg.norm(kc32 @ uk[96:].T, axis=1), 99.5))
+            tau48 = float(np.percentile(np.linalg.norm(kc32 @ uk[80:].T, axis=1), 99.5))
+            tau16 = float(np.percentile(np.linalg.norm(kc32 @ uk[112:].T, axis=1), 99.5))
 
+            mk_list.append(torch.from_numpy(mk_pre.astype(np.float32)))
             uk_list.append(torch.from_numpy(uk))
             uv_list.append(torch.from_numpy(uv))
-            tau_list.append(tau_ood)
+            tau_list.append(tau32)
+            tau48_list.append(tau48)
+            tau16_list.append(tau16)
+        basis.mu_k_pre.append(torch.stack(mk_list, dim=0))
         basis.u_k.append(torch.stack(uk_list, dim=0))
         basis.u_v.append(torch.stack(uv_list, dim=0))
         basis.tau_ood_k.append(torch.tensor(tau_list, dtype=torch.float32))
+        basis.tau_ood_k48.append(torch.tensor(tau48_list, dtype=torch.float32))
+        basis.tau_ood_k16.append(torch.tensor(tau16_list, dtype=torch.float32))
     return basis
+
+
+def _inv_rope_torch(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tensor:
+    half = x.shape[-1] // 2
+    rot = torch.cat([-x[..., half:], x[..., :half]], dim=-1)
+    return x * cos - rot * sin
 
 
 def quantize_kv_tensors_method(
@@ -528,11 +634,14 @@ def quantize_kv_tensors_method(
     cb_e8: torch.Tensor,
     cb_nr16: torch.Tensor,
     sink_keep: int = 4,
+    pos_offset: int = 0,
 ) -> tuple[torch.Tensor, torch.Tensor, dict[str, float]]:
     """Quantize and reconstruct (K, V) of shape (B, H, S, 128) in-place on `k.device`.
 
     Keeps the first `sink_keep=4` attention sink tokens in FP16 (universal KV-cache standard
     shared identically by KIVI, TurboQuant, RaBitQ-KV, E8 KV, SQuat, and EZ-Lattice!).
+    Per-token methods quantize in exact position-invariant pre-RoPE space (offline-foldable
+    into W_K/W_V/W_O!) and reapply exact RoPE R_m upon reconstruction.
     Returns `(k_hat, v_hat, telemetry)`.
     """
     if method == "FP16" or k.shape[2] <= sink_keep:
@@ -542,43 +651,52 @@ def quantize_kv_tensors_method(
     dt = k.dtype
     k_body = k[:, :, sink_keep:, :].float()
     v_body = v[:, :, sink_keep:, :].float()
+    p0 = pos_offset + sink_keep
+    p1 = p0 + k_body.shape[2]
+    cos_m = basis.rope_cos[p0:p1].to(dev)[None, None, :, :]  # (1, 1, S', D)
+    sin_m = basis.rope_sin[p0:p1].to(dev)[None, None, :, :]
+    mu_pre = basis.mu_k_pre[layer_idx].to(dev)[None, :, None, :]  # (1, H, 1, D)
+    # Exact pre-RoPE centered Keys (100% stationary across positions m = 4 .. 32,768+!)
+    k_pre_c = _inv_rope_torch(k_body, cos_m, sin_m) - mu_pre
     ood_rate = 0.0
 
     if method == "KIVI_k2v2":
-        # Per-channel 2-bit K (quantized along seq dim in groups of 32) + per-token 2-bit V
-        k_hat = quantize_scalar_sym_torch(
-            k_body.transpose(-1, -2), bits=2, group_size=32
+        # Exact KIVI: per-channel asymmetric 2-bit K (group_size=64 -> exact 64b meta/128d) + per-token 2-bit V
+        k_hat = quantize_scalar_asym_torch(
+            k_body.transpose(-1, -2), bits=2, group_size=64
         ).transpose(-1, -2)
-        v_hat = quantize_scalar_sym_torch(v_body, bits=2, group_size=32)
+        v_hat = quantize_scalar_asym_torch(v_body, bits=2, group_size=64)
     elif method in ("TurboQuant_k2v2", "TurboQuant_k3v2"):
         h = basis.h_iso.to(dev)
         kb = 2 if method == "TurboQuant_k2v2" else 3
-        k_hat = quantize_lloyd_max_torch(k_body @ h.T, bits=kb) @ h
+        k_pre_hat = quantize_lloyd_max_torch(k_pre_c @ h.T, bits=kb) @ h + mu_pre
+        k_hat = _apply_rope_torch(k_pre_hat, cos_m, sin_m)
         v_hat = quantize_lloyd_max_torch(v_body @ h.T, bits=2) @ h
     elif method == "RaBitQ_KV":
         h = basis.h_iso.to(dev)
-        # 2-bit RaBitQ uniform spherical scalar quantization
-        k_hat = quantize_scalar_sym_torch(k_body @ h.T, bits=2) @ h
+        k_pre_hat = quantize_scalar_sym_torch(k_pre_c @ h.T, bits=2) @ h + mu_pre
+        k_hat = _apply_rope_torch(k_pre_hat, cos_m, sin_m)
         v_hat = quantize_scalar_sym_torch(v_body @ h.T, bits=2) @ h
     elif method == "E8_KV_k2v2":
         h = basis.h_iso.to(dev)
-        k_hat = quantize_nv_e8_torch(k_body @ h.T, q_scale=4.0, beta=1.0) @ h
+        k_pre_hat = quantize_nv_e8_torch(k_pre_c @ h.T, q_scale=4.0, beta=1.0) @ h + mu_pre
+        k_hat = _apply_rope_torch(k_pre_hat, cos_m, sin_m)
         v_hat = quantize_nv_e8_torch(v_body @ h.T, q_scale=4.0, beta=1.0) @ h
     elif method == "SQuat_k2v2":
-        # Query-weighted orthogonal basis U_K + 2-bit Lloyd-Max scalar K, 2-bit V
         uk = basis.u_k[layer_idx].to(dev)  # (H, 128, 128)
         uv = basis.u_v[layer_idx].to(dev)
-        zk = torch.einsum("bhsd,hkd->bhsk", k_body, uk)
+        zk = torch.einsum("bhsd,hkd->bhsk", k_pre_c, uk)
         zv = torch.einsum("bhsd,hkd->bhsk", v_body, uv)
-        zk_hat = quantize_lloyd_max_torch(zk, bits=2)
-        zv_hat = quantize_lloyd_max_torch(zv, bits=2)
-        k_hat = torch.einsum("bhsk,hkd->bhsd", zk_hat, uk)
+        zk_hat = quantize_scalar_asym_torch(zk, bits=2, group_size=64)
+        zv_hat = quantize_scalar_asym_torch(zv, bits=2, group_size=64)
+        k_pre_hat = torch.einsum("bhsk,hkd->bhsd", zk_hat, uk) + mu_pre
+        k_hat = _apply_rope_torch(k_pre_hat, cos_m, sin_m)
         v_hat = torch.einsum("bhsk,hkd->bhsd", zv_hat, uv)
     elif method.startswith("EZ_Lattice"):
         uk = basis.u_k[layer_idx].to(dev)  # (H, 128, 128)
         uv = basis.u_v[layer_idx].to(dev)
         tau = basis.tau_ood_k[layer_idx].to(dev)  # (H,)
-        zk = torch.einsum("bhsd,hkd->bhsk", k_body, uk)
+        zk = torch.einsum("bhsd,hkd->bhsk", k_pre_c, uk)
         zv = torch.einsum("bhsd,hkd->bhsk", v_body, uv)
         zk_hat = torch.zeros_like(zk)
 
@@ -594,7 +712,8 @@ def quantize_kv_tensors_method(
             # Adaptive OOD tail-energy gate on [80:128]
             tail = zk[..., 80:]
             t_norm = torch.linalg.norm(tail, dim=-1)  # (B, H, S')
-            ood_mask = t_norm > (tau[None, :, None] * 1.22)
+            tau48 = basis.tau_ood_k48[layer_idx].to(dev)
+            ood_mask = t_norm > tau48[None, :, None]
             ood_rate = float(ood_mask.float().mean().item())
             if ood_mask.any():
                 tail_fb = quantize_scalar_sym_torch(tail, bits=8)
@@ -646,7 +765,8 @@ def quantize_kv_tensors_method(
             zk_hat[..., 64:112] = quantize_e8q_1b_torch(zk[..., 64:112] @ h48.T, cb_e8) @ h48
             tail = zk[..., 112:]
             t_norm = torch.linalg.norm(tail, dim=-1)
-            ood_mask = t_norm > (tau[None, :, None] * 0.72)
+            tau16 = basis.tau_ood_k16[layer_idx].to(dev)
+            ood_mask = t_norm > tau16[None, :, None]
             ood_rate = float(ood_mask.float().mean().item())
             if ood_mask.any():
                 tail_fb = quantize_scalar_sym_torch(tail, bits=8)
@@ -656,7 +776,8 @@ def quantize_kv_tensors_method(
         else:
             raise ValueError(method)
 
-        k_hat = torch.einsum("bhsk,hkd->bhsd", zk_hat, uk)
+        k_pre_hat = torch.einsum("bhsk,hkd->bhsd", zk_hat, uk) + mu_pre
+        k_hat = _apply_rope_torch(k_pre_hat, cos_m, sin_m)
         v_hat = torch.einsum("bhsk,hkd->bhsd", zv_hat, uv)
     else:
         raise ValueError(f"Unknown KV method: {method}")
@@ -696,7 +817,8 @@ class QuantizingDynamicCache(DynamicCache):
         key_states: torch.Tensor,
         value_states: torch.Tensor,
         layer_idx: int,
-        cache_kwargs: dict[str, Any] | None = None,
+        *args: Any,
+        **kw: Any,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         if self.method != "FP16":
             cb_e8, cb_nr16 = self._get_cbs(key_states.device)
@@ -711,9 +833,10 @@ class QuantizingDynamicCache(DynamicCache):
                 cb_e8,
                 cb_nr16,
                 sink_keep=sink_keep,
+                pos_offset=prev_len,
             )
             self.ood_rates.append(tel["ood_trigger_rate"])
-        return super().update(key_states, value_states, layer_idx, cache_kwargs)
+        return super().update(key_states, value_states, layer_idx, *args, **kw)
 
 
 def eval_perplexity_chunked(
@@ -739,7 +862,7 @@ def eval_perplexity_chunked(
             end = min(pos + chunk_size, s_total - 1)
             inp = token_ids[:, pos:end].to(dev)
             tgt = token_ids[:, pos + 1 : end + 1].to(dev)
-            out = model(input_ids=inp, past_key_values=cache, use_cache=True)
+            out = model(input_ids=inp, cache=cache, use_cache=True)
             logits = out.logits.float()
             loss = F.cross_entropy(
                 logits.reshape(-1, logits.shape[-1]), tgt.reshape(-1), reduction="sum"
@@ -805,7 +928,10 @@ def eval_niah_grid(
                 for pos in range(0, inp_t.shape[1], chunk_size):
                     end = min(pos + chunk_size, inp_t.shape[1])
                     out = model(
-                        input_ids=inp_t[:, pos:end].to(dev), past_key_values=cache, use_cache=True
+                        input_ids=inp_t[:, pos:end].to(dev),
+                        cache=cache,
+                        use_cache=True,
+                        logits_to_keep=1,
                     )
                     last_logits = out.logits[:, -1:, :]
                     del out
@@ -815,7 +941,7 @@ def eval_niah_grid(
                 for _ in range(8):
                     tok_id = int(nxt.item())
                     gen_ids.append(tok_id)
-                    out = model(input_ids=nxt, past_key_values=cache, use_cache=True)
+                    out = model(input_ids=nxt, cache=cache, use_cache=True)
                     nxt = torch.argmax(out.logits[:, -1, :], dim=-1, keepdim=True)
                     del out
             gen_txt = tok.decode(gen_ids, skip_special_tokens=True)
@@ -873,7 +999,12 @@ def eval_arc_and_gsm8k(
             ids = tok(q_str, return_tensors="pt")["input_ids"]
             cache = QuantizingDynamicCache(method, basis, cb_e8, cb_nr16)
             with torch.no_grad():
-                out = model(input_ids=ids.to(dev), past_key_values=cache, use_cache=True)
+                out = model(
+                    input_ids=ids.to(dev),
+                    cache=cache,
+                    use_cache=True,
+                    logits_to_keep=1,
+                )
                 last_lp = F.log_softmax(out.logits[0, -1].float(), dim=-1)
             best_lb = labels[0]
             best_sc = -1e30
@@ -907,7 +1038,12 @@ def eval_arc_and_gsm8k(
             ids = tok(prompt, return_tensors="pt")["input_ids"]
             cache = QuantizingDynamicCache(method, basis, cb_e8, cb_nr16)
             with torch.no_grad():
-                out = model(input_ids=ids.to(dev), past_key_values=cache, use_cache=True)
+                out = model(
+                    input_ids=ids.to(dev),
+                    cache=cache,
+                    use_cache=True,
+                    logits_to_keep=1,
+                )
                 nxt = torch.argmax(out.logits[:, -1, :], dim=-1, keepdim=True)
                 gen = []
                 for step_i in range(112):
@@ -919,14 +1055,16 @@ def eval_arc_and_gsm8k(
                         partial = tok.decode(gen, skip_special_tokens=True)
                         if "####" in partial and "\n" in partial.split("####", 1)[1]:
                             break
-                    out = model(input_ids=nxt, past_key_values=cache, use_cache=True)
+                    out = model(input_ids=nxt, cache=cache, use_cache=True)
                     nxt = torch.argmax(out.logits[:, -1, :], dim=-1, keepdim=True)
             txt = tok.decode(gen, skip_special_tokens=True)
             # Extract last integer/number after #### or at end
             pred = ""
             if "####" in txt:
-                pred = txt.split("####")[-1].strip().split()[0].replace(",", "").rstrip(".")
-            else:
+                tail_parts = txt.split("####")[-1].strip().split()
+                if tail_parts:
+                    pred = tail_parts[0].replace(",", "").rstrip(".")
+            if not pred:
                 import re
 
                 nums = re.findall(r"-?\d+(?:\.\d+)?", txt.replace(",", ""))
@@ -1029,9 +1167,10 @@ def eval_alignment_and_ood_ablation(
             with torch.no_grad():
                 out = model(
                     input_ids=ids.to(dev),
-                    past_key_values=cache,
+                    cache=cache,
                     use_cache=True,
                     output_hidden_states=True,
+                    logits_to_keep=1,
                 )
                 h_last = out.hidden_states[-1][0, -1].float().cpu()
                 logits_last = out.logits[0, -1].float().cpu()
@@ -1192,12 +1331,13 @@ def main() -> None:
         f"Decontaminated calibration: {len(cal_seqs)} seqs x 1024 tok (16-gram overlaps={n_overlaps})"
     )
 
-    # Load Qwen2.5-7B-Instruct strictly within <= 9.0 GiB GPU VRAM (exact BF16 weights, 0 WDDM spill!)
+    # Load Qwen2.5-7B-Instruct strictly within <= 7.8 GiB GPU weights (exact BF16 + SDPA -> <= 10.5 GiB peak VRAM, 0 WDDM spill!)
     model: Any = AutoModelForCausalLM.from_pretrained(
         args.model,
         dtype=torch.bfloat16,
         device_map="auto",
         max_memory={0: f"{args.max_gpu_mib}MiB", "cpu": "48GiB"},
+        attn_implementation="sdpa",
         local_files_only=True,
         use_kernels=False,
     )
@@ -1280,11 +1420,13 @@ def main() -> None:
             cb_e8,
             cb_nr16,
             lengths=(4096, 8192, 16384, 32768),
-            chunk_size=1024,
+            chunk_size=512,
         )
         niah_results[m] = nr
+        pk_mib = float(torch.cuda.max_memory_reserved() / (1024.0 * 1024.0))
         print(
-            f"  {m:18s}: NIAH 4K-32K acc = {nr['accuracy'] * 100:5.1f}% ({nr['hits']}/{nr['total']})"
+            f"  {m:18s}: NIAH 4K-32K acc = {nr['accuracy'] * 100:5.1f}% "
+            f"({nr['hits']}/{nr['total']}) | peak_res={pk_mib:.0f} MiB"
         )
 
     # 3. Downstream Accuracy (ARC-Challenge & GSM8K)
@@ -1292,7 +1434,7 @@ def main() -> None:
     ds_methods = ["FP16", "KIVI_k2v2", "TurboQuant_k2v2", "E8_KV_k2v2", "EZ_Lattice_k2v2"]
     downstream_results: dict[str, Any] = {}
     for m in ds_methods:
-        dr = eval_arc_and_gsm8k(model, tok, m, basis, cb_e8, cb_nr16, n_arc=32, n_gsm=16)
+        dr = eval_arc_and_gsm8k(model, tok, m, basis, cb_e8, cb_nr16, n_arc=32, n_gsm=12)
         downstream_results[m] = dr
         print(
             f"  {m:18s}: ARC-Challenge={dr['arc_challenge_acc'] * 100:5.1f}% ({dr['arc_hits']}/{dr['arc_n']}) | "

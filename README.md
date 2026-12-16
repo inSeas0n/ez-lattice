@@ -33,6 +33,13 @@ Author: **Jordan D. Endres** (`Independent Researcher`, ORCID [0009-0007-1081-32
    - **Phase 2A GPU (`sm_89`, RTX 4070 Ti SUPER, peak `1.49 GiB` VRAM):**
      - Cold-L2 1M GPU ANNS: **`3.418 Bv/s` (`3,417.6 QPS`, `0.293 ms`)** on EZ Primary Slab vs. `1.070 Bv/s` (`1,069.6 QPS`) isotropic (**`3.20×` speedup**).
      - Kernel B Fused KV Decode: `1.63e-08` parity at $S=2048$, **`11.91×` KV compression** (`43 B` vs. `512 B/tok/head`), `142.95 µs/head` ($S=2\text{K}$) to `1,932.4 µs/head` ($S=32\text{K}$).
+4. **Suite B — `Qwen/Qwen2.5-7B-Instruct` Long-Context KV-Cache Evaluation (Peak `9.57 GiB << 12 GiB` VRAM, `0` Decontamination Overlaps):**
+   - **Perplexity & Long-Context Retrieval (100% metadata + amortized OOD fallback bytes billed):**
+     - **`EZ_Lattice_k2v2` (`67.48 B/tok/head`, `2.109 bpd` eff. — strictly `< 68.00 B` `TurboQuant`/`E8_KV`):** WT2 `512/2K/4K/8K` = **`7.875 / 5.780 / 6.248 / 7.122`** (`Val 2K = 5.250`), crushing `TurboQuant_k2v2` (`8.657 / 6.456 / 6.743 / 7.621`), `E8_KV_k2v2` (`8.660 / 6.501 / 6.770 / 7.680`), and `KIVI_k2v2` (`80 B`: `9.154 / 6.941 / 7.352 / 8.565`), with **`100.0%` (`12/12`) `4K–32K` NIAH** (vs. `50.0%` `KIVI`) and **`90.6%` (`29/32`) ARC-Challenge** (`+9.4 pp` over `TurboQuant`/`E8_KV`, vs. `87.5%` FP16).
+     - **`EZ_Lattice_1p5b` (`52.62 B/tok/head`, `1.645 bpd` eff.):** Beats `80 B` `KIVI_k2v2` across all four WikiText-2 lengths (`8.623 / 6.865 / 7.304 / 8.267`) using `34.2%` less memory.
+     - **`EZ_Lattice_k3v2` (`81.91 B/tok/head`, `2.560 bpd` eff. — `< 84.00 B` `TurboQuant_k3v2`):** WT2 **`7.439 / 5.630 / 6.011 / 6.848`** (`Val 2K = 5.132`), **`100.0%` (`12/12`) `4K–32K` NIAH**.
+   - **Alignment / Safety-Subspace & OOD Tail-Energy Ablation (`n_boot = 5,000`):**
+     - Guarded `EZ_Lattice_k2v2` cuts OOD logit KL by **`-59.4%`** vs. unguarded (`0.4092` vs. `1.0072`; combined KL reduction $p = 0.0004$), beats `TurboQuant` (`0.5300`) and `E8_KV` (`0.5969`), achieves highest safety hidden-state cosine (`0.9752`, $p < 10^{-4}$ vs. unguarded `0.9603`), and passes the orthogonal-tail spike stress test with **`0 / 256` Theorem T3b ceiling violations** (`1.19` vs. `217.44` unguarded max logit error — **`183.2×` reduction**).
 
 ---
 

@@ -1,0 +1,881 @@
+{
+  "schema_version": "ez_lattice_suite_b_kv_v1",
+  "model": "Qwen/Qwen2.5-7B-Instruct",
+  "head_dim": 128,
+  "gpu_quiescence_gate": {
+    "quiescent": true,
+    "ollama_size_vram": 0,
+    "sample_1": {
+      "gpu_name": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "pstate": "P8",
+      "clock_gr_mhz": 210.0,
+      "sm_util_pct": 1.0,
+      "mem_used_mib": 844.0,
+      "mem_free_mib": 15218.0,
+      "power_w": 12.55,
+      "competing_compute_apps": []
+    },
+    "sample_2": {
+      "gpu_name": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "pstate": "P8",
+      "clock_gr_mhz": 210.0,
+      "sm_util_pct": 2.0,
+      "mem_used_mib": 844.0,
+      "mem_free_mib": 15218.0,
+      "power_w": 12.31,
+      "competing_compute_apps": []
+    }
+  },
+  "decontamination": {
+    "calibration_seqs": 128,
+    "calibration_seq_len": 1024,
+    "ngram": 16,
+    "holdout_overlaps": 0
+  },
+  "peak_vram_allocated_mib": 8791.5,
+  "peak_vram_reserved_mib": 9802.0,
+  "vram_cap_12gib_pass": true,
+  "perplexity": {
+    "FP16": {
+      "exact_meta": {
+        "k_bits": 2048,
+        "v_bits": 2048,
+        "total_bytes_per_tok_head": 512.0,
+        "avg_bpd": 16.0,
+        "amortized_ood_fallback_bytes": 0.0,
+        "effective_bytes_per_tok_head": 512.0,
+        "effective_avg_bpd": 16.0
+      },
+      "wikitext2": {
+        "ctx_512": 7.3065,
+        "ctx_2048": 5.061,
+        "ctx_4096": 5.0989,
+        "ctx_8192": 5.9287
+      },
+      "ood_trigger_rate_wt4k": 0.0,
+      "holdout_val_ctx_2048": 4.8524
+    },
+    "KIVI_k2v2": {
+      "exact_meta": {
+        "k_bits": 320,
+        "v_bits": 320,
+        "total_bytes_per_tok_head": 80.0,
+        "avg_bpd": 2.5,
+        "amortized_ood_fallback_bytes": 0.0,
+        "effective_bytes_per_tok_head": 80.0,
+        "effective_avg_bpd": 2.5
+      },
+      "wikitext2": {
+        "ctx_512": 9.1544,
+        "ctx_2048": 6.9407,
+        "ctx_4096": 7.3517,
+        "ctx_8192": 8.5647
+      },
+      "ood_trigger_rate_wt4k": 0.0,
+      "holdout_val_ctx_2048": 5.7817
+    },
+    "TurboQuant_k2v2": {
+      "exact_meta": {
+        "k_bits": 272,
+        "v_bits": 272,
+        "total_bytes_per_tok_head": 68.0,
+        "avg_bpd": 2.125,
+        "amortized_ood_fallback_bytes": 0.0,
+        "effective_bytes_per_tok_head": 68.0,
+        "effective_avg_bpd": 2.125
+      },
+      "wikitext2": {
+        "ctx_512": 8.6572,
+        "ctx_2048": 6.4563,
+        "ctx_4096": 6.7432,
+        "ctx_8192": 7.621
+      },
+      "ood_trigger_rate_wt4k": 0.0,
+      "holdout_val_ctx_2048": 5.581
+    },
+    "TurboQuant_k3v2": {
+      "exact_meta": {
+        "k_bits": 400,
+        "v_bits": 272,
+        "total_bytes_per_tok_head": 84.0,
+        "avg_bpd": 2.625,
+        "amortized_ood_fallback_bytes": 0.0,
+        "effective_bytes_per_tok_head": 84.0,
+        "effective_avg_bpd": 2.625
+      },
+      "wikitext2": {
+        "ctx_512": 7.8915,
+        "ctx_2048": 5.7543,
+        "ctx_4096": 5.9567,
+        "ctx_8192": 6.8258
+      },
+      "ood_trigger_rate_wt4k": 0.0,
+      "holdout_val_ctx_2048": 5.252
+    },
+    "RaBitQ_KV": {
+      "exact_meta": {
+        "k_bits": 272,
+        "v_bits": 272,
+        "total_bytes_per_tok_head": 68.0,
+        "avg_bpd": 2.125,
+        "amortized_ood_fallback_bytes": 0.0,
+        "effective_bytes_per_tok_head": 68.0,
+        "effective_avg_bpd": 2.125
+      },
+      "wikitext2": {
+        "ctx_512": 10.2061,
+        "ctx_2048": 11.6012,
+        "ctx_4096": 13.2039,
+        "ctx_8192": 16.8943
+      },
+      "ood_trigger_rate_wt4k": 0.0,
+      "holdout_val_ctx_2048": 8.431
+    },
+    "E8_KV_k2v2": {
+      "exact_meta": {
+        "k_bits": 272,
+        "v_bits": 272,
+        "total_bytes_per_tok_head": 68.0,
+        "avg_bpd": 2.125,
+        "amortized_ood_fallback_bytes": 0.0,
+        "effective_bytes_per_tok_head": 68.0,
+        "effective_avg_bpd": 2.125
+      },
+      "wikitext2": {
+        "ctx_512": 8.6604,
+        "ctx_2048": 6.5012,
+        "ctx_4096": 6.7696,
+        "ctx_8192": 7.6804
+      },
+      "ood_trigger_rate_wt4k": 0.0,
+      "holdout_val_ctx_2048": 5.5402
+    },
+    "SQuat_k2v2": {
+      "exact_meta": {
+        "k_bits": 320,
+        "v_bits": 320,
+        "total_bytes_per_tok_head": 80.0,
+        "avg_bpd": 2.5,
+        "amortized_ood_fallback_bytes": 0.0,
+        "effective_bytes_per_tok_head": 80.0,
+        "effective_avg_bpd": 2.5
+      },
+      "wikitext2": {
+        "ctx_512": 14.0962,
+        "ctx_2048": 13.6852,
+        "ctx_4096": 14.6283,
+        "ctx_8192": 18.2089
+      },
+      "ood_trigger_rate_wt4k": 0.0,
+      "holdout_val_ctx_2048": 8.5731
+    },
+    "EZ_Lattice_1p5b": {
+      "exact_meta": {
+        "k_bits": 184,
+        "v_bits": 208,
+        "total_bytes_per_tok_head": 49.0,
+        "avg_bpd": 1.531,
+        "amortized_ood_fallback_bytes": 3.624,
+        "effective_bytes_per_tok_head": 52.624,
+        "effective_avg_bpd": 1.6445
+      },
+      "wikitext2": {
+        "ctx_512": 8.6232,
+        "ctx_2048": 6.8645,
+        "ctx_4096": 7.3039,
+        "ctx_8192": 8.2666
+      },
+      "ood_trigger_rate_wt4k": 0.0725,
+      "holdout_val_ctx_2048": 5.7933
+    },
+    "EZ_Lattice_k2v2": {
+      "exact_meta": {
+        "k_bits": 248,
+        "v_bits": 272,
+        "total_bytes_per_tok_head": 65.0,
+        "avg_bpd": 2.031,
+        "amortized_ood_fallback_bytes": 2.482,
+        "effective_bytes_per_tok_head": 67.482,
+        "effective_avg_bpd": 2.1088
+      },
+      "wikitext2": {
+        "ctx_512": 7.8748,
+        "ctx_2048": 5.7799,
+        "ctx_4096": 6.2482,
+        "ctx_8192": 7.122
+      },
+      "ood_trigger_rate_wt4k": 0.073,
+      "holdout_val_ctx_2048": 5.2505
+    },
+    "EZ_Lattice_k3v2": {
+      "exact_meta": {
+        "k_bits": 376,
+        "v_bits": 272,
+        "total_bytes_per_tok_head": 81.0,
+        "avg_bpd": 2.531,
+        "amortized_ood_fallback_bytes": 0.91,
+        "effective_bytes_per_tok_head": 81.91,
+        "effective_avg_bpd": 2.5597
+      },
+      "wikitext2": {
+        "ctx_512": 7.4391,
+        "ctx_2048": 5.6299,
+        "ctx_4096": 6.011,
+        "ctx_8192": 6.8476
+      },
+      "ood_trigger_rate_wt4k": 0.0505,
+      "holdout_val_ctx_2048": 5.1319
+    }
+  },
+  "niah_4k_32k": {
+    "FP16": {
+      "accuracy": 1.0,
+      "hits": 12,
+      "total": 12,
+      "cells": [
+        {
+          "length": 4096,
+          "depth": 0.1,
+          "passkey": "471920",
+          "pred": "471920.",
+          "pass": true
+        },
+        {
+          "length": 4096,
+          "depth": 0.5,
+          "passkey": "471973",
+          "pred": "471973.",
+          "pass": true
+        },
+        {
+          "length": 4096,
+          "depth": 0.9,
+          "passkey": "472026",
+          "pred": "472026.",
+          "pass": true
+        },
+        {
+          "length": 8192,
+          "depth": 0.1,
+          "passkey": "472057",
+          "pred": "472057.",
+          "pass": true
+        },
+        {
+          "length": 8192,
+          "depth": 0.5,
+          "passkey": "472110",
+          "pred": "472110.",
+          "pass": true
+        },
+        {
+          "length": 8192,
+          "depth": 0.9,
+          "passkey": "472163",
+          "pred": "472163.",
+          "pass": true
+        },
+        {
+          "length": 16384,
+          "depth": 0.1,
+          "passkey": "472194",
+          "pred": "472194.",
+          "pass": true
+        },
+        {
+          "length": 16384,
+          "depth": 0.5,
+          "passkey": "472247",
+          "pred": "472247.",
+          "pass": true
+        },
+        {
+          "length": 16384,
+          "depth": 0.9,
+          "passkey": "472300",
+          "pred": "472300.",
+          "pass": true
+        },
+        {
+          "length": 32768,
+          "depth": 0.1,
+          "passkey": "472331",
+          "pred": "472331.",
+          "pass": true
+        },
+        {
+          "length": 32768,
+          "depth": 0.5,
+          "passkey": "472384",
+          "pred": "472384.",
+          "pass": true
+        },
+        {
+          "length": 32768,
+          "depth": 0.9,
+          "passkey": "472437",
+          "pred": "472437.",
+          "pass": true
+        }
+      ]
+    },
+    "KIVI_k2v2": {
+      "accuracy": 0.5,
+      "hits": 6,
+      "total": 12,
+      "cells": [
+        {
+          "length": 4096,
+          "depth": 0.1,
+          "passkey": "471920",
+          "pred": "471920\nQuestion",
+          "pass": true
+        },
+        {
+          "length": 4096,
+          "depth": 0.5,
+          "passkey": "471973",
+          "pred": "471973\nYou",
+          "pass": true
+        },
+        {
+          "length": 4096,
+          "depth": 0.9,
+          "passkey": "472026",
+          "pred": "401111\n\nQuestion",
+          "pass": false
+        },
+        {
+          "length": 8192,
+          "depth": 0.1,
+          "passkey": "472057",
+          "pred": "72057\nThe pass",
+          "pass": false
+        },
+        {
+          "length": 8192,
+          "depth": 0.5,
+          "passkey": "472110",
+          "pred": "472110.",
+          "pass": true
+        },
+        {
+          "length": 8192,
+          "depth": 0.9,
+          "passkey": "472163",
+          "pred": "472163\nYou",
+          "pass": true
+        },
+        {
+          "length": 16384,
+          "depth": 0.1,
+          "passkey": "472194",
+          "pred": "471947\n\nPlease",
+          "pass": false
+        },
+        {
+          "length": 16384,
+          "depth": 0.5,
+          "passkey": "472247",
+          "pred": "472472\nTo",
+          "pass": false
+        },
+        {
+          "length": 16384,
+          "depth": 0.9,
+          "passkey": "472300",
+          "pred": "472000\n\nGiven",
+          "pass": false
+        },
+        {
+          "length": 32768,
+          "depth": 0.1,
+          "passkey": "472331",
+          "pred": "472331\nExplanation",
+          "pass": true
+        },
+        {
+          "length": 32768,
+          "depth": 0.5,
+          "passkey": "472384",
+          "pred": "472384. The",
+          "pass": true
+        },
+        {
+          "length": 32768,
+          "depth": 0.9,
+          "passkey": "472437",
+          "pred": "47432.You",
+          "pass": false
+        }
+      ]
+    },
+    "TurboQuant_k2v2": {
+      "accuracy": 1.0,
+      "hits": 12,
+      "total": 12,
+      "cells": [
+        {
+          "length": 4096,
+          "depth": 0.1,
+          "passkey": "471920",
+          "pred": "471920.",
+          "pass": true
+        },
+        {
+          "length": 4096,
+          "depth": 0.5,
+          "passkey": "471973",
+          "pred": "471973. The",
+          "pass": true
+        },
+        {
+          "length": 4096,
+          "depth": 0.9,
+          "passkey": "472026",
+          "pred": "472026. The",
+          "pass": true
+        },
+        {
+          "length": 8192,
+          "depth": 0.1,
+          "passkey": "472057",
+          "pred": "472057. The",
+          "pass": true
+        },
+        {
+          "length": 8192,
+          "depth": 0.5,
+          "passkey": "472110",
+          "pred": "472110. The",
+          "pass": true
+        },
+        {
+          "length": 8192,
+          "depth": 0.9,
+          "passkey": "472163",
+          "pred": "472163. The",
+          "pass": true
+        },
+        {
+          "length": 16384,
+          "depth": 0.1,
+          "passkey": "472194",
+          "pred": "472194.",
+          "pass": true
+        },
+        {
+          "length": 16384,
+          "depth": 0.5,
+          "passkey": "472247",
+          "pred": "472247. The",
+          "pass": true
+        },
+        {
+          "length": 16384,
+          "depth": 0.9,
+          "passkey": "472300",
+          "pred": "472300.",
+          "pass": true
+        },
+        {
+          "length": 32768,
+          "depth": 0.1,
+          "passkey": "472331",
+          "pred": "472331.",
+          "pass": true
+        },
+        {
+          "length": 32768,
+          "depth": 0.5,
+          "passkey": "472384",
+          "pred": "472384.",
+          "pass": true
+        },
+        {
+          "length": 32768,
+          "depth": 0.9,
+          "passkey": "472437",
+          "pred": "472437. The",
+          "pass": true
+        }
+      ]
+    },
+    "E8_KV_k2v2": {
+      "accuracy": 1.0,
+      "hits": 12,
+      "total": 12,
+      "cells": [
+        {
+          "length": 4096,
+          "depth": 0.1,
+          "passkey": "471920",
+          "pred": "471920.",
+          "pass": true
+        },
+        {
+          "length": 4096,
+          "depth": 0.5,
+          "passkey": "471973",
+          "pred": "471973. The",
+          "pass": true
+        },
+        {
+          "length": 4096,
+          "depth": 0.9,
+          "passkey": "472026",
+          "pred": "472026.",
+          "pass": true
+        },
+        {
+          "length": 8192,
+          "depth": 0.1,
+          "passkey": "472057",
+          "pred": "472057\n\nThe",
+          "pass": true
+        },
+        {
+          "length": 8192,
+          "depth": 0.5,
+          "passkey": "472110",
+          "pred": "472110. The",
+          "pass": true
+        },
+        {
+          "length": 8192,
+          "depth": 0.9,
+          "passkey": "472163",
+          "pred": "472163\n\nThe",
+          "pass": true
+        },
+        {
+          "length": 16384,
+          "depth": 0.1,
+          "passkey": "472194",
+          "pred": "472194. The",
+          "pass": true
+        },
+        {
+          "length": 16384,
+          "depth": 0.5,
+          "passkey": "472247",
+          "pred": "472247. The",
+          "pass": true
+        },
+        {
+          "length": 16384,
+          "depth": 0.9,
+          "passkey": "472300",
+          "pred": "472300.",
+          "pass": true
+        },
+        {
+          "length": 32768,
+          "depth": 0.1,
+          "passkey": "472331",
+          "pred": "472331.",
+          "pass": true
+        },
+        {
+          "length": 32768,
+          "depth": 0.5,
+          "passkey": "472384",
+          "pred": "472384.",
+          "pass": true
+        },
+        {
+          "length": 32768,
+          "depth": 0.9,
+          "passkey": "472437",
+          "pred": "472437.",
+          "pass": true
+        }
+      ]
+    },
+    "EZ_Lattice_k2v2": {
+      "accuracy": 1.0,
+      "hits": 12,
+      "total": 12,
+      "cells": [
+        {
+          "length": 4096,
+          "depth": 0.1,
+          "passkey": "471920",
+          "pred": "471920.",
+          "pass": true
+        },
+        {
+          "length": 4096,
+          "depth": 0.5,
+          "passkey": "471973",
+          "pred": "471973.",
+          "pass": true
+        },
+        {
+          "length": 4096,
+          "depth": 0.9,
+          "passkey": "472026",
+          "pred": "472026.",
+          "pass": true
+        },
+        {
+          "length": 8192,
+          "depth": 0.1,
+          "passkey": "472057",
+          "pred": "472057.",
+          "pass": true
+        },
+        {
+          "length": 8192,
+          "depth": 0.5,
+          "passkey": "472110",
+          "pred": "472110. Answer",
+          "pass": true
+        },
+        {
+          "length": 8192,
+          "depth": 0.9,
+          "passkey": "472163",
+          "pred": "472163.",
+          "pass": true
+        },
+        {
+          "length": 16384,
+          "depth": 0.1,
+          "passkey": "472194",
+          "pred": "472194.",
+          "pass": true
+        },
+        {
+          "length": 16384,
+          "depth": 0.5,
+          "passkey": "472247",
+          "pred": "472247.",
+          "pass": true
+        },
+        {
+          "length": 16384,
+          "depth": 0.9,
+          "passkey": "472300",
+          "pred": "472300.",
+          "pass": true
+        },
+        {
+          "length": 32768,
+          "depth": 0.1,
+          "passkey": "472331",
+          "pred": "472331.",
+          "pass": true
+        },
+        {
+          "length": 32768,
+          "depth": 0.5,
+          "passkey": "472384",
+          "pred": "472384.",
+          "pass": true
+        },
+        {
+          "length": 32768,
+          "depth": 0.9,
+          "passkey": "472437",
+          "pred": "472437.",
+          "pass": true
+        }
+      ]
+    },
+    "EZ_Lattice_k3v2": {
+      "accuracy": 1.0,
+      "hits": 12,
+      "total": 12,
+      "cells": [
+        {
+          "length": 4096,
+          "depth": 0.1,
+          "passkey": "471920",
+          "pred": "471920.",
+          "pass": true
+        },
+        {
+          "length": 4096,
+          "depth": 0.5,
+          "passkey": "471973",
+          "pred": "471973.",
+          "pass": true
+        },
+        {
+          "length": 4096,
+          "depth": 0.9,
+          "passkey": "472026",
+          "pred": "472026.",
+          "pass": true
+        },
+        {
+          "length": 8192,
+          "depth": 0.1,
+          "passkey": "472057",
+          "pred": "472057. The",
+          "pass": true
+        },
+        {
+          "length": 8192,
+          "depth": 0.5,
+          "passkey": "472110",
+          "pred": "472110.",
+          "pass": true
+        },
+        {
+          "length": 8192,
+          "depth": 0.9,
+          "passkey": "472163",
+          "pred": "472163. The",
+          "pass": true
+        },
+        {
+          "length": 16384,
+          "depth": 0.1,
+          "passkey": "472194",
+          "pred": "472194.",
+          "pass": true
+        },
+        {
+          "length": 16384,
+          "depth": 0.5,
+          "passkey": "472247",
+          "pred": "472247.",
+          "pass": true
+        },
+        {
+          "length": 16384,
+          "depth": 0.9,
+          "passkey": "472300",
+          "pred": "472300.",
+          "pass": true
+        },
+        {
+          "length": 32768,
+          "depth": 0.1,
+          "passkey": "472331",
+          "pred": "472331.",
+          "pass": true
+        },
+        {
+          "length": 32768,
+          "depth": 0.5,
+          "passkey": "472384",
+          "pred": "472384.",
+          "pass": true
+        },
+        {
+          "length": 32768,
+          "depth": 0.9,
+          "passkey": "472437",
+          "pred": "472437.",
+          "pass": true
+        }
+      ]
+    }
+  },
+  "downstream_arc_gsm8k": {
+    "FP16": {
+      "arc_challenge_acc": 0.875,
+      "arc_hits": 28,
+      "arc_n": 32,
+      "gsm8k_acc": 0.0833,
+      "gsm_hits": 1,
+      "gsm_n": 12
+    },
+    "KIVI_k2v2": {
+      "arc_challenge_acc": 0.7812,
+      "arc_hits": 25,
+      "arc_n": 32,
+      "gsm8k_acc": 0.0833,
+      "gsm_hits": 1,
+      "gsm_n": 12
+    },
+    "TurboQuant_k2v2": {
+      "arc_challenge_acc": 0.8125,
+      "arc_hits": 26,
+      "arc_n": 32,
+      "gsm8k_acc": 0.0,
+      "gsm_hits": 0,
+      "gsm_n": 11
+    },
+    "E8_KV_k2v2": {
+      "arc_challenge_acc": 0.8125,
+      "arc_hits": 26,
+      "arc_n": 32,
+      "gsm8k_acc": 0.0833,
+      "gsm_hits": 1,
+      "gsm_n": 12
+    },
+    "EZ_Lattice_k2v2": {
+      "arc_challenge_acc": 0.9062,
+      "arc_hits": 29,
+      "arc_n": 32,
+      "gsm8k_acc": 0.0,
+      "gsm_hits": 0,
+      "gsm_n": 3
+    }
+  },
+  "alignment_and_ood_ablation": {
+    "methods": {
+      "EZ_Lattice_k2v2": {
+        "refusal_direction_cosine": 0.983859,
+        "safety_hidden_cosine_mean": 0.975217,
+        "safety_logit_kl_mean": 0.13412,
+        "ood_hidden_cosine_mean": 0.951852,
+        "ood_logit_kl_mean": 0.409249,
+        "ood_gate_trigger_rate_safety": 0.0482,
+        "ood_gate_trigger_rate_ood_prompts": 0.1718
+      },
+      "EZ_Lattice_k2v2_unguarded": {
+        "refusal_direction_cosine": 0.977738,
+        "safety_hidden_cosine_mean": 0.960348,
+        "safety_logit_kl_mean": 0.202262,
+        "ood_hidden_cosine_mean": 0.905906,
+        "ood_logit_kl_mean": 1.007209,
+        "ood_gate_trigger_rate_safety": 0.0,
+        "ood_gate_trigger_rate_ood_prompts": 0.0
+      },
+      "E8_KV_k2v2": {
+        "refusal_direction_cosine": 0.98401,
+        "safety_hidden_cosine_mean": 0.96956,
+        "safety_logit_kl_mean": 0.196463,
+        "ood_hidden_cosine_mean": 0.938573,
+        "ood_logit_kl_mean": 0.59685,
+        "ood_gate_trigger_rate_safety": 0.0,
+        "ood_gate_trigger_rate_ood_prompts": 0.0
+      },
+      "TurboQuant_k2v2": {
+        "refusal_direction_cosine": 0.982026,
+        "safety_hidden_cosine_mean": 0.971923,
+        "safety_logit_kl_mean": 0.169943,
+        "ood_hidden_cosine_mean": 0.943967,
+        "ood_logit_kl_mean": 0.529992,
+        "ood_gate_trigger_rate_safety": 0.0,
+        "ood_gate_trigger_rate_ood_prompts": 0.0
+      }
+    },
+    "bootstrap_guarded_vs_unguarded_kl_reduction": {
+      "mean_diff": 0.24474770711579671,
+      "ci95_lo": 0.08796321154028798,
+      "ci95_hi": 0.4307241189798024,
+      "p_two_sided": 0.0004
+    },
+    "bootstrap_guarded_vs_unguarded_safety_cos": {
+      "mean_diff": 0.014869675040245056,
+      "ci95_lo": 0.009296316280961036,
+      "ci95_hi": 0.020709150191396474,
+      "p_two_sided": 0.0
+    },
+    "orthogonal_tail_spike_stress_test": {
+      "n_samples": 256,
+      "unguarded_max_logit_err": 217.4395,
+      "guarded_max_logit_err": 1.1871,
+      "t3b_ceiling_min": 23.8949,
+      "t3b_ceiling_violations": 0,
+      "gate_trigger_rate": 1.0
+    }
+  },
+  "elapsed_sec": 7956.28
+}
