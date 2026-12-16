@@ -49,6 +49,7 @@ def verify_lean_tower() -> dict[str, Any]:
         REPO_ROOT / "proofs" / "lean" / "EZLatticeAllocation.lean",
         REPO_ROOT / "proofs" / "lean" / "CompositeBandBounds.lean",
         REPO_ROOT / "proofs" / "lean" / "FusedBasisSafety.lean",
+        REPO_ROOT / "proofs" / "lean" / "MetricValueFolding.lean",
     ]
     pos_summary: dict[str, Any] = {}
     total_theorems_audited = 0
@@ -99,13 +100,13 @@ def verify_lean_tower() -> dict[str, Any]:
         total_theorems_audited += len(axiom_lines)
         pos_summary[pf.name] = {"rc": 0, "audited_theorems": len(axiom_lines)}
 
-    if total_theorems_audited < 29:
-        raise RuntimeError(f"Expected >= 29 audited Lean theorems, found {total_theorems_audited}")
+    if total_theorems_audited < 39:
+        raise RuntimeError(f"Expected >= 39 audited Lean theorems, found {total_theorems_audited}")
 
     neg_dir = REPO_ROOT / "proofs" / "lean" / "neg"
     neg_files = sorted(neg_dir.glob("*.lean"))
-    if len(neg_files) < 9:
-        raise RuntimeError(f"Expected >= 9 failing negative controls, found {len(neg_files)}")
+    if len(neg_files) < 14:
+        raise RuntimeError(f"Expected >= 14 failing negative controls, found {len(neg_files)}")
     neg_summary: dict[str, int] = {}
     for nf in neg_files:
         proc = subprocess.run(
@@ -149,7 +150,10 @@ def verify_symbolic_z3() -> dict[str, Any]:
     data = json.loads(proc.stdout)
     if not data.get("all_passed"):
         raise RuntimeError("Z3/SymPy certificate returned all_passed != True")
-    return {"all_passed": True, "ez_convexity": data["ez_convexity"]}
+    v2_mf = data.get("v2_metric_folding", {})
+    if v2_mf.get("z3_tikhonov_zero_blowup_unsat") != "unsat" or v2_mf.get("sympy_e8_basis_det") != 1:
+        raise RuntimeError(f"v2 metric folding symbolic cert failed: {v2_mf}")
+    return {"all_passed": True, "ez_convexity": data["ez_convexity"], "v2_metric_folding": v2_mf}
 
 
 def verify_cuda_zero_includes() -> dict[str, Any]:

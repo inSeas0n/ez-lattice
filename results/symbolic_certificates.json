@@ -1,5 +1,5 @@
 {
-  "schema_version": "ez_lattice_symbolic_cert_v1",
+  "schema_version": "ez_lattice_symbolic_cert_v2",
   "ez_convexity": {
     "sympy_d2_factor_exact": true,
     "z3_ez_strict_convex_decreasing": "unsat",
@@ -152,6 +152,13 @@
         }
       ]
     }
+  },
+  "v2_metric_folding": {
+    "z3_tikhonov_zero_blowup_unsat": "unsat",
+    "z3_neg_tikhonov_blowup_sat": "sat",
+    "z3_paged_metadata_floor_unsat": "unsat",
+    "sympy_e8_basis_det": 1,
+    "sympy_nv_e8_q4_cosets": 65536
   },
   "all_passed": true
 }

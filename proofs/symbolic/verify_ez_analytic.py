@@ -245,13 +245,76 @@ def compute_metadata_exact_lower_hull(band_dim: int = 128) -> dict[str, Any]:
     return out
 
 
+def verify_v2_metric_folding_z3_sympy() -> dict[str, Any]:
+    """Certify EZ-Lattice v2.0 Tikhonov zero-blowup metric folding, paged metadata floor, and E8 basis."""
+    # 1. Z3 QF_NRA UNSAT: For g1, g2 >= 0, lam > 0, e1, e2 in R:
+    #    (g1/(g1+lam))*e1^2 + (g2/(g2+lam))*e2^2 <= e1^2 + e2^2 (never blows up!)
+    g1, g2, lam, e1, e2 = z3.Reals("g1 g2 lam e1 e2")
+    s1 = z3.Solver()
+    s1.add(g1 >= 0, g2 >= 0, lam > 0)
+    # Negate: g1/(g1+lam)*e1^2 + g2/(g2+lam)*e2^2 > e1^2 + e2^2
+    # Clear positive denominator (g1+lam)*(g2+lam):
+    lhs = g1 * (g2 + lam) * e1 * e1 + g2 * (g1 + lam) * e2 * e2
+    rhs = (g1 + lam) * (g2 + lam) * (e1 * e1 + e2 * e2)
+    s1.add(lhs > rhs)
+    r_tikhonov = s1.check()
+    assert r_tikhonov == z3.unsat, f"Tikhonov zero-blowup failed: {r_tikhonov}"
+
+    # 2. Z3 SAT negative control: negative damping (lam < 0, g1 + lam > 0) CAN blow up!
+    s2 = z3.Solver()
+    s2.add(g1 >= 1, lam < 0, g1 + lam > 0, e1 == 1)
+    s2.add(g1 * e1 * e1 > (g1 + lam) * e1 * e1)
+    r_neg_tik = s2.check()
+    assert r_neg_tik == z3.sat, f"Negative Tikhonov control failed: {r_neg_tik}"
+
+    # 3. Z3 QF_NRA UNSAT: Paged T-token shared scale strictly lowers metadata floor for T > 1, D > 0
+    T_tok, D_dim, b_sc = z3.Reals("T_tok D_dim b_sc")
+    s3 = z3.Solver()
+    s3.add(T_tok > 1, D_dim > 0, b_sc > 0)
+    s3.add(b_sc / (T_tok * D_dim) >= b_sc / D_dim)
+    r_paged = s3.check()
+    assert r_paged == z3.unsat, f"Paged metadata floor proof failed: {r_paged}"
+
+    # 4. SymPy exact unimodular E8 generator matrix det(B) = 1 and 2-bit coset count 4^8 = 65536
+    b_rows = []
+    for r in range(8):
+        row: list[Any] = [sp.Integer(0)] * 8
+        if r == 0:
+            row[0] = sp.Integer(2)
+            row[1] = sp.Integer(-1)
+        elif r < 6:
+            row[r] = sp.Integer(1)
+            row[r + 1] = sp.Integer(-1)
+        elif r == 6:
+            row[6] = sp.Integer(1)
+        row[7] = sp.Rational(1, 2)
+        b_rows.append(row)
+    B_mat = sp.Matrix(b_rows)
+    det_B = sp.simplify(B_mat.det())
+    assert det_B == 1, f"E8 basis det mismatch: {det_B}"
+    # Verify all 8 columns of B_mat satisfy E8 integrality (2*col integral, same parity, sum(2*col)%4==0)
+    for col_idx in range(8):
+        col2 = [int(2 * B_mat[r, col_idx]) for r in range(8)]
+        assert len({c & 1 for c in col2}) == 1, f"E8 parity fail col {col_idx}"
+        assert sum(col2) % 4 == 0, f"E8 sum fail col {col_idx}"
+
+    return {
+        "z3_tikhonov_zero_blowup_unsat": str(r_tikhonov),
+        "z3_neg_tikhonov_blowup_sat": str(r_neg_tik),
+        "z3_paged_metadata_floor_unsat": str(r_paged),
+        "sympy_e8_basis_det": int(det_B),
+        "sympy_nv_e8_q4_cosets": 4**8,
+    }
+
+
 def run_all_symbolic_certificates(write_json: bool = True) -> dict[str, Any]:
     cert = {
-        "schema_version": "ez_lattice_symbolic_cert_v1",
+        "schema_version": "ez_lattice_symbolic_cert_v2",
         "ez_convexity": verify_ez_convexity_sympy_z3(),
         "schur_horn_and_ood": verify_schur_horn_and_ood_z3(),
         "voronoi_covering_ratios": verify_voronoi_covering_ratios_sympy(),
         "metadata_exact_lower_hull": compute_metadata_exact_lower_hull(),
+        "v2_metric_folding": verify_v2_metric_folding_z3_sympy(),
         "all_passed": True,
     }
     if write_json:
@@ -272,6 +335,11 @@ def test_symbolic_certificates() -> None:
     assert cert["schur_horn_and_ood"]["z3_schur_horn_amgm_unsat"] == "unsat"
     assert cert["schur_horn_and_ood"]["z3_ood_logit_ceiling_unsat"] == "unsat"
     assert cert["schur_horn_and_ood"]["z3_ood_unguarded_neg_sat"] == "sat"
+    assert cert["v2_metric_folding"]["z3_tikhonov_zero_blowup_unsat"] == "unsat"
+    assert cert["v2_metric_folding"]["z3_neg_tikhonov_blowup_sat"] == "sat"
+    assert cert["v2_metric_folding"]["z3_paged_metadata_floor_unsat"] == "unsat"
+    assert cert["v2_metric_folding"]["sympy_e8_basis_det"] == 1
+    assert cert["v2_metric_folding"]["sympy_nv_e8_q4_cosets"] == 65536
 
 
 if __name__ == "__main__":
