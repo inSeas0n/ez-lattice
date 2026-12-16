@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check LF line endings and whitespace
+        run: git diff --check
+      - name: Install elan and Lean 4.37.0
+        run: |
+          curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain leanprover/lean4:v4.37.0
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+      - name: Sync Python 3.14 environment
+        run: uv sync --python 3.14
+      - name: Build and run C++20 cross-ISA parity tests
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DEZ_LATTICE_BUILD_TESTS=ON -DEZ_LATTICE_BUILD_PYTHON=OFF -DEZ_LATTICE_SIMD_ISA=AVX512
+          cmake --build build -j
+          if grep -qw avx512f /proc/cpuinfo && grep -qw avx512bw /proc/cpuinfo && grep -qw avx512vl /proc/cpuinfo && grep -qw avx512vbmi /proc/cpuinfo && grep -qw gfni /proc/cpuinfo; then
+            ctest --test-dir build --output-on-failure -V
+          else
+            echo "Runner lacks AVX-512+GFNI+VBMI; running cpp_scalar and cpp_avx2 parity (cpp_avx512 compile-verified)"
+            ctest --test-dir build -E cpp_avx512 --output-on-failure -V
+          fi
+      - name: Lint, typecheck, and pytest
+        env:
+          CUDA_VISIBLE_DEVICES: "-1"
+        run: |
+          uv run --no-sync ruff format --check .
+          uv run --no-sync ruff check .
+          uv run --no-sync ty check --python-platform linux .
+          uv run --no-sync pytest -q
+      - name: Run master read-only verifier (Lean + neg + Z3 + holdouts + results + SHA256 + dirty=0)
+        env:
+          CUDA_VISIBLE_DEVICES: "-1"
+          OMP_NUM_THREADS: "1"
+          OPENBLAS_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+        run: uv run --no-sync python scripts/verify_all.py --check-clean-git

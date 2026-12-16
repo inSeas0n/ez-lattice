@@ -1,4 +1,4 @@
-\documentclass[10.5pt]{article}
+\documentclass[10pt]{article}
 
 \usepackage{jdendres-report}
 \usepackage{tikz}
@@ -78,7 +78,7 @@ Figure~\ref{fig:arch} illustrates the end-to-end EZ-Lattice architecture spannin
   \node[anchor=west, font=\sffamily\footnotesize\bfseries, text=AnthroClay] at (0.25, 1.6) {ONLINE PROGRESSIVE RETRIEVAL (AVX-512+GFNI+VBMI / CUDA \texttt{sm\_89}) \& GUARDED KV DECODE};
 
   \node[draw=AnthroClay, fill=white, rounded corners=3pt, minimum width=3.2cm, minimum height=1.15cm, align=center] (s1) at (1.9, 0.65) {\textbf{Stage 1: Primary Slab}\\Top-$r$ + High-Rate Bands\\Tile-32 SoA + UCB$_1$};
-  \node[draw=AnthroClay, fill=white, rounded corners=3pt, minimum width=3.0cm, minimum height=1.15cm, align=center] (prune) at (5.75, 0.65) {\textbf{Covering-Bound Gate}\\$\mathrm{UCB}_1 < \tau_k \Rightarrow$ Prune\\(GIST: $99.83\%$ pruned)};
+  \node[draw=AnthroClay, fill=white, rounded corners=3pt, minimum width=3.0cm, minimum height=1.15cm, align=center] (prune) at (5.75, 0.65) {\textbf{Covering-Bound Gate}\\$\mathrm{UCB}_1 < \tau_k \Rightarrow$ Prune\\(GIST: $99.93\%$ pruned)};
   \node[draw=GRBlueDeep, fill=white, rounded corners=3pt, minimum width=3.2cm, minimum height=1.15cm, align=center] (s2) at (9.6, 0.65) {\textbf{Stage 2: Secondary Slab}\\GFNI $\mathcal{G}_{24}$ / $\Lambda_{24}$ / $E_8$\\Refined UCB$_2$ + Rerank};
   \node[draw=GRRed, fill=white, rounded corners=3pt, minimum width=3.4cm, minimum height=1.15cm, align=center] (ood) at (13.6, 0.65) {\textbf{KV OOD Tail Guard}\\$\|z_{\mathrm{tail}}\|_2^2 = \|x\|_2^2 - \|P_{\mathrm{EZ}}x\|_2^2$\\If $>\tau_{\mathrm{OOD}}$: INT8 Tail};
 

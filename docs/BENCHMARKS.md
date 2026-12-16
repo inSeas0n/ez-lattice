@@ -1,0 +1,92 @@
+# EZ-Lattice Empirical Benchmarks & Honest Regime Boundaries
+
+All measurements below are backed directly by tracked JSON artifacts in [`results/`](../results/) and audited against sealed blind holdout manifests (`results/holdout_manifests/INDEX.json`) by `scripts/verify_all.py`. Hardware: AMD Ryzen 7 9800X3D (AVX-512+GFNI+VBMI, cold-L3) and NVIDIA RTX 4070 Ti SUPER (`sm_89`, peak VRAM strictly `<= 10.07 GiB < 12 GiB` cap).
+
+## 1. Phase 0 — Metadata-Exact Sealed-Holdout Spectral Falsification (`0 B` GPU)
+
+Authoritative artifact: [`results/phase0_falsification.json`](../results/phase0_falsification.json). Every comparison matches **exact end-to-end bytes per vector** (payload + per-block bits + float16 band scales).
+
+| Dataset / Workload | Dim `D` | Eff. Rank `r_eff` | LW `α_LW` | `1.0 bpd` SQNR Gain | `1.0 bpd` MSE Cut | `2.0 bpd` SQNR Gain |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Blind `N(0, I)` Control (768d)** | 768 | 768.0 | `1.0000` | **`+0.00465 dB`** | `0.11%` | `+0.00048 dB` |
+| **Blind `N(0, I)` Control (128d)** | 128 | 128.0 | `1.0000` | `-0.00132 dB` | `-0.03%` | `-0.00283 dB` |
+| **GIST-1M Global** | 960 | 5.45 | `5.9e-5` | **`+13.65 dB`** (`+43.64` IP) | **`-95.7%`** | **`+13.27 dB`** |
+| **GIST-1M IVF-1024 Residual** | 960 | 240.7 | `0.0091` | **`+6.12 dB`** | `-75.6%` | **`+5.42 dB`** |
+| **Hippo RAG Global (`embeddinggemma-2`)** | 768 | 13.17 | `1.4e-4` | **`+9.30 dB`** | **`-88.3%`** | **`+11.44 dB`** |
+| **Hippo RAG IVF-64 Residual** | 768 | 320.9 | `0.0273` | **`+4.65 dB`** | `-65.7%` | **`+6.51 dB`** |
+| **OpenAI-1536d Global** | 1536 | 388.6 | `0.0046` | **`+4.84 dB`** (`+12.01` IP) | **`-67.2%`** | **`+4.09 dB`** |
+| **OpenAI-1536d IVF-256 Residual** | 1536 | — | — | **`+3.90 dB`** | — | **`+3.23 dB`** |
+| **ColBERT-96d Real Tokens** | 96 | — | — | **`+6.63 dB`** | **`-78.3%`** | **`+4.60 dB`** |
+| **Qwen2.5-1.5B Live Post-RoPE Keys** | 128 | 1.0–22.2 | — | **`+4.21` to `+32.97 dB`** | — | `+7.41..+44.87` QW-IP |
+| **Qwen2.5-1.5B Live Value Cache** | 128 | 25.2–82.7 | — | **`+0.01` to `+1.60 dB`** | — | `0` regressions (CV gate) |
+
+## 2. Suite A — Bare-Metal CPU ANNS, MaxSim & CapCover (`0 B` GPU, `n_boot = 5,000`)
+
+Authoritative artifact: [`results/suite_a_cpu_results.json`](../results/suite_a_cpu_results.json). All EZ-Lattice, Cone-RaBitQ, E8Q-FS, RaBitQ, and TurboQuant configurations use **`0 B` codebook RAM** and exact matched bytes/vector.
+
+| Dataset & Rate | Bytes | Method | Direct R@10 | Rerank-100 | 8T Cold-L3 QPS | Stage-1 Prune | SW CapCover FPR (FNR) |
+| :--- | :---: | :--- | :---: | :---: | :---: | :---: | :---: |
+| **GIST-1M `0.50b`** | 62 B | **EZ-Lattice** | **`0.972`** (`+17.0 pp`, `p<1e-4`) | `1.000` | **`3,081.5`** (`2.95×`) | **`99.92%`** (`97.1%` CS) | **`0.31%`** (`0.0000`) |
+| | 62 B | Cone-RaBitQ (`G24`) | `0.802` | `1.000` | `1,045.5` | `91.70%` (`0.0%` CS) | `38.9%` exact CS |
+| **GIST-1M `0.75b`** | 92 B | **EZ-Lattice** | **`0.983`** (`+12.3 pp`, `p<1e-4`) | `1.000` | **`2,888.8`** (`2.94×`) | **`99.93%`** (`98.5%` CS) | **`0.26%`** (`0.0000`) |
+| **GIST-1M `1.00b`** | 122 B | **EZ-Lattice** | **`0.982`** (`+11.0 pp`, `p<1e-4`) | `1.000` | **`2,507.1`** (`1.95×`) | **`99.93%`** (`99.2%` CS) | **`0.25%`** (`0.0000`) |
+| | 122 B | E8Q-FS / TurboQuant | `0.881` / `0.889` | `1.000` | `1,045.8` / — | `99.33%` (`0.0%` CS) | — |
+| | 122 B | OPQ (`983 KB` RAM) / EZPQ | `0.478` / `0.173` | `0.979` / `0.692` | — | — | — |
+| **Hippo-768d `0.50b`** | 50 B | **EZ-Lattice** | **`0.446`** (`+26.7 pp`, `p<1e-4`) | **`0.925`** | **`441.8`** | `6.57%` | **`47.2%`** (`0.0016`) |
+| **Hippo-768d `0.75b`** | 74 B | **EZ-Lattice** | **`0.499`** (`+23.8 pp`, `p<1e-4`) | **`0.951`** | **`434.8`** | `11.20%` | **`46.9%`** (`0.0016`) |
+| **Hippo-768d `1.00b`** | 98 B | **EZ-Lattice** | **`0.476`** (`+10.8 pp`, `p<1e-4`) | **`0.942`** | `431.5` | `14.67%` | **`48.3%`** (`0.0011`) |
+| | 98 B | E8Q-FS / EZPQ / TurboQuant | `0.406` / `0.444` / `0.370` | `0.872` / `0.887` / `0.835` | `412.6` / — / — | `17.75%` | — |
+| **OpenAI-1536d `0.50b`** | 98 B | **EZ-Lattice** | **`0.761`** (`+7.5 pp`, `p<1e-4`) | **`1.000`** | **`1,370.4`** (`2.84×`) | **`98.58%`** | **`2.81%`** (`0.0056`) |
+| **OpenAI-1536d `0.75b`** | 146 B | **EZ-Lattice** | **`0.805`** (`+5.6 pp`, `p<1e-4`) | `1.000` | **`1,383.4`** (`2.52×`) | **`99.37%`** | **`2.55%`** (`0.0015`) |
+| **OpenAI-1536d `1.00b`** | 194 B | **EZ-Lattice** | **`0.828`** (`+2.2 pp`, `p=0.006`) | `1.000` | **`1,591.3`** (`2.00×`) | `98.84%` | **`2.48%`** (`0.0008`) |
+| | 194 B | Cone-RaBitQ / E8Q-FS / EZPQ | `0.806` / `0.804` / `0.761` | `1.000` | `794.8` / `626.3` / — | `98.95%` | — |
+| **T2I-200K `1.00b` (Biorth.)** | 27 B | **EZ-Lattice (Centered)** | `0.369` (`+0.8 pp`, `p=0.588`) | `0.845` | **`1,278.0`** (`1.19×`) | `28.97%` | **`11.8%`** (`0.0105`) |
+| | 27 B | E8Q-FS (Iso) | `0.361` | `0.852` | `1,074.0` | `57.88%` | — |
+| **ColBERT-96d SiftMax** | 14 B | **EZ-Lattice** | `1.000` (`exact` & `SW`) | `1.000` | `33.0` (1T, 14.4K tok) | — | — |
+
+## 3. Phase 2A — Zero-`#include` CUDA `sm_89` ANNS & Fused GQA KV Decode
+
+Authoritative artifact: [`results/phase2_cuda_sm89_results.json`](../results/phase2_cuda_sm89_results.json) (RTX 4070 Ti SUPER, peak `10.07 GiB`).
+
+- **100K Cross-ISA Parity:** `0` bit mismatches (`max_abs_diff = 0.0`) across `100,003` vectors × `9` codecs vs. C++20 reference.
+- **Cold-L2 1M GPU ANNS:** EZ Primary Slab (`12 × 24d`) hits **`3.312 Bv/s` (`3,312.4 QPS`, `0.302 ms`)** vs. `1.047 Bv/s` (`1,046.7 QPS`, `0.955 ms`) isotropic (**`3.16×`**).
+- **Compile-Time-Specialized GQA-Fused Zero-LUT Split-K KV Decode (`11.91×` KV Compression, `43 B` vs. `512 B`):**
+  - Exact FP32 parity: **`6.52e-9`** (`28Q/4KV, D=128`) and **`7.68e-9`** (`32Q/32KV, D=64`).
+  - Cold-L2 vs. native PyTorch BF16 SDPA (`28Q/4KV, D=128`): **`1.64×`** at `B=32, S=2K` (`170.0` vs. `278.2 us`), **`1.52×`** at `B=8, S=8K` (`204.6` vs. `310.3 us`), **`1.46×`** at `B=1, S=32K` (`128.0` vs. `187.3 us`), **`1.38×`** at `B=32, S=32K` (`2,448.4` vs. `3,371.0 us`).
+- **Live End-to-End GPU-Resident Autoregressive Decode (`tok/s`):**
+  - `Qwen/Qwen2.5-3B` (`16Q/2KV, D=128`): **`42.1` vs. `30.1 tok/s` (`1.40×`)** at `B=1, S=8K`; **`192.1` vs. `152.7 tok/s` (`1.26×`)** at `B=4, S=8K`; **`363.5` vs. `337.4 tok/s` (`1.08×`, `-2.15 GiB`)** at `B=8, S=8K`; sustains **`524.4 tok/s`** at `B=16, S=16K` (`7.70 GiB`) where BF16 OOMs `12 GiB`.
+  - `HuggingFaceTB/SmolLM2-1.7B` (`32Q/32KV, D=64`): **`413.4` vs. `360.5 tok/s` (`1.15×`, `-5.22 GiB`)** at `B=8, S=4K`; sustains **`853.3 tok/s`** at `B=16, S=4K` (`6.01 GiB`) where BF16 OOMs `12 GiB`.
+
+## 4. Suite B — Cross-Architecture Long-Context LLM KV Evaluation (`0` Overlaps)
+
+### A. `Qwen/Qwen2.5-7B-Instruct` (`7:1` GQA, `D=128`, Peak `8.97 GiB` VRAM)
+
+Authoritative artifact: [`results/suite_b_kv_qwen7b_results.json`](../results/suite_b_kv_qwen7b_results.json).
+
+| Method | Eff. Bytes | WT2 512 | WT2 2K | WT2 4K | WT2 8K | Val 2K | 4K–32K NIAH | ARC-C (100 Q) | GSM8K 512-tok (32 Q) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| FP16 | 512.0 B | 7.307 | 5.061 | 5.099 | 5.929 | 4.852 | 100% (12/12) | 93.0% | 75.0% (24/32) |
+| **EZ-Lattice `k3v2`** | **81.91 B** | **7.439** | **5.630** | **6.011** | **6.848** | **5.132** | **100% (12/12)** | — | — |
+| TurboQuant `k3v2` | 84.00 B | 7.892 | 5.754 | 5.957 | 6.826 | 5.252 | — | — | — |
+| **EZ-Lattice `k2v2`** | **67.48 B** | **7.875** | **5.780** | **6.248** | **7.122** | **5.250** | **100% (12/12)** | **89.0%** | **78.1% (25/32)** |
+| TurboQuant `k2v2` | 68.00 B | 8.657 | 6.456 | 6.743 | 7.621 | 5.581 | 100% (12/12) | 86.0% | 65.6% (21/32) |
+| E8-KV `k2v2` | 68.00 B | 8.660 | 6.501 | 6.770 | 7.680 | 5.540 | 100% (12/12) | 85.0% | 59.4% (19/32) |
+| KIVI `k2v2` | 80.00 B | 9.154 | 6.941 | 7.352 | 8.565 | 5.782 | 50% (6/12) | 86.0% | 56.2% (18/32) |
+| **EZ-Lattice `1.5b`** | **52.62 B** | **8.623** | **6.864** | **7.304** | **8.267** | 5.793 | — | — | — |
+| RaBitQ-KV / SQuat | 68 / 80 B | 10.21 / 14.10 | 11.60 / 13.69 | 13.20 / 14.63 | 16.89 / 18.21 | 8.43 / 8.57 | — | — | — |
+
+- **Alignment & OOD Guard (`n_boot = 5,000`):** Guarded `EZ_Lattice_k2v2` cuts OOD logit KL by **`-59.4%`** vs. unguarded (`0.4092` vs. `1.0072`; combined KL reduction `p = 0.0004`), beats `TurboQuant` (`0.5300`) and `E8_KV` (`0.5969`), achieves highest safety hidden-state cosine (`0.9752`, `p < 1e-4` vs. unguarded `0.9603`), and records **`0 / 256` Theorem T3b violations** (`1.19` vs. `217.44` unguarded max logit error — **`183.2×`** reduction).
+
+### B. `HuggingFaceTB/SmolLM2-1.7B` (`llama`, Zero `k_proj` Bias, `32:32` MHA, `D=64`, Peak `6.57 GiB`)
+
+Authoritative artifact: [`results/suite_b_kv_smollm2_1p7b_results.json`](../results/suite_b_kv_smollm2_1p7b_results.json).
+
+- **`EZ_Lattice_k2v2` (`34.72 B < 36.00 B`):** Beats `E8_KV`, `TurboQuant`, `KIVI`, `SQuat`, and `RaBitQ_KV` across all 5 PPLs (`WT2 512..8K = 10.440 / 8.617 / 9.684 / 11.188`, `Val 2K = 7.214`), achieves highest refusal-direction cosine (**`0.9855`** vs. `0.9648` `E8_KV` / `0.9613` `TurboQuant`, `p < 1e-4` vs. unguarded), lowest safety KL (`0.0367`), and **`0 / 256` Theorem T3b violations** (`0.82` vs. `142.81` unguarded).
+- **`EZ_Lattice_k3v2` (`43.11 B < 44.00 B`):** Beats `TurboQuant_k3v2` across all four WT2 lengths (`9.068 / 7.153 / 8.463 / 9.719`) and achieves **`100.0%` (`12/12`) `1K–7.7K` NIAH**.
+
+## 5. Honest Regime Boundaries (Where EZ-Lattice Does Not Beat Isotropic or Learned PQ)
+
+1. **Isotropic Null Regime (`N(0, I)`):** Spectral splitting provides zero theoretical advantage; Ledoit-Wolf shrinkage (`α_LW = 1.0000`) plus CV collapses cleanly to a uniform lattice (`<= 0.0047 dB` drift).
+2. **Near-Isotropic Cross-Modal Embeddings (`Text2Image-200K`, `r_eff = 121–160`):** Centered biorthogonal recall (`0.369` vs. `0.361` isotropic, `p = 0.588`) is statistically tied; uncentered biorthogonal whitening actually *hurts* Top-10 ranking by `-9.6 pp` by amplifying the cross-modal mean offset before centering restores `+10.4 pp`.
+3. **High-RAM Learned Centroids (`OPQ` on Hippo-768d / OpenAI-1536d `1.00b`):** When `786 KB–1.57 MB` of learned k-means codebook RAM and multi-second training are acceptable without deterministic covering bounds, `OPQ` retains `+2.35 pp` (OpenAI) to `+18.9 pp` (Hippo) higher direct Recall@10 (though on highly skewed GIST-1M `1.00b`, `OPQ` collapses to `0.478` vs. EZ-Lattice `0.982`).
+4. **Small-Dimension Metadata Floor (`D = 64..128` flat Value layers):** Splitting a band adds a `16`-bit scale (`16/D` bpd), requiring `>= 0.75 dB` (`D=128`) or `1.50 dB` (`D=64`) spectral gain to pay back metadata; our CV gate prevents regressions on flat Value layers.
