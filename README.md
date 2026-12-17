@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://github.com/inSeas0n/ez-lattice/releases"><img src="https://img.shields.io/badge/Version-v2.0.0-1a73e8?style=flat-square" alt="Version v2.0.0"></a>
-  <a href="https://doi.org/10.5281/zenodo.25270857"><img src="https://img.shields.io/badge/Concept_DOI-10.5281%2Fzenodo.25270857-1a73e8?style=flat-square" alt="Zenodo Concept DOI"></a>
+  <a href="https://doi.org/10.5281/zenodo.25325788"><img src="https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25325788-1a73e8?style=flat-square" alt="Zenodo DOI v2.0.0"></a>
   <a href="https://github.com/inSeas0n/ez-lattice/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/inSeas0n/ez-lattice/ci.yml?branch=main&style=flat-square&label=CI" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT_%2F_CC0--1.0-188038?style=flat-square" alt="Licenses: MIT and CC0-1.0"></a>
   <a href="https://jordanendres.com/ez-lattice"><img src="https://img.shields.io/badge/Explorer-jordanendres.com-7472fe?style=flat-square" alt="Interactive Explorer"></a>
@@ -63,7 +63,7 @@ tectonic -X compile --only-cached paper/ez_lattice_frontier.tex
 
 - **Architecture, Kernels & Formal Proofs:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Offline Ledoit–Wolf + metadata-exact EZ DP, v2.0 Honest-Kill Value ablation (on-chip FWHT + bijective `NV-E8` + `UE5M3`), whole-pair RoPE + `R_m·μ_k` separation, Split-Slab C++20 & 16 zero-spill `sm_89` kernels + pre-bound host launchers, Pythagorean OOD guard, all 43 Lean 4.37.0 theorems, and 16/16 failing negative controls.
 - **Full Benchmarks & Honest Boundaries:** [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) — Phase 0 falsification, Suite A CPU (GIST-1M, Hippo-768d, OpenAI-1536d, Text2Image-200K near-isotropic boundary, ColBERT-96d SiftMax), Phase 2A & v2.0 native `sm_89` Cold-L2 + 6/6 live `tok/s` sweep, deepened Suite B (`Qwen2.5-7B-Instruct` & `SmolLM2-1.7B`), and apples-to-apples mean-centered (`R_m·μ_k`) baseline ablations.
-- **Technical Monograph & Machine Index:** [`paper/ez_lattice_frontier.tex`](paper/ez_lattice_frontier.tex) · [15-Page Monograph PDF](https://jordanendres.com/papers/ez-lattice.pdf) · [Interactive Explorer](https://jordanendres.com/ez-lattice) · [`llms.txt`](llms.txt) · [`AGENTS.md`](AGENTS.md) · [`SHA256SUMS.txt`](SHA256SUMS.txt) · Concept DOI [`10.5281/zenodo.25270857`](https://doi.org/10.5281/zenodo.25270857) (v1.0.0 archive: `10.5281/zenodo.25270858`).
+- **Technical Monograph & Machine Index:** [`paper/ez_lattice_frontier.tex`](paper/ez_lattice_frontier.tex) · [15-Page Monograph PDF](https://jordanendres.com/papers/ez-lattice.pdf) · [Interactive Explorer](https://jordanendres.com/ez-lattice) · [`llms.txt`](llms.txt) · [`AGENTS.md`](AGENTS.md) · [`SHA256SUMS.txt`](SHA256SUMS.txt) · DOI [`10.5281/zenodo.25325788`](https://doi.org/10.5281/zenodo.25325788) (Concept: `10.5281/zenodo.25270857` · v1.0.0: `10.5281/zenodo.25270858`).
 
 <details>
 <summary>BibTeX Citation (EZ-Lattice v2.0.0)</summary>
@@ -76,8 +76,8 @@ tectonic -X compile --only-cached paper/ez_lattice_frontier.tex
   month        = dec,
   version      = {2.0.0},
   publisher    = {Zenodo},
-  doi          = {10.5281/zenodo.25270857},
-  url          = {https://doi.org/10.5281/zenodo.25270857}
+  doi          = {10.5281/zenodo.25325788},
+  url          = {https://doi.org/10.5281/zenodo.25325788}
 }
 ```
 
