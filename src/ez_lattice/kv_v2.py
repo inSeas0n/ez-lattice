@@ -67,9 +67,9 @@ def encode_ue5m3_scale_np(s: np.ndarray) -> np.ndarray:
     over = e_code >= 31
     normal = (~under) & (~over)
     out[over] = np.uint8(0xFF)
-    out[normal] = ((e_code[normal].astype(np.uint32) << 3) | mant_adj[normal].astype(np.uint32)).astype(
-        np.uint8
-    )
+    out[normal] = (
+        (e_code[normal].astype(np.uint32) << 3) | mant_adj[normal].astype(np.uint32)
+    ).astype(np.uint8)
     return out
 
 
@@ -250,7 +250,9 @@ class ValueFoldBasis:
     mode: str
 
 
-def compute_gqa_wo_metric(wo_layer: np.ndarray, kv_head: int, gqa: int, head_dim: int) -> np.ndarray:
+def compute_gqa_wo_metric(
+    wo_layer: np.ndarray, kv_head: int, gqa: int, head_dim: int
+) -> np.ndarray:
     """Compute exact GQA group metric G_h = sum_{q in group(h)} W_{O,q}^T W_{O,q} in float64."""
     g_mat = np.zeros((head_dim, head_dim), dtype=np.float64)
     for g in range(gqa):
@@ -365,7 +367,9 @@ def compute_v2_kv_bytes_per_tok(
     k_tail_dim = head_dim - (k_top_r + k_nve8_dim + k_e8q_dim + k_nr16_dim)
     v_tail_dim = head_dim - (v_top_r + v_nve8_dim + v_e8q_dim)
     if k_tail_dim < 0 or v_tail_dim < 0:
-        raise ValueError(f"Band widths exceed head_dim={head_dim}: k_tail={k_tail_dim}, v_tail={v_tail_dim}")
+        raise ValueError(
+            f"Band widths exceed head_dim={head_dim}: k_tail={k_tail_dim}, v_tail={v_tail_dim}"
+        )
 
     if scale_mode == "fp16":
         scale_bits = 16.0
@@ -379,9 +383,7 @@ def compute_v2_kv_bytes_per_tok(
     k_bands = int(k_top_r > 0) + int(k_nve8_dim > 0) + int(k_e8q_dim > 0) + int(k_nr16_dim > 0)
     v_bands = int(v_top_r > 0) + int(v_nve8_dim > 0) + int(v_e8q_dim > 0)
 
-    k_payload_bits = (
-        k_top_r * k_top_bits + k_nve8_dim * 2 + k_e8q_dim * 1 + (k_nr16_dim // 2)
-    )
+    k_payload_bits = k_top_r * k_top_bits + k_nve8_dim * 2 + k_e8q_dim * 1 + (k_nr16_dim // 2)
     v_payload_bits = v_top_r * v_top_bits + v_nve8_dim * 2 + v_e8q_dim * 1
     k_meta_bits = k_bands * scale_bits + (1.0 if k_tail_dim > 0 else 0.0)  # 1-bit OOD flag
     v_meta_bits = v_bands * scale_bits
@@ -423,9 +425,7 @@ def quantize_top_scalar_sym_np(
         amax = np.max(np.abs(xf), axis=-1, keepdims=True).clip(1e-6)
         sc = amax.astype(np.float16).astype(np.float32)
 
-    q = np.clip(np.floor(xf / sc * np.float32(qmax) + np.float32(0.5)), -qmax, qmax).astype(
-        np.int8
-    )
+    q = np.clip(np.floor(xf / sc * np.float32(qmax) + np.float32(0.5)), -qmax, qmax).astype(np.int8)
     x_hat = q.astype(np.float32) * (sc / np.float32(qmax))
     return q, sc, x_hat
 

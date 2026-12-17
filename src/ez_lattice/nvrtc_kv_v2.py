@@ -291,7 +291,9 @@ class GqaDecodeLauncherV2:
             self._n_splits1,
             self._inv_sqrt_d,
         ]
-        self._arr1 = (ctypes.c_void_p * len(self._args1))(*[ctypes.addressof(a) for a in self._args1])
+        self._arr1 = (ctypes.c_void_p * len(self._args1))(
+            *[ctypes.addressof(a) for a in self._args1]
+        )
 
         self._args2: list[Any] = [
             ctypes.c_uint64(p_max_ptr),
@@ -303,7 +305,9 @@ class GqaDecodeLauncherV2:
             self._n_splits2,
             ctypes.c_uint32(1 if spec.v_apply_fwht else 0),
         ]
-        self._arr2 = (ctypes.c_void_p * len(self._args2))(*[ctypes.addressof(a) for a in self._args2])
+        self._arr2 = (ctypes.c_void_p * len(self._args2))(
+            *[ctypes.addressof(a) for a in self._args2]
+        )
 
     def launch(
         self,

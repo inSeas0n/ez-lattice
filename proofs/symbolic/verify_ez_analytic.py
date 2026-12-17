@@ -319,7 +319,9 @@ def verify_v2_metric_folding_z3_sympy() -> dict[str, Any]:
     norm_rot = (ma * ct - mb * st) ** 2 + (mb * ct + ma * st) ** 2
     s4.add(z3.Or(lhs_shift != rhs_shift, norm_rot != ma * ma + mb * mb))
     r_rope_shift = s4.check()
-    assert r_rope_shift == z3.unsat, f"Theorem T4e RoPE shift/norm invariance failed: {r_rope_shift}"
+    assert r_rope_shift == z3.unsat, (
+        f"Theorem T4e RoPE shift/norm invariance failed: {r_rope_shift}"
+    )
 
     # 6. SymPy exact proof: Theorem T4f — On-chip FWHT Value invariance (H8 * (a*H8*v1 + b*H8*v2) == a*v1 + b*v2)
     h2 = sp.Matrix([[1, 1], [1, -1]])
@@ -328,7 +330,9 @@ def verify_v2_metric_folding_z3_sympy() -> dict[str, Any]:
     a_s, b_s = sp.symbols("a_s b_s", real=True)
     v1_s = sp.Matrix(sp.symbols("v1_0:8", real=True))
     v2_s = sp.Matrix(sp.symbols("v2_0:8", real=True))
-    fwht_diff = sp.simplify(h8 * (a_s * (h8 * v1_s) + b_s * (h8 * v2_s)) - (a_s * v1_s + b_s * v2_s))
+    fwht_diff = sp.simplify(
+        h8 * (a_s * (h8 * v1_s) + b_s * (h8 * v2_s)) - (a_s * v1_s + b_s * v2_s)
+    )
     assert fwht_diff == sp.zeros(8, 1), f"Theorem T4f FWHT invariance failed: {fwht_diff}"
 
     return {

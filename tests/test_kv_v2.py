@@ -45,7 +45,9 @@ def test_gqa_offline_fold_exactness() -> None:
         v_tokens = x @ wv_h.T  # (32, hd)
         cov_v = (v_tokens.T @ v_tokens) / 32.0
         g_mat = compute_gqa_wo_metric(wo, hi, gqa, hd)
-        fb = fit_value_fold_basis(cov_v, g_mat, mode="tikhonov_metric", lam_rel=0.05, band_widths=(8, 8))
+        fb = fit_value_fold_basis(
+            cov_v, g_mat, mode="tikhonov_metric", lam_rel=0.05, band_widths=(8, 8)
+        )
 
         wv_fold = fb.a_fold @ wv_h
         z_tokens = x @ wv_fold.T  # (32, hd)
@@ -154,7 +156,9 @@ def test_rope_mean_separation_left_pad_and_fwht_invariance() -> None:
     t_pos, p_pad = 317, 19
 
     # Linearity of RoPE mean separation
-    assert np.max(np.abs(_rot(k_pre, t_pos) - _rot(mu_k, t_pos) - _rot(k_pre - mu_k, t_pos))) < 1e-12
+    assert (
+        np.max(np.abs(_rot(k_pre, t_pos) - _rot(mu_k, t_pos) - _rot(k_pre - mu_k, t_pos))) < 1e-12
+    )
     # Whole-pair norm invariance
     r_k = _rot(k_pre - mu_k, t_pos)
     pair_norm_pre = (k_pre[:half] - mu_k[:half]) ** 2 + (k_pre[half:] - mu_k[half:]) ** 2
@@ -203,7 +207,9 @@ def test_prebound_ctypes_launchers_exact_arg_layout() -> None:
         extra: Any,
     ) -> int:
         # Read raw address list from ctypes pointer array
-        calls.append((int(fn.value or 0), (gx, gy, gz, bx, by, bz, smem, stream), [int(p or 0) for p in arr]))
+        calls.append(
+            (int(fn.value or 0), (gx, gy, gz, bx, by, bz, smem, stream), [int(p or 0) for p in arr])
+        )
         return 0
 
     fake_bridge: Any = SimpleNamespace(
@@ -214,11 +220,21 @@ def test_prebound_ctypes_launchers_exact_arg_layout() -> None:
         _nv_e8_lut_u32=_FakeTensor(0x9000),
     )
     buf_keys = [
-        "k_top_i8", "k_top_sc_f16", "k_top_sc_u8",
-        "k_2b_u16", "k_2b_sc_f16", "k_2b_sc_u8",
-        "k_e8q_u8", "k_e8q_sc_f16", "k_e8q_sc_u8",
-        "k_ood_flag", "k_tail_fb_i8", "k_tail_sc_f16",
-        "v_2b_u16", "v_2b_sc_f16", "v_2b_sc_u8",
+        "k_top_i8",
+        "k_top_sc_f16",
+        "k_top_sc_u8",
+        "k_2b_u16",
+        "k_2b_sc_f16",
+        "k_2b_sc_u8",
+        "k_e8q_u8",
+        "k_e8q_sc_f16",
+        "k_e8q_sc_u8",
+        "k_ood_flag",
+        "k_tail_fb_i8",
+        "k_tail_sc_f16",
+        "v_2b_u16",
+        "v_2b_sc_f16",
+        "v_2b_sc_u8",
     ]
     bufs = {k: _FakeTensor(0x2000 + i * 16) for i, k in enumerate(buf_keys)}
     spec = KVv2ScheduleSpec(128, 16, 4, 6, 8, 0, scale_mode=1, codec_mode=0, v_apply_fwht=True)
@@ -277,4 +293,3 @@ def test_prebound_ctypes_launchers_exact_arg_layout() -> None:
     assert len(calls) == 6
     assert calls[-2][0] == 0x1003
     assert calls[-1][0] == 0x1002
-

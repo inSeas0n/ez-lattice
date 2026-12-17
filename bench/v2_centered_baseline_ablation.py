@@ -99,7 +99,9 @@ def quantize_nve8_ue5m3_gpu(x_f32: torch.Tensor, bridge: NvrtcKVv2Bridge) -> tor
     out_codes = torch.empty((n_blk,), dtype=torch.uint16, device=x_f32.device)
     out_pts = torch.empty((n_blk, 8), dtype=torch.float32, device=x_f32.device)
     stream = int(torch.cuda.current_stream(x_f32.device).cuda_stream)
-    bridge.launch_nv_e8_roundtrip(xn_blk, out_codes, out_pts, beta=DEFAULT_NV_E8_BETA, stream_ptr=stream)
+    bridge.launch_nv_e8_roundtrip(
+        xn_blk, out_codes, out_pts, beta=DEFAULT_NV_E8_BETA, stream_ptr=stream
+    )
     pts = out_pts.reshape(orig_shape)
     num = torch.sum(x_f32 * pts, dim=-1, keepdim=True)
     den = torch.sum(pts * pts, dim=-1, keepdim=True).clamp_min(1e-8)
@@ -113,7 +115,9 @@ def verify_nve8_ue5m3_gpu_parity(bridge: NvrtcKVv2Bridge, dev: torch.device) -> 
     rng = np.random.default_rng(20261217)
     out: dict[str, float] = {}
     for d in (128, 64):
-        x_np = rng.standard_normal((256, d)).astype(np.float32) * rng.uniform(0.05, 8.0, size=(256, 1)).astype(np.float32)
+        x_np = rng.standard_normal((256, d)).astype(np.float32) * rng.uniform(
+            0.05, 8.0, size=(256, 1)
+        ).astype(np.float32)
         _, _, ref_np = quantize_band_nv_e8_np(x_np, beta=DEFAULT_NV_E8_BETA, scale_mode="ue5m3")
         got_t = quantize_nve8_ue5m3_gpu(torch.from_numpy(x_np).to(dev), bridge)
         torch.cuda.synchronize()
@@ -176,7 +180,9 @@ class _MeanCenteredBaselineCache(DynamicCache):
         assert self.cur_pos_ids is not None, "cur_pos_ids must be set before forward()"
         k_f = key_states.to(self.dev).float()
         v_f = value_states.to(self.dev).float()
-        r_mu = _apply_rope_to_mu(self.mu_k_pre_layers[layer_idx], self.cur_pos_ids, self.rope_cos, self.rope_sin)
+        r_mu = _apply_rope_to_mu(
+            self.mu_k_pre_layers[layer_idx], self.cur_pos_ids, self.rope_cos, self.rope_sin
+        )
         k_res = k_f - r_mu
 
         h = self.h_rot
@@ -198,7 +204,9 @@ def _paired_summary(a: np.ndarray, b: np.ndarray) -> dict[str, Any]:
     return {
         "diff_pp": round(float((a.mean() - b.mean()) * 100.0), 2),
         "mcnemar_p": round(mcnemar_exact_p(a, b), 6),
-        "bootstrap_95ci": paired_bootstrap_ci(a.astype(np.float64), b.astype(np.float64), n_boot=5000),
+        "bootstrap_95ci": paired_bootstrap_ci(
+            a.astype(np.float64), b.astype(np.float64), n_boot=5000
+        ),
         "n_a_only": int(np.sum((a == 1) & (b == 0))),
         "n_b_only": int(np.sum((a == 0) & (b == 1))),
     }
@@ -240,7 +248,9 @@ def run_model_centered_ablation(
     n_kv = int(model.config.num_key_value_heads)
     hd = int(getattr(model.config, "head_dim", model.config.hidden_size // n_q))
 
-    cos_full, sin_full, rcos, rsin, pcos, psin, scos_t, ssin_t = build_rope_kernel_tables(model, 10240, dev)
+    cos_full, sin_full, rcos, rsin, pcos, psin, scos_t, ssin_t = build_rope_kernel_tables(
+        model, 10240, dev
+    )
 
     wt_ids, holdout_texts = load_wikitext2_tokens(tok, max_tokens=16384)
     ds_val = load_dataset(
@@ -268,7 +278,9 @@ def run_model_centered_ablation(
     p_ez_k_primary = _build_pair_p_ez_k_layers(pair_stats["perm_qk"], spec_primary, dev)
     v1_basis = calibrate_kv_bases(model, cal_seqs, max_cal_seqs=8, cal_len=256)
     h_iso_gpu = v1_basis.h_iso.to(dev).float().contiguous()
-    h_fwht_gpu = torch.from_numpy(orthogonal_band_equalizer(hd).astype(np.float32)).to(dev).contiguous()
+    h_fwht_gpu = (
+        torch.from_numpy(orthogonal_band_equalizer(hd).astype(np.float32)).to(dev).contiguous()
+    )
 
     # Exact byte budgets per token per KV head
     bytes_map = {
@@ -288,7 +300,9 @@ def run_model_centered_ablation(
     }
 
     # ---- Helper: WT2 sink=0 PPL for Centered Baselines ----
-    def eval_centered_wt2(method: str, ctx_lens: list[int], token_source: torch.Tensor | None = None) -> dict[str, float]:
+    def eval_centered_wt2(
+        method: str, ctx_lens: list[int], token_source: torch.Tensor | None = None
+    ) -> dict[str, float]:
         src = wt_ids if token_source is None else token_source
         h_rot = h_iso_gpu if method == "TurboQuant_k2v2_centered" else h_fwht_gpu
         res_ppl: dict[str, float] = {}
@@ -305,7 +319,9 @@ def run_model_centered_ablation(
                     tgt = ids[:, pos + 1 : end + 1].to(emb_dev)
                     pos_ids = torch.arange(pos, end, device=emb_dev).unsqueeze(0)
                     cache.cur_pos_ids = pos_ids
-                    out = model(input_ids=inp, position_ids=pos_ids, past_key_values=cache, use_cache=True)
+                    out = model(
+                        input_ids=inp, position_ids=pos_ids, past_key_values=cache, use_cache=True
+                    )
                     logits = out.logits.float()
                     nll += float(
                         torch.nn.functional.cross_entropy(
@@ -321,7 +337,9 @@ def run_model_centered_ablation(
         return res_ppl
 
     # ---- Helper: WT2 sink=0 PPL for EZ-v2.0 native sm_89 ----
-    def eval_ez_wt2(ctx_lens: list[int], token_source: torch.Tensor | None = None) -> dict[str, float]:
+    def eval_ez_wt2(
+        ctx_lens: list[int], token_source: torch.Tensor | None = None
+    ) -> dict[str, float]:
         prev_impl = model.config._attn_implementation
         src = wt_ids if token_source is None else token_source
         res_ppl: dict[str, float] = {}
@@ -329,27 +347,54 @@ def run_model_centered_ablation(
             for cl in ctx_lens:
                 ids = src[:, :cl]
                 ez_cache = NativeSM89PagedKVCacheV2(
-                    bridge, spec_primary, n_l, n_kv, 1, cl + 32,
-                    p_ez_k_primary, mu_k_layers, None,
-                    rcos, rsin, pcos, psin, scos_t, ssin_t, e8_cb_t, dev, sink_keep=0,
+                    bridge,
+                    spec_primary,
+                    n_l,
+                    n_kv,
+                    1,
+                    cl + 32,
+                    p_ez_k_primary,
+                    mu_k_layers,
+                    None,
+                    rcos,
+                    rsin,
+                    pcos,
+                    psin,
+                    scos_t,
+                    ssin_t,
+                    e8_cb_t,
+                    dev,
+                    sink_keep=0,
                 )
 
                 def _make_p_attn(cache_ref: NativeSM89PagedKVCacheV2) -> Any:
                     def _p_attn(
-                        module: Any, query: torch.Tensor, key_t: torch.Tensor, value_t: torch.Tensor,
-                        attention_mask: Any, scaling: float, **kwargs: Any,
+                        module: Any,
+                        query: torch.Tensor,
+                        key_t: torch.Tensor,
+                        value_t: torch.Tensor,
+                        attention_mask: Any,
+                        scaling: float,
+                        **kwargs: Any,
                     ) -> tuple[torch.Tensor, None]:
                         li = int(module.layer_idx)
                         s_tot = cache_ref.append_native_sm89(key_t, value_t, li)
                         l_q = int(query.shape[2])
                         if l_q == 1:
-                            return cache_ref.decode_native_sm89(query, li, scaling, return_bshd=True), None
+                            return cache_ref.decode_native_sm89(
+                                query, li, scaling, return_bshd=True
+                            ), None
                         k_dq, v_dq = cache_ref.dequantize_prefix_for_prefill(li, s_tot)
                         q_gpu = query.to(device=cache_ref.device, dtype=k_dq.dtype)
                         q_idx = torch.arange(s_tot - l_q, s_tot, device=cache_ref.device)[:, None]
                         k_idx = torch.arange(s_tot, device=cache_ref.device)[None, :]
                         out_h = torch.nn.functional.scaled_dot_product_attention(
-                            q_gpu, k_dq, v_dq, attn_mask=(k_idx <= q_idx), scale=scaling, enable_gqa=(n_q != n_kv)
+                            q_gpu,
+                            k_dq,
+                            v_dq,
+                            attn_mask=(k_idx <= q_idx),
+                            scale=scaling,
+                            enable_gqa=(n_q != n_kv),
                         ).to(device=query.device, dtype=query.dtype)
                         return out_h.transpose(1, 2).contiguous(), None
 
@@ -370,7 +415,9 @@ def run_model_centered_ablation(
                             logits = out.logits.float()
                             nll += float(
                                 torch.nn.functional.cross_entropy(
-                                    logits.reshape(-1, logits.shape[-1]), tgt.reshape(-1), reduction="sum"
+                                    logits.reshape(-1, logits.shape[-1]),
+                                    tgt.reshape(-1),
+                                    reduction="sum",
                                 ).item()
                             )
                             ntok += int(tgt.numel())
@@ -413,7 +460,11 @@ def run_model_centered_ablation(
                 gen_ids = [next_tok]
                 cur_pos = pos_ids[:, -1:] + 1
                 cur_mask = torch.cat(
-                    [attn_mask, torch.ones((in_ids.shape[0], 1), dtype=attn_mask.dtype, device=emb_dev)], dim=1
+                    [
+                        attn_mask,
+                        torch.ones((in_ids.shape[0], 1), dtype=attn_mask.dtype, device=emb_dev),
+                    ],
+                    dim=1,
                 )
                 finished = next_tok.squeeze(-1) == tok.eos_token_id
                 for _ in range(max_new_tokens - 1):
@@ -432,11 +483,17 @@ def run_model_centered_ablation(
                     gen_ids.append(next_tok)
                     cur_pos = cur_pos + 1
                     cur_mask = torch.cat(
-                        [cur_mask, torch.ones((in_ids.shape[0], 1), dtype=attn_mask.dtype, device=emb_dev)], dim=1
+                        [
+                            cur_mask,
+                            torch.ones((in_ids.shape[0], 1), dtype=attn_mask.dtype, device=emb_dev),
+                        ],
+                        dim=1,
                     )
                     finished = finished | (next_tok.squeeze(-1) == tok.eos_token_id)
             cat_ids = torch.cat(gen_ids, dim=1).cpu().tolist()
-            outputs.extend(str(tok.decode(row_ids, skip_special_tokens=True)) for row_ids in cat_ids)
+            outputs.extend(
+                str(tok.decode(row_ids, skip_special_tokens=True)) for row_ids in cat_ids
+            )
             del cache
             gc.collect()
             torch.cuda.empty_cache()
@@ -462,32 +519,64 @@ def run_model_centered_ablation(
                 bsz, s_p = in_ids.shape
                 pad_lens = [int((attn_mask[bi] == 0).sum().item()) for bi in range(bsz)]
                 ez_cache = NativeSM89PagedKVCacheV2(
-                    bridge, spec_primary, n_l, n_kv, bsz, s_p + max_new_tokens + 16,
-                    p_ez_k_primary, mu_k_layers, None,
-                    rcos, rsin, pcos, psin, scos_t, ssin_t, e8_cb_t, dev,
-                    sink_keep=0, pad_lens=pad_lens, fast_bf16_q_proj=False,
+                    bridge,
+                    spec_primary,
+                    n_l,
+                    n_kv,
+                    bsz,
+                    s_p + max_new_tokens + 16,
+                    p_ez_k_primary,
+                    mu_k_layers,
+                    None,
+                    rcos,
+                    rsin,
+                    pcos,
+                    psin,
+                    scos_t,
+                    ssin_t,
+                    e8_cb_t,
+                    dev,
+                    sink_keep=0,
+                    pad_lens=pad_lens,
+                    fast_bf16_q_proj=False,
                 )
 
                 def _make_g_attn(cache_ref: NativeSM89PagedKVCacheV2, p_lens: list[int]) -> Any:
                     def _g_attn(
-                        module: Any, query: torch.Tensor, key_t: torch.Tensor, value_t: torch.Tensor,
-                        attention_mask: Any, scaling: float, **kwargs: Any,
+                        module: Any,
+                        query: torch.Tensor,
+                        key_t: torch.Tensor,
+                        value_t: torch.Tensor,
+                        attention_mask: Any,
+                        scaling: float,
+                        **kwargs: Any,
                     ) -> tuple[torch.Tensor, None]:
                         li = int(module.layer_idx)
                         s_tot = cache_ref.append_native_sm89(key_t, value_t, li)
                         l_q = int(query.shape[2])
                         if l_q == 1:
-                            return cache_ref.decode_native_sm89(query, li, scaling, return_bshd=True), None
+                            return cache_ref.decode_native_sm89(
+                                query, li, scaling, return_bshd=True
+                            ), None
                         k_dq, v_dq = cache_ref.dequantize_prefix_for_prefill(li, s_tot)
                         q_gpu = query.to(device=cache_ref.device, dtype=k_dq.dtype)
-                        q_idx = torch.arange(s_tot - l_q, s_tot, device=cache_ref.device)[None, None, :, None]
+                        q_idx = torch.arange(s_tot - l_q, s_tot, device=cache_ref.device)[
+                            None, None, :, None
+                        ]
                         k_idx = torch.arange(s_tot, device=cache_ref.device)[None, None, None, :]
                         c_mask = k_idx <= q_idx
                         if any(p_lens):
-                            so_b = torch.tensor(p_lens, device=cache_ref.device)[:, None, None, None]
+                            so_b = torch.tensor(p_lens, device=cache_ref.device)[
+                                :, None, None, None
+                            ]
                             c_mask = (c_mask & (k_idx >= so_b)) | (k_idx == q_idx)
                         out_h = torch.nn.functional.scaled_dot_product_attention(
-                            q_gpu, k_dq, v_dq, attn_mask=c_mask, scale=scaling, enable_gqa=(n_q != n_kv)
+                            q_gpu,
+                            k_dq,
+                            v_dq,
+                            attn_mask=c_mask,
+                            scale=scaling,
+                            enable_gqa=(n_q != n_kv),
                         ).to(device=query.device, dtype=query.dtype)
                         return out_h.transpose(1, 2).contiguous(), None
 
@@ -527,7 +616,9 @@ def run_model_centered_ablation(
                             cur_pos = cur_pos + 1
                             finished = finished | (next_tok.squeeze(-1) == tok.eos_token_id)
                     cat_ids = torch.cat(gen_ids, dim=1).cpu().tolist()
-                    outputs.extend(str(tok.decode(row_ids, skip_special_tokens=True)) for row_ids in cat_ids)
+                    outputs.extend(
+                        str(tok.decode(row_ids, skip_special_tokens=True)) for row_ids in cat_ids
+                    )
                 finally:
                     ALL_ATTENTION_FUNCTIONS.pop("ez_v2_native", None)
                     del ez_cache
@@ -633,7 +724,9 @@ def run_model_centered_ablation(
                 arr[idx] = 1 if pred == gsm_gold[idx] else 0
             return arr
 
-        c_tq = _score_gsm(generate_centered(gsm_prompts, "TurboQuant_k2v2_centered", 512, 16, "GSM8K"))
+        c_tq = _score_gsm(
+            generate_centered(gsm_prompts, "TurboQuant_k2v2_centered", 512, 16, "GSM8K")
+        )
         c_e8 = _score_gsm(generate_centered(gsm_prompts, "E8_KV_k2v2_centered", 512, 16, "GSM8K"))
         c_ez = _score_gsm(generate_ez_native(gsm_prompts, 512, 16, "GSM8K"))
         gsm_res = {
@@ -677,7 +770,9 @@ def run_model_centered_ablation(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="EZ-Lattice v2.0 Apples-to-Apples Centered Baseline Ablation")
+    parser = argparse.ArgumentParser(
+        description="EZ-Lattice v2.0 Apples-to-Apples Centered Baseline Ablation"
+    )
     parser.add_argument("--gsm8k-n", type=int, default=128)
     parser.add_argument("--arc-n", type=int, default=200)
     parser.add_argument("--qwen7b-max-mib", type=str, default="10200MiB")
@@ -739,7 +834,9 @@ def main() -> None:
     }
     out_p = ROOT / "results" / "v2_centered_baseline_ablation.json"
     out_p.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
-    print(f"\nCENTERED BASELINE ABLATION COMPLETE ({report['elapsed_sec']}s) -> {out_p}", flush=True)
+    print(
+        f"\nCENTERED BASELINE ABLATION COMPLETE ({report['elapsed_sec']}s) -> {out_p}", flush=True
+    )
 
 
 if __name__ == "__main__":

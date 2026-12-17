@@ -63,11 +63,17 @@ def quantize_e8q_x2_ue5m3_torch(
     return c_comb * alpha
 
 
-def build_rope_tables(model: Any, max_pos: int, dev: torch.device) -> tuple[torch.Tensor, torch.Tensor]:
+def build_rope_tables(
+    model: Any, max_pos: int, dev: torch.device
+) -> tuple[torch.Tensor, torch.Tensor]:
     """Extract exact model RoPE cos/sin tables [max_pos, head_dim] in float32."""
     rotary = model.model.rotary_emb
     pos = torch.arange(max_pos, device=dev).unsqueeze(0)
-    hd = int(getattr(model.config, "head_dim", model.config.hidden_size // model.config.num_attention_heads))
+    hd = int(
+        getattr(
+            model.config, "head_dim", model.config.hidden_size // model.config.num_attention_heads
+        )
+    )
     dummy = torch.zeros((1, max_pos, hd), dtype=torch.float32, device=dev)
     with torch.no_grad():
         cos, sin = rotary(dummy, pos)
@@ -109,7 +115,10 @@ def calibrate_rope_pair_stats(
 
         return _hook
 
-    hooks = [model.model.layers[li].self_attn.q_proj.register_forward_hook(_make_q_hook(li)) for li in range(n_l)]
+    hooks = [
+        model.model.layers[li].self_attn.q_proj.register_forward_hook(_make_q_hook(li))
+        for li in range(n_l)
+    ]
 
     # Pass 1: Pre-RoPE mean mu_k_pre + Q pair energy
     k_pre_sum = np.zeros((n_l, n_kv, hd), dtype=np.float64)
@@ -204,8 +213,16 @@ def calibrate_rope_pair_stats(
                     buf_qk[li][hi].extend(torch.linalg.norm(tqk, dim=-1).cpu().tolist())
             del out, pkv
     for li in range(n_l):
-        tau_k.append(torch.tensor([float(np.percentile(buf_k[li][hi], 99.5)) for hi in range(n_kv)], device=dev))
-        tau_qk.append(torch.tensor([float(np.percentile(buf_qk[li][hi], 99.5)) for hi in range(n_kv)], device=dev))
+        tau_k.append(
+            torch.tensor(
+                [float(np.percentile(buf_k[li][hi], 99.5)) for hi in range(n_kv)], device=dev
+            )
+        )
+        tau_qk.append(
+            torch.tensor(
+                [float(np.percentile(buf_qk[li][hi], 99.5)) for hi in range(n_kv)], device=dev
+            )
+        )
 
     return {
         "mu_k_pre": mu_t,
@@ -214,10 +231,16 @@ def calibrate_rope_pair_stats(
         "tau_k": tau_k,
         "tau_qk": tau_qk,
         "k_pair_var_aniso_ratio": round(
-            float(np.median(k_pair_var.max(axis=-1) / np.maximum(k_pair_var.min(axis=-1), 1e-12))), 2
+            float(np.median(k_pair_var.max(axis=-1) / np.maximum(k_pair_var.min(axis=-1), 1e-12))),
+            2,
         ),
         "qk_pair_score_aniso_ratio": round(
-            float(np.median(qk_pair_score.max(axis=-1) / np.maximum(qk_pair_score.min(axis=-1), 1e-12))), 2
+            float(
+                np.median(
+                    qk_pair_score.max(axis=-1) / np.maximum(qk_pair_score.min(axis=-1), 1e-12)
+                )
+            ),
+            2,
         ),
     }
 
@@ -238,7 +261,11 @@ def eval_model_phase05(model_name: str, dev: torch.device) -> dict[str, Any]:
     )
     model.eval()
     emb_dev = next(model.model.embed_tokens.parameters()).device
-    hd = int(getattr(model.config, "head_dim", model.config.hidden_size // model.config.num_attention_heads))
+    hd = int(
+        getattr(
+            model.config, "head_dim", model.config.hidden_size // model.config.num_attention_heads
+        )
+    )
     cb_e8 = torch.from_numpy(get_e8_spherical_256().astype(np.float32)).to(dev)
     h_eq = {
         w: torch.from_numpy(orthogonal_band_equalizer(w).astype(np.float32)).to(dev)
@@ -246,7 +273,9 @@ def eval_model_phase05(model_name: str, dev: torch.device) -> dict[str, Any]:
     }
 
     wt_ids, holdout_texts = load_wikitext2_tokens(tok, max_tokens=8192)
-    cal_seqs, decontam = build_decontaminated_calibration_texts(tok, holdout_texts, n_seqs=32, seq_len=512)
+    cal_seqs, decontam = build_decontaminated_calibration_texts(
+        tok, holdout_texts, n_seqs=32, seq_len=512
+    )
     cos_tab, sin_tab = build_rope_tables(model, 8256, dev)
     stats = calibrate_rope_pair_stats(model, cal_seqs, cos_tab, sin_tab, dev)
     print(
@@ -312,7 +341,12 @@ def eval_model_phase05(model_name: str, dev: torch.device) -> dict[str, Any]:
             return quantize_e8q_x2_ue5m3_torch(x, cb_e8)
 
         def update(
-            self, key_states: torch.Tensor, value_states: torch.Tensor, layer_idx: int, *args: Any, **kw: Any
+            self,
+            key_states: torch.Tensor,
+            value_states: torch.Tensor,
+            layer_idx: int,
+            *args: Any,
+            **kw: Any,
         ) -> tuple[torch.Tensor, torch.Tensor]:
             prev_len = int(self.get_seq_length(layer_idx))
             s_new = int(key_states.shape[2])
@@ -349,7 +383,9 @@ def eval_model_phase05(model_name: str, dev: torch.device) -> dict[str, Any]:
                 zp_hat = torch.zeros_like(zp)
                 off = 0
                 if r_top > 0:
-                    zp_hat[..., off : off + r_top] = quantize_top_sym_v2_torch(zp[..., off : off + r_top], 4, "ue5m3")
+                    zp_hat[..., off : off + r_top] = quantize_top_sym_v2_torch(
+                        zp[..., off : off + r_top], 4, "ue5m3"
+                    )
                     off += r_top
                 if r_b2 > 0:
                     hb = h_eq[r_b2]
@@ -358,7 +394,8 @@ def eval_model_phase05(model_name: str, dev: torch.device) -> dict[str, Any]:
                 if r_b1 > 0:
                     hb = h_eq[r_b1]
                     zp_hat[..., off : off + r_b1] = (
-                        quantize_e8q_1b_v2_torch(zp[..., off : off + r_b1] @ hb.T, cb_e8, "ue5m3") @ hb
+                        quantize_e8q_1b_v2_torch(zp[..., off : off + r_b1] @ hb.T, cb_e8, "ue5m3")
+                        @ hb
                     )
                     off += r_b1
                 if r_tail > 0:
@@ -372,7 +409,9 @@ def eval_model_phase05(model_name: str, dev: torch.device) -> dict[str, Any]:
                     self.ood_rates.append(float(ood_mask.float().mean().item()))
                     if ood_mask.any():
                         fb = quantize_scalar_sym_torch(tail, bits=8)
-                        zp_hat[..., off:] = torch.where(ood_mask.unsqueeze(-1), fb, zp_hat[..., off:])
+                        zp_hat[..., off:] = torch.where(
+                            ood_mask.unsqueeze(-1), fb, zp_hat[..., off:]
+                        )
                 r_hat = torch.empty_like(r_post)
                 r_hat.scatter_(-1, idx, zp_hat)
                 k_hat = r_hat + rm_mu
@@ -382,8 +421,12 @@ def eval_model_phase05(model_name: str, dev: torch.device) -> dict[str, Any]:
             v_hat = self._q2(v_body @ hv.T) @ hv
 
             if sink_now > 0:
-                k_out = torch.cat([key_states[:, :, :sink_now, :], k_hat.to(device=orig_dev, dtype=dt)], dim=2)
-                v_out = torch.cat([value_states[:, :, :sink_now, :], v_hat.to(device=orig_dev, dtype=dt)], dim=2)
+                k_out = torch.cat(
+                    [key_states[:, :, :sink_now, :], k_hat.to(device=orig_dev, dtype=dt)], dim=2
+                )
+                v_out = torch.cat(
+                    [value_states[:, :, :sink_now, :], v_hat.to(device=orig_dev, dtype=dt)], dim=2
+                )
             else:
                 k_out = k_hat.to(device=orig_dev, dtype=dt)
                 v_out = v_hat.to(device=orig_dev, dtype=dt)
@@ -424,7 +467,9 @@ def eval_model_phase05(model_name: str, dev: torch.device) -> dict[str, Any]:
                     del out, logits
             row[f"ctx_{cl}"] = round(float(np.exp(nll / max(ntok, 1))), 4)
             if cl == 8192:
-                row["ood_rate_8k"] = round(float(np.mean(cache.ood_rates)) if cache.ood_rates else 0.0, 5)
+                row["ood_rate_8k"] = round(
+                    float(np.mean(cache.ood_rates)) if cache.ood_rates else 0.0, 5
+                )
             del cache
             torch.cuda.empty_cache()
         results[cname] = row

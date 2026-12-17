@@ -308,7 +308,9 @@ def verify_empirical_results() -> dict[str, Any]:
         if int(q7["decontamination_overlaps"]) != 0:
             raise RuntimeError("v2 Phase-0.5 Qwen-7B decontamination overlap != 0")
         if float(q7["peak_vram_allocated_mib"]) > 12288.0:
-            raise RuntimeError(f"v2 Phase-0.5 Qwen-7B VRAM > 12 GiB: {q7['peak_vram_allocated_mib']}")
+            raise RuntimeError(
+                f"v2 Phase-0.5 Qwen-7B VRAM > 12 GiB: {q7['peak_vram_allocated_mib']}"
+            )
         out["v2_phase05_rope_pair_gate"] = {
             "qwen7b_fullD_64B_8k_s0": q7["candidates"]["pair_qk_fullD_64B_nve8__sink0"]["ctx_8192"],
             "qwen7b_fullD_64B_8k_s4": q7["candidates"]["pair_qk_fullD_64B_nve8__sink4"]["ctx_8192"],
@@ -339,7 +341,9 @@ def verify_empirical_results() -> dict[str, Any]:
                 "d64_g1_nve8_bias_fp32_max_abs_err",
             ):
                 if float(fp_par[k]) > 1e-5:
-                    raise RuntimeError(f"v2.0 fast-path launcher FP32 parity failed ({k}): {fp_par[k]}")
+                    raise RuntimeError(
+                        f"v2.0 fast-path launcher FP32 parity failed ({k}): {fp_par[k]}"
+                    )
         for live_key in ("live_end2end_tok_s_qwen3b", "live_end2end_tok_s_smollm2"):
             for cfg_name, cfg_val in vsb[live_key]["configs"].items():
                 if not cfg_val.get("bf16_oom_12gib"):

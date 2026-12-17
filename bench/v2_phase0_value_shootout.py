@@ -118,7 +118,9 @@ def quantize_nv_e8_bijective_torch(
         rms = torch.empty((*xf.shape[:-1], 1), dtype=torch.float32, device=dev)
         for p0 in range(0, s_len, page_size):
             p1 = min(s_len, p0 + page_size)
-            r = torch.sqrt((xf[..., p0:p1, :] ** 2).mean(dim=(-2, -1), keepdim=True)).clamp_min(1e-6)
+            r = torch.sqrt((xf[..., p0:p1, :] ** 2).mean(dim=(-2, -1), keepdim=True)).clamp_min(
+                1e-6
+            )
             rms[..., p0:p1, :] = r
     else:
         rms = torch.sqrt((xf**2).mean(dim=-1, keepdim=True)).clamp_min(1e-6)
@@ -414,12 +416,48 @@ def run_model_phase0_shootout(model_name: str, dev: torch.device) -> dict[str, A
             h_iso_t = torch.from_numpy(h_iso_np.astype(np.float32)).to(dev)
 
             # Isotropic baselines
-            _record_err("v1_turboquant_lm2_iso", v_t, quantize_lloyd_max_torch(v_t @ h_iso_t.T, bits=2) @ h_iso_t, gm, sig)
-            _record_err("v1_nv_e8_buggy_iso", v_t, quantize_nv_e8_torch(v_t @ h_iso_t.T, q_scale=4.0, beta=1.0) @ h_iso_t, gm, sig)
-            _record_err("v2_e8q_x2_iso", v_t, quantize_e8q_x2_torch(v_t @ h_iso_t.T, cb_e8_t) @ h_iso_t, gm, sig)
-            _record_err("v2_nv_e8_bijective_iso_fp16", v_t, quantize_nv_e8_bijective_torch(v_t @ h_iso_t.T, "fp16") @ h_iso_t, gm, sig)
-            _record_err("v2_nv_e8_bijective_iso_ue5m3", v_t, quantize_nv_e8_bijective_torch(v_t @ h_iso_t.T, "ue5m3") @ h_iso_t, gm, sig)
-            _record_err("v2_nv_e8_bijective_iso_page16", v_t, quantize_nv_e8_bijective_torch(v_t @ h_iso_t.T, "page16_fp16") @ h_iso_t, gm, sig)
+            _record_err(
+                "v1_turboquant_lm2_iso",
+                v_t,
+                quantize_lloyd_max_torch(v_t @ h_iso_t.T, bits=2) @ h_iso_t,
+                gm,
+                sig,
+            )
+            _record_err(
+                "v1_nv_e8_buggy_iso",
+                v_t,
+                quantize_nv_e8_torch(v_t @ h_iso_t.T, q_scale=4.0, beta=1.0) @ h_iso_t,
+                gm,
+                sig,
+            )
+            _record_err(
+                "v2_e8q_x2_iso",
+                v_t,
+                quantize_e8q_x2_torch(v_t @ h_iso_t.T, cb_e8_t) @ h_iso_t,
+                gm,
+                sig,
+            )
+            _record_err(
+                "v2_nv_e8_bijective_iso_fp16",
+                v_t,
+                quantize_nv_e8_bijective_torch(v_t @ h_iso_t.T, "fp16") @ h_iso_t,
+                gm,
+                sig,
+            )
+            _record_err(
+                "v2_nv_e8_bijective_iso_ue5m3",
+                v_t,
+                quantize_nv_e8_bijective_torch(v_t @ h_iso_t.T, "ue5m3") @ h_iso_t,
+                gm,
+                sig,
+            )
+            _record_err(
+                "v2_nv_e8_bijective_iso_page16",
+                v_t,
+                quantize_nv_e8_bijective_torch(v_t @ h_iso_t.T, "page16_fp16") @ h_iso_t,
+                gm,
+                sig,
+            )
 
             # Anisotropic Value folding candidates
             for cname, mode, lam_rel, bands, smode in (
@@ -428,7 +466,13 @@ def run_model_phase0_shootout(model_name: str, dev: torch.device) -> dict[str, A
                 ("v2_tikhonov_001_split_ue5m3", "tikhonov_metric", 0.01, v_bands_ue5, "ue5m3"),
                 ("v2_tikhonov_005_split_ue5m3", "tikhonov_metric", 0.05, v_bands_ue5, "ue5m3"),
                 ("v2_tikhonov_020_split_ue5m3", "tikhonov_metric", 0.20, v_bands_ue5, "ue5m3"),
-                ("v2_tikhonov_005_split_page16", "tikhonov_metric", 0.05, v_bands_p16, "page16_fp16"),
+                (
+                    "v2_tikhonov_005_split_page16",
+                    "tikhonov_metric",
+                    0.05,
+                    v_bands_p16,
+                    "page16_fp16",
+                ),
             ):
                 fb = fit_value_fold_basis(
                     cov_v_cal[li, hi], gm, mode=mode, lam_rel=lam_rel, band_widths=bands
@@ -453,7 +497,9 @@ def run_model_phase0_shootout(model_name: str, dev: torch.device) -> dict[str, A
             )
 
     val_sqnr: dict[str, dict[str, float]] = {}
-    v1_base_sqnr = 10.0 * np.log10(accum_sig["v1_nv_e8_buggy_iso"] / max(accum_err["v1_nv_e8_buggy_iso"], 1e-12))
+    v1_base_sqnr = 10.0 * np.log10(
+        accum_sig["v1_nv_e8_buggy_iso"] / max(accum_err["v1_nv_e8_buggy_iso"], 1e-12)
+    )
     print("\n  --- Part A: Held-Out Value W_O-Weighted Residual-Stream SQNR ---", flush=True)
     for cname in value_candidates:
         sq = float(10.0 * np.log10(accum_sig[cname] / max(accum_err[cname], 1e-12)))
@@ -517,9 +563,11 @@ def run_model_phase0_shootout(model_name: str, dev: torch.device) -> dict[str, A
         uks = [
             torch.from_numpy(
                 np.linalg.eigh(0.5 * (cov_k_post[li, hi] + cov_k_post[li, hi].T))[1][
-                    :, np.argsort(np.linalg.eigh(0.5 * (cov_k_post[li, hi] + cov_k_post[li, hi].T))[0])[::-1]
-                ]
-                .T.astype(np.float32)
+                    :,
+                    np.argsort(
+                        np.linalg.eigh(0.5 * (cov_k_post[li, hi] + cov_k_post[li, hi].T))[0]
+                    )[::-1],
+                ].T.astype(np.float32)
             )
             for hi in range(n_kv)
         ]
@@ -562,7 +610,12 @@ def run_model_phase0_shootout(model_name: str, dev: torch.device) -> dict[str, A
             self.ood_rates: list[float] = []
 
         def update(
-            self, key_states: torch.Tensor, value_states: torch.Tensor, layer_idx: int, *args: Any, **kw: Any
+            self,
+            key_states: torch.Tensor,
+            value_states: torch.Tensor,
+            layer_idx: int,
+            *args: Any,
+            **kw: Any,
         ) -> tuple[torch.Tensor, torch.Tensor]:
             if self.variant == "FP16":
                 return super().update(key_states, value_states, layer_idx, *args, **kw)
@@ -595,7 +648,8 @@ def run_model_phase0_shootout(model_name: str, dev: torch.device) -> dict[str, A
                     )
                     h32 = basis.h_eq[32].to(dev)
                     zk_hat[..., 64:96] = (
-                        quantize_e8q_1b_v2_torch(zk[..., 64:96] @ h32.T, self.cb_e8_ref, "ue5m3") @ h32
+                        quantize_e8q_1b_v2_torch(zk[..., 64:96] @ h32.T, self.cb_e8_ref, "ue5m3")
+                        @ h32
                     )
                     tail = zk[..., 96:]
                 else:
@@ -606,7 +660,8 @@ def run_model_phase0_shootout(model_name: str, dev: torch.device) -> dict[str, A
                     )
                     h16 = basis.h_eq[16].to(dev)
                     zk_hat[..., 32:48] = (
-                        quantize_e8q_1b_v2_torch(zk[..., 32:48] @ h16.T, self.cb_e8_ref, "ue5m3") @ h16
+                        quantize_e8q_1b_v2_torch(zk[..., 32:48] @ h16.T, self.cb_e8_ref, "ue5m3")
+                        @ h16
                     )
                     tail = zk[..., 48:]
                 tau = tau_k_post[layer_idx].to(dev)
@@ -614,7 +669,9 @@ def run_model_phase0_shootout(model_name: str, dev: torch.device) -> dict[str, A
                 self.ood_rates.append(float(ood_mask.float().mean().item()))
                 if ood_mask.any():
                     fb = quantize_scalar_sym_torch(tail, bits=8)
-                    zk_hat[..., k_act_dim:] = torch.where(ood_mask.unsqueeze(-1), fb, zk_hat[..., k_act_dim:])
+                    zk_hat[..., k_act_dim:] = torch.where(
+                        ood_mask.unsqueeze(-1), fb, zk_hat[..., k_act_dim:]
+                    )
                 k_hat = torch.einsum("bhsk,hkd->bhsd", zk_hat, uk)
             else:
                 # Pre-RoPE K (v1 or v2 bijective NV-E8)
@@ -667,8 +724,12 @@ def run_model_phase0_shootout(model_name: str, dev: torch.device) -> dict[str, A
                 self.ood_rates.append(float(ood_mask.float().mean().item()))
                 if ood_mask.any():
                     fb = quantize_scalar_sym_torch(tail, bits=8)
-                    zk_hat[..., k_act_dim:] = torch.where(ood_mask.unsqueeze(-1), fb, zk_hat[..., k_act_dim:])
-                k_hat = _apply_rope_torch(torch.einsum("bhsk,hkd->bhsd", zk_hat, uk) + mu_pre, cos_m, sin_m)
+                    zk_hat[..., k_act_dim:] = torch.where(
+                        ood_mask.unsqueeze(-1), fb, zk_hat[..., k_act_dim:]
+                    )
+                k_hat = _apply_rope_torch(
+                    torch.einsum("bhsk,hkd->bhsd", zk_hat, uk) + mu_pre, cos_m, sin_m
+                )
 
             # Quantize Values
             if self.variant == "v1_k2v2":
@@ -681,20 +742,44 @@ def run_model_phase0_shootout(model_name: str, dev: torch.device) -> dict[str, A
                 hv = basis.h_eq[hd].to(dev)
                 v_hat = quantize_nv_e8_bijective_torch(v_body @ hv.T, "ue5m3") @ hv
             elif "tik_iso" in self.variant:
-                af = torch.stack([torch.from_numpy(f.a_fold.astype(np.float32)) for f in folds_tik_iso[layer_idx]]).to(dev)
-                ai = torch.stack([torch.from_numpy(f.a_inv.astype(np.float32)) for f in folds_tik_iso[layer_idx]]).to(dev)
+                af = torch.stack(
+                    [
+                        torch.from_numpy(f.a_fold.astype(np.float32))
+                        for f in folds_tik_iso[layer_idx]
+                    ]
+                ).to(dev)
+                ai = torch.stack(
+                    [torch.from_numpy(f.a_inv.astype(np.float32)) for f in folds_tik_iso[layer_idx]]
+                ).to(dev)
                 zv = torch.einsum("bhsd,hkd->bhsk", v_body, af)
                 zv_hat = quantize_nv_e8_bijective_torch(zv, "ue5m3")
                 v_hat = torch.einsum("bhsk,hdk->bhsd", zv_hat, ai)
             elif "page16" in self.variant:
-                af = torch.stack([torch.from_numpy(f.a_fold.astype(np.float32)) for f in folds_tik_p16[layer_idx]]).to(dev)
-                ai = torch.stack([torch.from_numpy(f.a_inv.astype(np.float32)) for f in folds_tik_p16[layer_idx]]).to(dev)
+                af = torch.stack(
+                    [
+                        torch.from_numpy(f.a_fold.astype(np.float32))
+                        for f in folds_tik_p16[layer_idx]
+                    ]
+                ).to(dev)
+                ai = torch.stack(
+                    [torch.from_numpy(f.a_inv.astype(np.float32)) for f in folds_tik_p16[layer_idx]]
+                ).to(dev)
                 zv = torch.einsum("bhsd,hkd->bhsk", v_body, af)
                 zv_hat = _quant_v_split(zv, v_bands_p16, "page16_fp16", self.cb_e8_ref)
                 v_hat = torch.einsum("bhsk,hdk->bhsd", zv_hat, ai)
             else:
-                af = torch.stack([torch.from_numpy(f.a_fold.astype(np.float32)) for f in folds_tik_split[layer_idx]]).to(dev)
-                ai = torch.stack([torch.from_numpy(f.a_inv.astype(np.float32)) for f in folds_tik_split[layer_idx]]).to(dev)
+                af = torch.stack(
+                    [
+                        torch.from_numpy(f.a_fold.astype(np.float32))
+                        for f in folds_tik_split[layer_idx]
+                    ]
+                ).to(dev)
+                ai = torch.stack(
+                    [
+                        torch.from_numpy(f.a_inv.astype(np.float32))
+                        for f in folds_tik_split[layer_idx]
+                    ]
+                ).to(dev)
                 zv = torch.einsum("bhsd,hkd->bhsk", v_body, af)
                 zv_hat = _quant_v_split(zv, v_bands_ue5, "ue5m3", self.cb_e8_ref)
                 v_hat = torch.einsum("bhsk,hdk->bhsd", zv_hat, ai)
@@ -702,7 +787,9 @@ def run_model_phase0_shootout(model_name: str, dev: torch.device) -> dict[str, A
             k_q = k_hat.to(device=orig_dev, dtype=dt)
             v_q = v_hat.to(device=orig_dev, dtype=dt)
             k_out = torch.cat([key_states[:, :, :sink_now, :], k_q], dim=2) if sink_now > 0 else k_q
-            v_out = torch.cat([value_states[:, :, :sink_now, :], v_q], dim=2) if sink_now > 0 else v_q
+            v_out = (
+                torch.cat([value_states[:, :, :sink_now, :], v_q], dim=2) if sink_now > 0 else v_q
+            )
             return super().update(k_out, v_out, layer_idx, *args, **kw)
 
     def eval_wt2_ppl(
@@ -759,7 +846,7 @@ def run_model_phase0_shootout(model_name: str, dev: torch.device) -> dict[str, A
                 row["ood_rate_8k"] = round(oodr, 5)
         ppl_results[key] = row
         print(
-            f"    {key:38s}: 512={row['ctx_512']:6.3f} | 2K={row['ctx_2048']:6.3f} | 8K={row['ctx_8192']:6.3f} (ood={100*row.get('ood_rate_8k',0):.2f}%)",
+            f"    {key:38s}: 512={row['ctx_512']:6.3f} | 2K={row['ctx_2048']:6.3f} | 8K={row['ctx_8192']:6.3f} (ood={100 * row.get('ood_rate_8k', 0):.2f}%)",
             flush=True,
         )
 
@@ -798,7 +885,9 @@ def run_sm89_v2_parity_smoke() -> dict[str, Any]:
         out_c = torch.empty(100_000, dtype=torch.uint16, device=dev)
         out_p = torch.empty((100_000, 8), dtype=torch.float32, device=dev)
         stream = int(torch.cuda.current_stream().cuda_stream)
-        bridge.launch_nv_e8_roundtrip(in_t, out_c, out_p, beta=DEFAULT_NV_E8_BETA, stream_ptr=stream)
+        bridge.launch_nv_e8_roundtrip(
+            in_t, out_c, out_p, beta=DEFAULT_NV_E8_BETA, stream_ptr=stream
+        )
         torch.cuda.synchronize()
         c_gpu = out_c.cpu().numpy()
         p_gpu = out_p.cpu().numpy()
@@ -820,7 +909,9 @@ def run_sm89_v2_parity_smoke() -> dict[str, Any]:
                     4,
                     128,
                     529,
-                    KVv2ScheduleSpec(128, 16, 4, 6, 4, 32, scale_mode=1, codec_mode=0, v_apply_fwht=False),
+                    KVv2ScheduleSpec(
+                        128, 16, 4, 6, 4, 32, scale_mode=1, codec_mode=0, v_apply_fwht=False
+                    ),
                 ),
             ),
             (
@@ -831,7 +922,9 @@ def run_sm89_v2_parity_smoke() -> dict[str, Any]:
                     32,
                     64,
                     317,
-                    KVv2ScheduleSpec(64, 8, 4, 3, 2, 16, scale_mode=1, codec_mode=0, v_apply_fwht=False),
+                    KVv2ScheduleSpec(
+                        64, 8, 4, 3, 2, 16, scale_mode=1, codec_mode=0, v_apply_fwht=False
+                    ),
                 ),
             ),
         ):
@@ -847,7 +940,9 @@ def run_sm89_v2_parity_smoke() -> dict[str, Any]:
             # Inject 2 synthetic OOD spikes to test Band 4 fallback!
             k_in[0, 0, 17, -spec.k_tail_dim :] *= 8.0
             k_in[1, 1, seq_len - 3, -spec.k_tail_dim :] *= 8.0
-            tau_sq = torch.full((n_kv,), float(spec.k_tail_dim) * 3.0, device=dev, dtype=torch.float32)
+            tau_sq = torch.full(
+                (n_kv,), float(spec.k_tail_dim) * 3.0, device=dev, dtype=torch.float32
+            )
 
             # Append in two chunks (prefill + decode append!) to verify start_pos > 0
             s_pre = seq_len - 19
@@ -939,11 +1034,14 @@ def run_sm89_v2_parity_smoke() -> dict[str, Any]:
                         o2 = spec.k_top_r
                         e2 = o2 + spec.k_2b_blk * 8
                         k_rec[b, h, t, o2:e2] = (
-                            decode_nv_e8_u16_np(k_2b_arr[pg, h, off]).reshape(-1) * k_2b_sc[pg, h, off]
+                            decode_nv_e8_u16_np(k_2b_arr[pg, h, off]).reshape(-1)
+                            * k_2b_sc[pg, h, off]
                         )
                         # K3 E8Q
                         e3 = e2 + spec.k_e8q_blk * 8
-                        k_rec[b, h, t, e2:e3] = cb_np[k_e8q_arr[pg, h, off]].reshape(-1) * k_e8q_sc[pg, h, off]
+                        k_rec[b, h, t, e2:e3] = (
+                            cb_np[k_e8q_arr[pg, h, off]].reshape(-1) * k_e8q_sc[pg, h, off]
+                        )
                         # K4 OOD
                         if k_ood_arr[pg, h, off] != 0:
                             k_rec[b, h, t, e3:] = k_fb_arr[pg, h, off].astype(np.float32) * (
@@ -951,7 +1049,8 @@ def run_sm89_v2_parity_smoke() -> dict[str, Any]:
                             )
                         # V uniform 2-bit NV-E8
                         v_rec[b, h, t, :] = (
-                            decode_nv_e8_u16_np(v_2b_arr[pg, h, off]).reshape(-1) * v_2b_sc[pg, h, off]
+                            decode_nv_e8_u16_np(v_2b_arr[pg, h, off]).reshape(-1)
+                            * v_2b_sc[pg, h, off]
                         )
 
             q_np = q_in.float().cpu().numpy().astype(np.float64)
@@ -998,9 +1097,13 @@ def run_blind_iso_null_control() -> dict[str, Any]:
         x_tr = rng.standard_normal((2048, d)).astype(np.float32)
         x_te = rng.standard_normal((1024, d)).astype(np.float32)
         cov = (x_tr.T @ x_tr) / float(len(x_tr))
-        fb = fit_value_fold_basis(cov, np.eye(d), mode="tikhonov_metric", lam_rel=0.05, band_widths=(d,))
+        fb = fit_value_fold_basis(
+            cov, np.eye(d), mode="tikhonov_metric", lam_rel=0.05, band_widths=(d,)
+        )
         _, _, xh_iso = quantize_band_nv_e8_np(x_te, scale_mode="fp16")
-        _, _, zh_fold = quantize_band_nv_e8_np((x_te @ fb.a_fold.T).astype(np.float32), scale_mode="fp16")
+        _, _, zh_fold = quantize_band_nv_e8_np(
+            (x_te @ fb.a_fold.T).astype(np.float32), scale_mode="fp16"
+        )
         xh_fold = (zh_fold @ fb.a_inv.T).astype(np.float32)
         sq_iso = float(10.0 * np.log10(np.mean(x_te**2) / np.mean((x_te - xh_iso) ** 2)))
         sq_fold = float(10.0 * np.log10(np.mean(x_te**2) / np.mean((x_te - xh_fold) ** 2)))
@@ -1019,7 +1122,9 @@ def main() -> None:
     qgate = check_gpu_quiescence(min_free_mib=10000, max_sm_pct=5)
     if not qgate.get("quiescent", False):
         print(json.dumps(qgate, indent=2))
-        raise SystemExit("ABORT: GPU quiescence gate FAILED. Wait for competing GPU jobs to finish.")
+        raise SystemExit(
+            "ABORT: GPU quiescence gate FAILED. Wait for competing GPU jobs to finish."
+        )
 
     dev = torch.device("cuda:0")
     sm89_parity = run_sm89_v2_parity_smoke()
@@ -1040,7 +1145,11 @@ def main() -> None:
         qwen7b["value_wo_sqnr_shootout"]["v2_tikhonov_005_split_ue5m3"]["wo_sqnr_db"]
         - qwen7b["value_wo_sqnr_shootout"]["v2_euclidean_split_ue5m3"]["wo_sqnr_db"]
     )
-    verdict = "PASS_GO_FULL_V2" if (q7_gain >= 1.0 and q7_best_v2_8k <= 6.75) else "HONEST_KILL_WO_PIVOT_TO_SILICON_V2"
+    verdict = (
+        "PASS_GO_FULL_V2"
+        if (q7_gain >= 1.0 and q7_best_v2_8k <= 6.75)
+        else "HONEST_KILL_WO_PIVOT_TO_SILICON_V2"
+    )
 
     report = {
         "schema_version": "ez_lattice_v2_phase0_shootout_v1",
