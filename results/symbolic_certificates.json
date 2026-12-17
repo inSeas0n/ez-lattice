@@ -157,6 +157,8 @@
     "z3_tikhonov_zero_blowup_unsat": "unsat",
     "z3_neg_tikhonov_blowup_sat": "sat",
     "z3_paged_metadata_floor_unsat": "unsat",
+    "z3_rope_pair_norm_and_shift_unsat": "unsat",
+    "sympy_fwht_value_invariance_exact": true,
     "sympy_e8_basis_det": 1,
     "sympy_nv_e8_q4_cosets": 65536
   },

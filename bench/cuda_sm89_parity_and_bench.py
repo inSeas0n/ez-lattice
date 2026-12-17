@@ -76,6 +76,7 @@ def check_gpu_quiescence(min_free_mib: int = 10000, max_sm_pct: int = 5) -> dict
             "chrome.exe",
             "msedge",
             "antigravity.exe",
+            "antigravity ide.exe",
             "discord.exe",
             "sharex.exe",
             "taskmgr.exe",

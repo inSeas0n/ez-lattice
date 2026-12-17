@@ -1,4 +1,4 @@
-"""EZ-Lattice v2.0 NVRTC-to-PyTorch bridge for zero-#include sm_89 paged KV lifecycle."""
+"""EZ-Lattice v2.1 NVRTC-to-PyTorch bridge for zero-#include sm_89 paged KV lifecycle."""
 
 from __future__ import annotations
 
@@ -12,22 +12,29 @@ import numpy as np
 
 from .kv_v2 import DEFAULT_NV_E8_BETA, PAGE_SIZE_V2, ValueFoldBasis, compute_v2_kv_bytes_per_tok
 
+CU_FUNC_ATTRIBUTE_SHARED_SIZE_BYTES = 1
+CU_FUNC_ATTRIBUTE_LOCAL_SIZE_BYTES = 3
+CU_FUNC_ATTRIBUTE_NUM_REGS = 4
+
 
 @dataclass(frozen=True)
 class KVv2ScheduleSpec:
-    """Exact compile/runtime band schedule for paged sm_89 KV lifecycle (all multiples of 8)."""
+    """Exact compile/runtime band schedule for v2.1 paged sm_89 KV lifecycle.
+
+    Keys use mixed-lattice bands (top-r INT4/INT8 + 2-bit algebraic lattice + 1-bit E8Q +
+    optional OOD tail guard) with exact closed-form R_m*mu_k separation (0 extra KV bytes).
+    Values use uniform isotropic on-chip FWHT + 2-bit lattice + 1-byte UE5M3 per-token scale.
+    """
 
     head_dim: int
     k_top_r: int
     k_top_bits: int
-    k_nve8_blk: int
+    k_2b_blk: int
     k_e8q_blk: int
-    k_tail_dim: int
-    v_top_r: int
-    v_top_bits: int
-    v_nve8_blk: int
-    v_e8q_blk: int
-    scale_mode: int = 1  # 0=fp16, 1=ue5m3, 2=page16_fp16
+    k_tail_dim: int = 0
+    scale_mode: int = 1  # 0=fp16, 1=ue5m3
+    codec_mode: int = 0  # 0=NV-E8 (256 KiB L2 LUT), 1=E8Q x 2 (9 KiB SMEM)
+    v_apply_fwht: bool = True
     beta: float = DEFAULT_NV_E8_BETA
 
     def exact_bytes(self, ood_rate: float = 0.005) -> dict[str, float]:
@@ -36,15 +43,15 @@ class KVv2ScheduleSpec:
             head_dim=self.head_dim,
             k_top_r=self.k_top_r,
             k_top_bits=self.k_top_bits,
-            k_nve8_dim=self.k_nve8_blk * 8,
+            k_nve8_dim=self.k_2b_blk * 8,
             k_e8q_dim=self.k_e8q_blk * 8,
             k_nr16_dim=0,
-            v_top_r=self.v_top_r,
-            v_top_bits=self.v_top_bits,
-            v_nve8_dim=self.v_nve8_blk * 8,
-            v_e8q_dim=self.v_e8q_blk * 8,
+            v_top_r=0,
+            v_top_bits=4,
+            v_nve8_dim=self.head_dim,
+            v_e8q_dim=0,
             scale_mode=mode_str,
-            ood_trigger_rate=ood_rate,
+            ood_trigger_rate=ood_rate if self.k_tail_dim > 0 else 0.0,
             page_size=PAGE_SIZE_V2,
         )
 
@@ -54,7 +61,7 @@ def _dummy_ptr(t: Any | None) -> int:
 
 
 class NvrtcKVv2Bridge:
-    """Zero-nvcc dynamic NVRTC bridge for EZ-Lattice v2.0 paged sm_89 KV kernels."""
+    """Zero-nvcc dynamic NVRTC bridge for EZ-Lattice v2.1 paged sm_89 KV kernels."""
 
     def __init__(self, cu_source: str | None = None, arch: str = "compute_89") -> None:
         if cu_source is None:
@@ -117,6 +124,8 @@ class NvrtcKVv2Bridge:
         self.cuda.cuModuleUnload.restype = c_i32
         self.cuda.cuModuleGetFunction.argtypes = [ctypes.POINTER(c_vp), c_vp, ctypes.c_char_p]
         self.cuda.cuModuleGetFunction.restype = c_i32
+        self.cuda.cuFuncGetAttribute.argtypes = [ctypes.POINTER(c_i32), c_i32, c_vp]
+        self.cuda.cuFuncGetAttribute.restype = c_i32
         self.cuda.cuLaunchKernel.argtypes = [
             c_vp,
             c_u32,
@@ -165,24 +174,56 @@ class NvrtcKVv2Bridge:
         if rc_m != 0:
             raise RuntimeError(f"cuModuleLoadData failed rc={rc_m}")
 
+        self.kernel_attrs: dict[str, dict[str, int]] = {}
+
         def _get(name: bytes) -> ctypes.c_void_p:
             fn = ctypes.c_void_p(0)
             rc_k = self.cuda.cuModuleGetFunction(ctypes.byref(fn), self.mod, name)
             if rc_k != 0:
                 raise RuntimeError(f"cuModuleGetFunction({name.decode()}) failed rc={rc_k}")
+            attrs: dict[str, int] = {}
+            for key, code in (
+                ("num_regs", CU_FUNC_ATTRIBUTE_NUM_REGS),
+                ("local_bytes", CU_FUNC_ATTRIBUTE_LOCAL_SIZE_BYTES),
+                ("shared_bytes", CU_FUNC_ATTRIBUTE_SHARED_SIZE_BYTES),
+            ):
+                val = ctypes.c_int(0)
+                if self.cuda.cuFuncGetAttribute(ctypes.byref(val), code, fn) == 0:
+                    attrs[key] = int(val.value)
+            self.kernel_attrs[name.decode()] = attrs
             return fn
 
         self.fn_nv_e8_rt = _get(b"k_ez_nv_e8_roundtrip_v2")
+        self.fn_build_nve8_lut = _get(b"k_ez_build_nve8_lut_v2")
         self.fn_quant_append = _get(b"k_ez_kv_quant_append_v2")
-        self.fn_reduce = _get(b"k_ez_kv_gqa_splitk_reduce")
-        self.fn_decode_map: dict[tuple[int, int], ctypes.c_void_p] = {
-            (1, 64): _get(b"k_ez_kv_gqa_v2_g1_d64"),
-            (4, 64): _get(b"k_ez_kv_gqa_v2_g4_d64"),
-            (1, 128): _get(b"k_ez_kv_gqa_v2_g1_d128"),
-            (4, 128): _get(b"k_ez_kv_gqa_v2_g4_d128"),
-            (7, 128): _get(b"k_ez_kv_gqa_v2_g7_d128"),
-            (8, 128): _get(b"k_ez_kv_gqa_v2_g8_d128"),
+        self.fn_reduce_v2 = _get(b"k_ez_kv_gqa_splitk_reduce_v2")
+
+        # (codec_mode, G, HD) -> CUfunction
+        self.fn_decode_map: dict[tuple[int, int, int], ctypes.c_void_p] = {
+            (0, 1, 64): _get(b"k_ez_kv_gqa_v2_nve8_g1_d64"),
+            (0, 4, 64): _get(b"k_ez_kv_gqa_v2_nve8_g4_d64"),
+            (0, 1, 128): _get(b"k_ez_kv_gqa_v2_nve8_g1_d128"),
+            (0, 4, 128): _get(b"k_ez_kv_gqa_v2_nve8_g4_d128"),
+            (0, 7, 128): _get(b"k_ez_kv_gqa_v2_nve8_g7_d128"),
+            (0, 8, 128): _get(b"k_ez_kv_gqa_v2_nve8_g8_d128"),
+            (1, 1, 64): _get(b"k_ez_kv_gqa_v2_e8x2_g1_d64"),
+            (1, 4, 64): _get(b"k_ez_kv_gqa_v2_e8x2_g4_d64"),
+            (1, 1, 128): _get(b"k_ez_kv_gqa_v2_e8x2_g1_d128"),
+            (1, 4, 128): _get(b"k_ez_kv_gqa_v2_e8x2_g4_d128"),
+            (1, 7, 128): _get(b"k_ez_kv_gqa_v2_e8x2_g7_d128"),
+            (1, 8, 128): _get(b"k_ez_kv_gqa_v2_e8x2_g8_d128"),
         }
+        self._nv_e8_lut_u32: Any | None = None
+
+    def get_nv_e8_lut_u32(self, torch_mod: Any, device: Any, stream_ptr: int = 0) -> Any:
+        """Lazily build the exact 256 KiB packed-int4 NV-E8 decode LUT on-GPU once."""
+        if self._nv_e8_lut_u32 is None or self._nv_e8_lut_u32.device != device:
+            lut = torch_mod.empty(65536, dtype=torch_mod.uint32, device=device)
+            args = [ctypes.c_uint64(lut.data_ptr())]
+            # 65,536 codes * 8 lanes = 524,288 threads -> 4,096 blocks x 128 threads
+            self._launch(self.fn_build_nve8_lut, (4096, 1, 1), (128, 1, 1), args, stream_ptr)
+            self._nv_e8_lut_u32 = lut
+        return self._nv_e8_lut_u32
 
     def _launch(
         self,
@@ -241,6 +282,10 @@ class NvrtcKVv2Bridge:
         spec: KVv2ScheduleSpec,
         start_pos: int,
         stream_ptr: int = 0,
+        mu_k_pre: Any | None = None,
+        rope_cos: Any | None = None,
+        rope_sin: Any | None = None,
+        pos_offsets: Any | None = None,
     ) -> None:
         b_sz, n_kv_heads, s_new, hd = [int(x) for x in k_in_bf16.shape]
         max_pages = int(page_table.shape[1])
@@ -248,30 +293,28 @@ class NvrtcKVv2Bridge:
             ctypes.c_uint64(k_in_bf16.data_ptr()),
             ctypes.c_uint64(v_in_bf16.data_ptr()),
             ctypes.c_uint64(_dummy_ptr(p_ez_k)),
+            ctypes.c_uint64(_dummy_ptr(mu_k_pre)),
+            ctypes.c_uint64(_dummy_ptr(rope_cos)),
+            ctypes.c_uint64(_dummy_ptr(rope_sin)),
+            ctypes.c_uint64(_dummy_ptr(pos_offsets)),
             ctypes.c_uint64(_dummy_ptr(tau_ood_sq)),
             ctypes.c_uint64(e8_cb_f32.data_ptr()),
             ctypes.c_uint64(page_table.data_ptr()),
             ctypes.c_uint64(_dummy_ptr(bufs["k_top_i8"])),
             ctypes.c_uint64(_dummy_ptr(bufs["k_top_sc_f16"])),
             ctypes.c_uint64(_dummy_ptr(bufs["k_top_sc_u8"])),
-            ctypes.c_uint64(_dummy_ptr(bufs["k_nve8_u16"])),
-            ctypes.c_uint64(_dummy_ptr(bufs["k_nve8_sc_f16"])),
-            ctypes.c_uint64(_dummy_ptr(bufs["k_nve8_sc_u8"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_2b_u16"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_2b_sc_f16"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_2b_sc_u8"])),
             ctypes.c_uint64(_dummy_ptr(bufs["k_e8q_u8"])),
             ctypes.c_uint64(_dummy_ptr(bufs["k_e8q_sc_f16"])),
             ctypes.c_uint64(_dummy_ptr(bufs["k_e8q_sc_u8"])),
             ctypes.c_uint64(_dummy_ptr(bufs["k_ood_flag"])),
             ctypes.c_uint64(_dummy_ptr(bufs["k_tail_fb_i8"])),
             ctypes.c_uint64(_dummy_ptr(bufs["k_tail_sc_f16"])),
-            ctypes.c_uint64(_dummy_ptr(bufs["v_top_i8"])),
-            ctypes.c_uint64(_dummy_ptr(bufs["v_top_sc_f16"])),
-            ctypes.c_uint64(_dummy_ptr(bufs["v_top_sc_u8"])),
-            ctypes.c_uint64(_dummy_ptr(bufs["v_nve8_u16"])),
-            ctypes.c_uint64(_dummy_ptr(bufs["v_nve8_sc_f16"])),
-            ctypes.c_uint64(_dummy_ptr(bufs["v_nve8_sc_u8"])),
-            ctypes.c_uint64(_dummy_ptr(bufs["v_e8q_u8"])),
-            ctypes.c_uint64(_dummy_ptr(bufs["v_e8q_sc_f16"])),
-            ctypes.c_uint64(_dummy_ptr(bufs["v_e8q_sc_u8"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["v_2b_u16"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["v_2b_sc_f16"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["v_2b_sc_u8"])),
             ctypes.c_uint32(s_new),
             ctypes.c_uint32(start_pos),
             ctypes.c_uint32(max_pages),
@@ -279,21 +322,19 @@ class NvrtcKVv2Bridge:
             ctypes.c_uint32(hd),
             ctypes.c_uint32(spec.k_top_r),
             ctypes.c_uint32(spec.k_top_bits),
-            ctypes.c_uint32(spec.k_nve8_blk),
+            ctypes.c_uint32(spec.k_2b_blk),
             ctypes.c_uint32(spec.k_e8q_blk),
             ctypes.c_uint32(spec.k_tail_dim),
-            ctypes.c_uint32(spec.v_top_r),
-            ctypes.c_uint32(spec.v_top_bits),
-            ctypes.c_uint32(spec.v_nve8_blk),
-            ctypes.c_uint32(spec.v_e8q_blk),
             ctypes.c_uint32(spec.scale_mode),
+            ctypes.c_uint32(spec.codec_mode),
+            ctypes.c_uint32(1 if spec.v_apply_fwht else 0),
             ctypes.c_float(1.0 / spec.beta),
         ]
         self._launch(self.fn_quant_append, (s_new, n_kv_heads, b_sz), (128, 1, 1), args, stream_ptr)
 
     def launch_gqa_decode_v2(
         self,
-        q_bf16: Any,
+        q_ez_bf16: Any,
         page_table: Any,
         bufs: dict[str, Any],
         e8_cb_f32: Any,
@@ -309,39 +350,54 @@ class NvrtcKVv2Bridge:
         inv_sqrt_d: float,
         stream_ptr: int = 0,
         start_offsets: Any | None = None,
+        q_raw_bf16: Any | None = None,
+        mu_k_pre: Any | None = None,
+        page_cos: Any | None = None,
+        page_sin: Any | None = None,
+        slot_cos: Any | None = None,
+        slot_sin: Any | None = None,
+        nv_e8_lut_u32: Any | None = None,
+        run_reduce: bool = True,
     ) -> None:
-        b_sz = int(q_bf16.shape[0])
+        b_sz = int(q_ez_bf16.shape[0])
         max_pages = int(page_table.shape[1])
         g = n_q_heads // n_kv_heads
-        fn1 = self.fn_decode_map.get((g, spec.head_dim))
+        fn1 = self.fn_decode_map.get((spec.codec_mode, g, spec.head_dim))
         if fn1 is None:
-            raise ValueError(f"Unsupported (G={g}, HD={spec.head_dim}) in v2 decode map")
+            raise ValueError(
+                f"Unsupported (codec={spec.codec_mode}, G={g}, HD={spec.head_dim}) in v2 decode map"
+            )
+        if spec.codec_mode == 0 and nv_e8_lut_u32 is None:
+            if self._nv_e8_lut_u32 is None:
+                raise RuntimeError("Call get_nv_e8_lut_u32(torch, device) before CODEC=0 decode")
+            nv_e8_lut_u32 = self._nv_e8_lut_u32
 
         args1 = [
-            ctypes.c_uint64(q_bf16.data_ptr()),
+            ctypes.c_uint64(q_ez_bf16.data_ptr()),
+            ctypes.c_uint64(_dummy_ptr(q_raw_bf16)),
+            ctypes.c_uint64(_dummy_ptr(mu_k_pre)),
+            ctypes.c_uint64(_dummy_ptr(page_cos)),
+            ctypes.c_uint64(_dummy_ptr(page_sin)),
+            ctypes.c_uint64(_dummy_ptr(slot_cos)),
+            ctypes.c_uint64(_dummy_ptr(slot_sin)),
             ctypes.c_uint64(page_table.data_ptr()),
             ctypes.c_uint64(_dummy_ptr(start_offsets)),
             ctypes.c_uint64(_dummy_ptr(bufs["k_top_i8"])),
             ctypes.c_uint64(_dummy_ptr(bufs["k_top_sc_f16"])),
             ctypes.c_uint64(_dummy_ptr(bufs["k_top_sc_u8"])),
-            ctypes.c_uint64(_dummy_ptr(bufs["k_nve8_u16"])),
-            ctypes.c_uint64(_dummy_ptr(bufs["k_nve8_sc_f16"])),
-            ctypes.c_uint64(_dummy_ptr(bufs["k_nve8_sc_u8"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_2b_u16"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_2b_sc_f16"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_2b_sc_u8"])),
             ctypes.c_uint64(_dummy_ptr(bufs["k_e8q_u8"])),
             ctypes.c_uint64(_dummy_ptr(bufs["k_e8q_sc_f16"])),
             ctypes.c_uint64(_dummy_ptr(bufs["k_e8q_sc_u8"])),
             ctypes.c_uint64(_dummy_ptr(bufs["k_ood_flag"])),
             ctypes.c_uint64(_dummy_ptr(bufs["k_tail_fb_i8"])),
             ctypes.c_uint64(_dummy_ptr(bufs["k_tail_sc_f16"])),
-            ctypes.c_uint64(_dummy_ptr(bufs["v_top_i8"])),
-            ctypes.c_uint64(_dummy_ptr(bufs["v_top_sc_f16"])),
-            ctypes.c_uint64(_dummy_ptr(bufs["v_top_sc_u8"])),
-            ctypes.c_uint64(_dummy_ptr(bufs["v_nve8_u16"])),
-            ctypes.c_uint64(_dummy_ptr(bufs["v_nve8_sc_f16"])),
-            ctypes.c_uint64(_dummy_ptr(bufs["v_nve8_sc_u8"])),
-            ctypes.c_uint64(_dummy_ptr(bufs["v_e8q_u8"])),
-            ctypes.c_uint64(_dummy_ptr(bufs["v_e8q_sc_f16"])),
-            ctypes.c_uint64(_dummy_ptr(bufs["v_e8q_sc_u8"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["v_2b_u16"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["v_2b_sc_f16"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["v_2b_sc_u8"])),
+            ctypes.c_uint64(_dummy_ptr(nv_e8_lut_u32)),
             ctypes.c_uint64(e8_cb_f32.data_ptr()),
             ctypes.c_uint64(partial_max.data_ptr()),
             ctypes.c_uint64(partial_sum.data_ptr()),
@@ -352,29 +408,29 @@ class NvrtcKVv2Bridge:
             ctypes.c_uint32(n_kv_heads),
             ctypes.c_uint32(spec.k_top_r),
             ctypes.c_uint32(spec.k_top_bits),
-            ctypes.c_uint32(spec.k_nve8_blk),
+            ctypes.c_uint32(spec.k_2b_blk),
             ctypes.c_uint32(spec.k_e8q_blk),
             ctypes.c_uint32(spec.k_tail_dim),
-            ctypes.c_uint32(spec.v_top_r),
-            ctypes.c_uint32(spec.v_top_bits),
-            ctypes.c_uint32(spec.v_nve8_blk),
-            ctypes.c_uint32(spec.v_e8q_blk),
             ctypes.c_uint32(spec.scale_mode),
             ctypes.c_uint32(n_splits),
             ctypes.c_float(inv_sqrt_d),
         ]
         self._launch(fn1, (n_splits, n_kv_heads, b_sz), (128, 1, 1), args1, stream_ptr)
 
-        args2 = [
-            ctypes.c_uint64(partial_max.data_ptr()),
-            ctypes.c_uint64(partial_sum.data_ptr()),
-            ctypes.c_uint64(partial_out.data_ptr()),
-            ctypes.c_uint64(out_f32.data_ptr()),
-            ctypes.c_uint32(n_q_heads),
-            ctypes.c_uint32(spec.head_dim),
-            ctypes.c_uint32(n_splits),
-        ]
-        self._launch(self.fn_reduce, (n_q_heads, b_sz, 1), (spec.head_dim, 1, 1), args2, stream_ptr)
+        if run_reduce:
+            args2 = [
+                ctypes.c_uint64(partial_max.data_ptr()),
+                ctypes.c_uint64(partial_sum.data_ptr()),
+                ctypes.c_uint64(partial_out.data_ptr()),
+                ctypes.c_uint64(out_f32.data_ptr()),
+                ctypes.c_uint32(n_q_heads),
+                ctypes.c_uint32(spec.head_dim),
+                ctypes.c_uint32(n_splits),
+                ctypes.c_uint32(1 if spec.v_apply_fwht else 0),
+            ]
+            self._launch(
+                self.fn_reduce_v2, (n_q_heads, b_sz, 1), (spec.head_dim, 1, 1), args2, stream_ptr
+            )
 
     def close(self) -> None:
         if getattr(self, "mod", None) and self.mod.value:
@@ -391,6 +447,7 @@ def alloc_paged_kv_buffers_v2(
 ) -> dict[str, Any]:
     """Allocate exact physical paged GPU KV buffers [num_pages, Hkv, 16, ...] matching billed bytes."""
     p = PAGE_SIZE_V2
+
     def z_i8(cols: int) -> Any:
         return (
             torch_mod.zeros((num_pages, n_kv_heads, p, cols), dtype=torch_mod.int8, device=device)
@@ -429,29 +486,31 @@ def alloc_paged_kv_buffers_v2(
         )
 
     k_top_bytes = (spec.k_top_r // 2) if spec.k_top_bits == 4 else spec.k_top_r
-    v_top_bytes = (spec.v_top_r // 2) if spec.v_top_bits == 4 else spec.v_top_r
+    v_2b_blk = spec.head_dim // 8
     return {
         "k_top_i8": z_i8(k_top_bytes),
         "k_top_sc_f16": z_sc16(spec.k_top_r > 0),
         "k_top_sc_u8": z_sc8(spec.k_top_r > 0),
-        "k_nve8_u16": z_u16(spec.k_nve8_blk),
-        "k_nve8_sc_f16": z_sc16(spec.k_nve8_blk > 0),
-        "k_nve8_sc_u8": z_sc8(spec.k_nve8_blk > 0),
+        "k_2b_u16": z_u16(spec.k_2b_blk),
+        "k_2b_sc_f16": z_sc16(spec.k_2b_blk > 0),
+        "k_2b_sc_u8": z_sc8(spec.k_2b_blk > 0),
         "k_e8q_u8": z_u8(spec.k_e8q_blk),
         "k_e8q_sc_f16": z_sc16(spec.k_e8q_blk > 0),
         "k_e8q_sc_u8": z_sc8(spec.k_e8q_blk > 0),
-        "k_ood_flag": torch_mod.zeros((num_pages, n_kv_heads, p), dtype=torch_mod.uint8, device=device) if spec.k_tail_dim > 0 else None,
+        "k_ood_flag": (
+            torch_mod.zeros((num_pages, n_kv_heads, p), dtype=torch_mod.uint8, device=device)
+            if spec.k_tail_dim > 0
+            else None
+        ),
         "k_tail_fb_i8": z_i8(spec.k_tail_dim),
-        "k_tail_sc_f16": torch_mod.zeros((num_pages, n_kv_heads, p), dtype=torch_mod.uint16, device=device) if spec.k_tail_dim > 0 else None,
-        "v_top_i8": z_i8(v_top_bytes),
-        "v_top_sc_f16": z_sc16(spec.v_top_r > 0),
-        "v_top_sc_u8": z_sc8(spec.v_top_r > 0),
-        "v_nve8_u16": z_u16(spec.v_nve8_blk),
-        "v_nve8_sc_f16": z_sc16(spec.v_nve8_blk > 0),
-        "v_nve8_sc_u8": z_sc8(spec.v_nve8_blk > 0),
-        "v_e8q_u8": z_u8(spec.v_e8q_blk),
-        "v_e8q_sc_f16": z_sc16(spec.v_e8q_blk > 0),
-        "v_e8q_sc_u8": z_sc8(spec.v_e8q_blk > 0),
+        "k_tail_sc_f16": (
+            torch_mod.zeros((num_pages, n_kv_heads, p), dtype=torch_mod.uint16, device=device)
+            if spec.k_tail_dim > 0
+            else None
+        ),
+        "v_2b_u16": z_u16(v_2b_blk),
+        "v_2b_sc_f16": z_sc16(True),
+        "v_2b_sc_u8": z_sc8(True),
     }
 
 
@@ -462,7 +521,9 @@ def apply_offline_value_folding_to_model(
 ) -> list[tuple[Any, Any | None, Any]]:
     """Fold W_{V,h}' = A_h W_{V,h}, b_{V,h}' = A_h b_{V,h}, W_{O,q}' = W_{O,q} A_h^{-1} offline.
 
-    Returns saved original weights [(v_w, v_b, o_w), ...] on CPU for lossless restoration.
+    Kept for Phase-0 W_O-metric Honest-Kill reproducibility (`bench/v2_phase0_value_shootout.py`).
+    Production v2.1 runs on-chip FWHT inside `k_ez_kv_quant_append_v2` / `splitk_reduce_v2` with
+    ZERO weight mutation.
     """
     n_q = int(model.config.num_attention_heads)
     n_kv = int(model.config.num_key_value_heads)

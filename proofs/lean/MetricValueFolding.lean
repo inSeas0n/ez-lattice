@@ -372,6 +372,128 @@ theorem paged_splitk_total_tokens_exact
       (Nat.le_div_iff_mul_le hp).mpr hstep
     omega
 
+-- ============================================================================
+-- 5. T4e: Exact R_m * mu_k Bias Separation & Whole-Pair RoPE Tail-Norm Invariance
+-- ============================================================================
+
+/-- Theorem T4e-1 (`rope_pair_norm_invariant`):
+    For any 2x2 rotary pair `(x, y)` rotated by `(c, s)` satisfying `c^2 + s^2 = scaleSq`,
+    the pair squared norm is strictly preserved: `(c*x - s*y)^2 + (s*x + c*y)^2 = scaleSq * (x^2 + y^2)`.
+    For unit RoPE (`scaleSq = 1`), keeping whole pairs `(j, j + D/2)` together makes tail energy
+    strictly invariant across all token positions `m >= 0`. -/
+theorem rope_pair_norm_invariant
+    (c s x y scaleSq : Int)
+    (hunit : c * c + s * s = scaleSq) :
+    (c * x - s * y) * (c * x - s * y) + (s * x + c * y) * (s * x + c * y) =
+      scaleSq * (x * x + y * y) := by
+  have h1 : (c * x - s * y) * (c * x - s * y) =
+      c * c * (x * x) - 2 * (c * s * x * y) + s * s * (y * y) := by
+    simp only [Int.sub_mul, Int.mul_sub]
+    have hcx : c * x * (c * x) = c * c * (x * x) := by
+      rw [Int.mul_assoc c x (c * x), ← Int.mul_assoc x c x, Int.mul_comm x c,
+          Int.mul_assoc c x x, ← Int.mul_assoc c c (x * x)]
+    have hsy : s * y * (s * y) = s * s * (y * y) := by
+      rw [Int.mul_assoc s y (s * y), ← Int.mul_assoc y s y, Int.mul_comm y s,
+          Int.mul_assoc s y y, ← Int.mul_assoc s s (y * y)]
+    have hcr1 : c * x * (s * y) = c * s * x * y := by
+      rw [Int.mul_assoc c x (s * y), ← Int.mul_assoc x s y, Int.mul_comm x s,
+          Int.mul_assoc s x y, ← Int.mul_assoc c s (x * y), ← Int.mul_assoc (c * s) x y]
+    have hcr2 : s * y * (c * x) = c * s * x * y := by
+      rw [Int.mul_comm (s * y) (c * x), hcr1]
+    rw [hcx, hsy, hcr1, hcr2]
+    omega
+  have h2 : (s * x + c * y) * (s * x + c * y) =
+      s * s * (x * x) + 2 * (c * s * x * y) + c * c * (y * y) := by
+    simp only [Int.add_mul, Int.mul_add]
+    have hsx : s * x * (s * x) = s * s * (x * x) := by
+      rw [Int.mul_assoc s x (s * x), ← Int.mul_assoc x s x, Int.mul_comm x s,
+          Int.mul_assoc s x x, ← Int.mul_assoc s s (x * x)]
+    have hcy : c * y * (c * y) = c * c * (y * y) := by
+      rw [Int.mul_assoc c y (c * y), ← Int.mul_assoc y c y, Int.mul_comm y c,
+          Int.mul_assoc c y y, ← Int.mul_assoc c c (y * y)]
+    have hcr1 : s * x * (c * y) = c * s * x * y := by
+      rw [Int.mul_assoc s x (c * y), ← Int.mul_assoc x c y, Int.mul_comm x c,
+          Int.mul_assoc c x y, ← Int.mul_assoc s c (x * y), Int.mul_comm s c,
+          ← Int.mul_assoc (c * s) x y]
+    have hcr2 : c * y * (s * x) = c * s * x * y := by
+      rw [Int.mul_comm (c * y) (s * x), hcr1]
+    rw [hsx, hcy, hcr1, hcr2]
+    omega
+  have hrhs : scaleSq * (x * x + y * y) =
+      c * c * (x * x) + s * s * (x * x) + (c * c * (y * y) + s * s * (y * y)) := by
+    rw [← hunit, Int.mul_add, Int.add_mul, Int.add_mul]
+  rw [h1, h2, hrhs]
+  omega
+
+def ropeTailNormSqBase : List (Int × Int × Int × Int) -> Int
+  | [] => 0
+  | (_, _, x, y) :: rest => (x * x + y * y) + ropeTailNormSqBase rest
+
+def ropeTailNormSqRot : List (Int × Int × Int × Int) -> Int
+  | [] => 0
+  | (c, s, x, y) :: rest =>
+      ((c * x - s * y) * (c * x - s * y) + (s * x + c * y) * (s * x + c * y)) +
+        ropeTailNormSqRot rest
+
+def AllPairsUnit (scaleSq : Int) : List (Int × Int × Int × Int) -> Prop
+  | [] => True
+  | (c, s, _, _) :: rest => c * c + s * s = scaleSq ∧ AllPairsUnit scaleSq rest
+
+/-- Theorem T4e-2 (`rope_whole_pair_tail_norm_invariant`):
+    Inductively across ANY set of whole RoPE pairs `(j, j + D/2)` allocated to the dropped/guarded
+    Key tail, total tail squared energy is strictly RoPE-position-invariant (zero 95.6% OOD drift). -/
+theorem rope_whole_pair_tail_norm_invariant
+    (scaleSq : Int) (pairs : List (Int × Int × Int × Int))
+    (hunit : AllPairsUnit scaleSq pairs) :
+    ropeTailNormSqRot pairs = scaleSq * ropeTailNormSqBase pairs := by
+  induction pairs with
+  | nil => simp [ropeTailNormSqRot, ropeTailNormSqBase]
+  | cons hd tl ih =>
+    rcases hd with ⟨c, s, x, y⟩
+    rcases hunit with ⟨hu, htl⟩
+    simp only [ropeTailNormSqRot, ropeTailNormSqBase]
+    rw [rope_pair_norm_invariant c s x y scaleSq hu, ih htl, ← Int.mul_add]
+
+/-- Theorem T4e-3 (`rope_mean_separation_pair_exact`):
+    Decomposing each Key pair as `R_m(mu + r) = R_m(mu) + R_m(r)` yields the exact query-key
+    inner product split into (1) an exact closed-form bias dot `(qa*ma + qb*mb)*c + (qb*ma - qa*mb)*s`
+    requiring ZERO KV-cache bytes, plus (2) the zero-mean residual dot `q . R_m(r)`. -/
+theorem rope_mean_separation_pair_exact
+    (c s qa qb ma mb ra rb : Int) :
+    qa * (c * (ma + ra) - s * (mb + rb)) + qb * (s * (ma + ra) + c * (mb + rb)) =
+      ((qa * ma + qb * mb) * c + (qb * ma - qa * mb) * s) +
+      (qa * (c * ra - s * rb) + qb * (s * ra + c * rb)) := by
+  simp only [Int.mul_add, Int.add_mul, Int.mul_sub, Int.sub_mul]
+  have h1 : qa * (c * ma) = qa * ma * c := by
+    rw [Int.mul_comm c ma, ← Int.mul_assoc]
+  have h2 : qb * (c * mb) = qb * mb * c := by
+    rw [Int.mul_comm c mb, ← Int.mul_assoc]
+  have h3 : qb * (s * ma) = qb * ma * s := by
+    rw [Int.mul_comm s ma, ← Int.mul_assoc]
+  have h4 : qa * (s * mb) = qa * mb * s := by
+    rw [Int.mul_comm s mb, ← Int.mul_assoc]
+  rw [h1, h2, h3, h4]
+  omega
+
+-- ============================================================================
+-- 6. T4f: Fused On-Chip Orthogonal FWHT Value Invariance (Zero Weight Mutation)
+-- ============================================================================
+
+/-- Theorem T4f (`fused_fwht_value_invariance`):
+    For any linear invertible Value equalizer `(H, H_inv)` (`H_inv (H v) = v`, specifically
+    normalized Fast Walsh-Hadamard Transform `H_D`), applying `H` on-chip in `quant_append`
+    and `H_inv` ONCE on the reduced output in `splitk_reduce` equals exact attention output
+    with ZERO inner-loop rotation FLOPs and ZERO offline `W_V`/`W_O` weight mutation. -/
+theorem fused_fwht_value_invariance {V : Type}
+    (sv : LinSpace V)
+    (H H_inv : V -> V)
+    (hH : IsLinear sv sv H)
+    (hinv : ∀ v, H_inv (H v) = v)
+    (tokens : List (Int × V)) :
+    H_inv (attnWeightedSum sv (tokens.map (fun p => (p.1, H p.2)))) =
+      attnWeightedSum sv tokens := by
+  rw [← linear_commutes_attnWeightedSum sv sv H hH, hinv]
+
 -- Explicit axiom audits on every headline theorem
 #print axioms gqa_invertible_fold_single_head_exact
 #print axioms gqa_invertible_fold_group_exact
@@ -383,5 +505,9 @@ theorem paged_splitk_total_tokens_exact
 #print axioms paged_scale_metadata_floor_reduction
 #print axioms paged_token_address_bijection
 #print axioms paged_splitk_total_tokens_exact
+#print axioms rope_pair_norm_invariant
+#print axioms rope_whole_pair_tail_norm_invariant
+#print axioms rope_mean_separation_pair_exact
+#print axioms fused_fwht_value_invariance
 
 end EZLattice.MetricFolding

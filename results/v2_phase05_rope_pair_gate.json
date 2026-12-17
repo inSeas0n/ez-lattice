@@ -1,0 +1,297 @@
+{
+  "schema_version": "ez_lattice_v2_phase05_rope_pair_gate_v1",
+  "gpu_quiescence_gate": {
+    "quiescent": true,
+    "ollama_size_vram": 0,
+    "sample_1": {
+      "gpu_name": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "pstate": "P0",
+      "clock_gr_mhz": 210.0,
+      "sm_util_pct": 1.0,
+      "mem_used_mib": 708.0,
+      "mem_free_mib": 15354.0,
+      "power_w": 34.01,
+      "competing_compute_apps": []
+    },
+    "sample_2": {
+      "gpu_name": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "pstate": "P0",
+      "clock_gr_mhz": 210.0,
+      "sm_util_pct": 1.0,
+      "mem_used_mib": 695.0,
+      "mem_free_mib": 15367.0,
+      "power_w": 34.06,
+      "competing_compute_apps": []
+    }
+  },
+  "qwen25_7b_instruct": {
+    "model": "Qwen/Qwen2.5-7B-Instruct",
+    "head_dim": 128,
+    "decontamination_overlaps": 0,
+    "peak_vram_allocated_mib": 9733.4,
+    "candidates": {
+      "pair_k_tail32_nve8__sink0": {
+        "total_bytes_per_tok_head": 61.17,
+        "ctx_512": 8.9956,
+        "ctx_2048": 7.0891,
+        "ctx_8192": 9.2776,
+        "ood_rate_8k": 0.03181
+      },
+      "pair_k_tail32_nve8__sink4": {
+        "total_bytes_per_tok_head": 61.17,
+        "ctx_512": 9.1632,
+        "ctx_2048": 6.7408,
+        "ctx_8192": 8.2749,
+        "ood_rate_8k": 0.02566
+      },
+      "pair_qk_tail32_nve8__sink0": {
+        "total_bytes_per_tok_head": 61.17,
+        "ctx_512": 8.7919,
+        "ctx_2048": 6.3896,
+        "ctx_8192": 7.6659,
+        "ood_rate_8k": 0.01966
+      },
+      "pair_qk_tail32_nve8__sink4": {
+        "total_bytes_per_tok_head": 61.17,
+        "ctx_512": 8.3602,
+        "ctx_2048": 6.1074,
+        "ctx_8192": 7.5218,
+        "ood_rate_8k": 0.01899
+      },
+      "pair_qk_fullD_64B_nve8__sink0": {
+        "total_bytes_per_tok_head": 64.0,
+        "ctx_512": 8.2569,
+        "ctx_2048": 6.02,
+        "ctx_8192": 7.2735,
+        "ood_rate_8k": 0.0
+      },
+      "pair_qk_fullD_64B_nve8__sink4": {
+        "total_bytes_per_tok_head": 64.0,
+        "ctx_512": 8.2017,
+        "ctx_2048": 5.8512,
+        "ctx_8192": 7.0557,
+        "ood_rate_8k": 0.0
+      },
+      "pair_qk_fullD_66B_nve8__sink0": {
+        "total_bytes_per_tok_head": 66.0,
+        "ctx_512": 8.3105,
+        "ctx_2048": 6.019,
+        "ctx_8192": 7.118,
+        "ood_rate_8k": 0.0
+      },
+      "iso_k_rmmu_nve8__sink0": {
+        "total_bytes_per_tok_head": 66.0,
+        "ctx_512": 9.0926,
+        "ctx_2048": 6.3982,
+        "ctx_8192": 7.6324,
+        "ood_rate_8k": 0.0
+      },
+      "iso_k_rmmu_nve8__sink4": {
+        "total_bytes_per_tok_head": 66.0,
+        "ctx_512": 8.2984,
+        "ctx_2048": 6.0079,
+        "ctx_8192": 7.0893,
+        "ood_rate_8k": 0.0
+      },
+      "pair_qk_tail32_e8qx2__sink4": {
+        "total_bytes_per_tok_head": 61.17,
+        "ctx_512": 8.4686,
+        "ctx_2048": 6.147,
+        "ctx_8192": 7.5393,
+        "ood_rate_8k": 0.01911
+      },
+      "pair_qk_fullD_64B_e8qx2__sink0": {
+        "total_bytes_per_tok_head": 64.0,
+        "ctx_512": 8.1879,
+        "ctx_2048": 6.025,
+        "ctx_8192": 7.2652,
+        "ood_rate_8k": 0.0
+      },
+      "pair_qk_fullD_64B_e8qx2__sink4": {
+        "total_bytes_per_tok_head": 64.0,
+        "ctx_512": 8.1645,
+        "ctx_2048": 5.7589,
+        "ctx_8192": 6.998,
+        "ood_rate_8k": 0.0
+      }
+    }
+  },
+  "qwen25_3b": {
+    "model": "Qwen/Qwen2.5-3B",
+    "head_dim": 128,
+    "decontamination_overlaps": 0,
+    "peak_vram_allocated_mib": 6553.8,
+    "candidates": {
+      "pair_k_tail32_nve8__sink0": {
+        "total_bytes_per_tok_head": 61.17,
+        "ctx_512": 11.7844,
+        "ctx_2048": 9.984,
+        "ctx_8192": 13.9245,
+        "ood_rate_8k": 0.04151
+      },
+      "pair_k_tail32_nve8__sink4": {
+        "total_bytes_per_tok_head": 61.17,
+        "ctx_512": 10.7124,
+        "ctx_2048": 8.0813,
+        "ctx_8192": 10.3797,
+        "ood_rate_8k": 0.02807
+      },
+      "pair_qk_tail32_nve8__sink0": {
+        "total_bytes_per_tok_head": 61.17,
+        "ctx_512": 11.2077,
+        "ctx_2048": 7.9828,
+        "ctx_8192": 10.0857,
+        "ood_rate_8k": 0.02331
+      },
+      "pair_qk_tail32_nve8__sink4": {
+        "total_bytes_per_tok_head": 61.17,
+        "ctx_512": 9.9009,
+        "ctx_2048": 7.3795,
+        "ctx_8192": 9.489,
+        "ood_rate_8k": 0.02353
+      },
+      "pair_qk_fullD_64B_nve8__sink0": {
+        "total_bytes_per_tok_head": 64.0,
+        "ctx_512": 10.1999,
+        "ctx_2048": 7.4432,
+        "ctx_8192": 9.2454,
+        "ood_rate_8k": 0.0
+      },
+      "pair_qk_fullD_64B_nve8__sink4": {
+        "total_bytes_per_tok_head": 64.0,
+        "ctx_512": 9.3047,
+        "ctx_2048": 6.9689,
+        "ctx_8192": 8.8803,
+        "ood_rate_8k": 0.0
+      },
+      "pair_qk_fullD_66B_nve8__sink0": {
+        "total_bytes_per_tok_head": 66.0,
+        "ctx_512": 10.1041,
+        "ctx_2048": 7.2023,
+        "ctx_8192": 9.0628,
+        "ood_rate_8k": 0.0
+      },
+      "iso_k_rmmu_nve8__sink0": {
+        "total_bytes_per_tok_head": 66.0,
+        "ctx_512": 9.2653,
+        "ctx_2048": 7.3005,
+        "ctx_8192": 9.4015,
+        "ood_rate_8k": 0.0
+      },
+      "iso_k_rmmu_nve8__sink4": {
+        "total_bytes_per_tok_head": 66.0,
+        "ctx_512": 9.8018,
+        "ctx_2048": 7.2494,
+        "ctx_8192": 8.9754,
+        "ood_rate_8k": 0.0
+      },
+      "pair_qk_tail32_e8qx2__sink4": {
+        "total_bytes_per_tok_head": 61.17,
+        "ctx_512": 10.2265,
+        "ctx_2048": 7.6339,
+        "ctx_8192": 9.699,
+        "ood_rate_8k": 0.02385
+      },
+      "pair_qk_fullD_64B_e8qx2__sink0": {
+        "total_bytes_per_tok_head": 64.0,
+        "ctx_512": 10.2604,
+        "ctx_2048": 7.4023,
+        "ctx_8192": 9.3934,
+        "ood_rate_8k": 0.0
+      },
+      "pair_qk_fullD_64B_e8qx2__sink4": {
+        "total_bytes_per_tok_head": 64.0,
+        "ctx_512": 9.5785,
+        "ctx_2048": 7.0493,
+        "ctx_8192": 9.0184,
+        "ood_rate_8k": 0.0
+      }
+    }
+  },
+  "smollm2_1p7b": {
+    "model": "HuggingFaceTB/SmolLM2-1.7B",
+    "head_dim": 64,
+    "decontamination_overlaps": 0,
+    "peak_vram_allocated_mib": 4925.3,
+    "candidates": {
+      "pair_k_tail16_nve8__sink0": {
+        "total_bytes_per_tok_head": 33.09,
+        "ctx_512": 17.4197,
+        "ctx_2048": 14.436,
+        "ctx_8192": 20.8502,
+        "ood_rate_8k": 0.01595
+      },
+      "pair_k_tail16_nve8__sink4": {
+        "total_bytes_per_tok_head": 33.09,
+        "ctx_512": 11.8341,
+        "ctx_2048": 9.3186,
+        "ctx_8192": 12.7197,
+        "ood_rate_8k": 0.01177
+      },
+      "pair_qk_tail16_nve8__sink0": {
+        "total_bytes_per_tok_head": 33.09,
+        "ctx_512": 11.6272,
+        "ctx_2048": 9.107,
+        "ctx_8192": 11.6543,
+        "ood_rate_8k": 0.01401
+      },
+      "pair_qk_tail16_nve8__sink4": {
+        "total_bytes_per_tok_head": 33.09,
+        "ctx_512": 10.5248,
+        "ctx_2048": 8.1094,
+        "ctx_8192": 10.7263,
+        "ood_rate_8k": 0.01344
+      },
+      "pair_qk_fullD_34B_nve8__sink0": {
+        "total_bytes_per_tok_head": 34.0,
+        "ctx_512": 11.3057,
+        "ctx_2048": 8.5492,
+        "ctx_8192": 10.9949,
+        "ood_rate_8k": 0.0
+      },
+      "pair_qk_fullD_34B_nve8__sink4": {
+        "total_bytes_per_tok_head": 34.0,
+        "ctx_512": 9.9835,
+        "ctx_2048": 7.5442,
+        "ctx_8192": 10.0348,
+        "ood_rate_8k": 0.0
+      },
+      "iso_k_rmmu_nve8__sink0": {
+        "total_bytes_per_tok_head": 34.0,
+        "ctx_512": 14.0647,
+        "ctx_2048": 10.4723,
+        "ctx_8192": 14.3943,
+        "ood_rate_8k": 0.0
+      },
+      "iso_k_rmmu_nve8__sink4": {
+        "total_bytes_per_tok_head": 34.0,
+        "ctx_512": 10.6044,
+        "ctx_2048": 7.9354,
+        "ctx_8192": 10.3801,
+        "ood_rate_8k": 0.0
+      },
+      "pair_qk_tail16_e8qx2__sink4": {
+        "total_bytes_per_tok_head": 33.09,
+        "ctx_512": 10.4357,
+        "ctx_2048": 8.3574,
+        "ctx_8192": 10.9588,
+        "ood_rate_8k": 0.01343
+      },
+      "pair_qk_fullD_34B_e8qx2__sink0": {
+        "total_bytes_per_tok_head": 34.0,
+        "ctx_512": 11.3902,
+        "ctx_2048": 8.7932,
+        "ctx_8192": 11.3419,
+        "ood_rate_8k": 0.0
+      },
+      "pair_qk_fullD_34B_e8qx2__sink4": {
+        "total_bytes_per_tok_head": 34.0,
+        "ctx_512": 10.018,
+        "ctx_2048": 7.7749,
+        "ctx_8192": 10.2068,
+        "ood_rate_8k": 0.0
+      }
+    }
+  },
+  "elapsed_sec": 1190.4
+}

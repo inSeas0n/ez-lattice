@@ -298,10 +298,45 @@ def verify_v2_metric_folding_z3_sympy() -> dict[str, Any]:
         assert len({c & 1 for c in col2}) == 1, f"E8 parity fail col {col_idx}"
         assert sum(col2) % 4 == 0, f"E8 sum fail col {col_idx}"
 
+    # 5. Z3 QF_NRA UNSAT: Theorem T4e — RoPE pair norm invariance & exact left-pad shift identity
+    #    For (c_t, s_t), (c_p, s_p) on unit circle:
+    #    (a) ||R_t (x, y)||^2 == x^2 + y^2
+    #    (b) <q, R_{t-p} mu> == <R_{+p} q, R_t mu>
+    ct, st, cp, sp_r = z3.Reals("ct st cp sp_r")
+    qa, qb, ma, mb = z3.Reals("qa qb ma mb")
+    s4 = z3.Solver()
+    s4.add(ct * ct + st * st == 1, cp * cp + sp_r * sp_r == 1)
+    # R_{t-p}: cos(t-p) = ct*cp + st*sp, sin(t-p) = st*cp - ct*sp
+    c_tp = ct * cp + st * sp_r
+    s_tp = st * cp - ct * sp_r
+    # <q, R_{t-p} mu>
+    lhs_shift = qa * (ma * c_tp - mb * s_tp) + qb * (mb * c_tp + ma * s_tp)
+    # <R_{+p} q, R_t mu>
+    qpa = qa * cp - qb * sp_r
+    qpb = qb * cp + qa * sp_r
+    rhs_shift = qpa * (ma * ct - mb * st) + qpb * (mb * ct + ma * st)
+    # Pair norm preservation: (ma*ct - mb*st)^2 + (mb*ct + ma*st)^2 == ma^2 + mb^2
+    norm_rot = (ma * ct - mb * st) ** 2 + (mb * ct + ma * st) ** 2
+    s4.add(z3.Or(lhs_shift != rhs_shift, norm_rot != ma * ma + mb * mb))
+    r_rope_shift = s4.check()
+    assert r_rope_shift == z3.unsat, f"Theorem T4e RoPE shift/norm invariance failed: {r_rope_shift}"
+
+    # 6. SymPy exact proof: Theorem T4f — On-chip FWHT Value invariance (H8 * (a*H8*v1 + b*H8*v2) == a*v1 + b*v2)
+    h2 = sp.Matrix([[1, 1], [1, -1]])
+    h8 = sp.kronecker_product(sp.kronecker_product(h2, h2), h2) / sp.sqrt(8)
+    assert sp.simplify(h8 * h8.T - sp.eye(8)) == sp.zeros(8, 8), "H8 orthogonality failed"
+    a_s, b_s = sp.symbols("a_s b_s", real=True)
+    v1_s = sp.Matrix(sp.symbols("v1_0:8", real=True))
+    v2_s = sp.Matrix(sp.symbols("v2_0:8", real=True))
+    fwht_diff = sp.simplify(h8 * (a_s * (h8 * v1_s) + b_s * (h8 * v2_s)) - (a_s * v1_s + b_s * v2_s))
+    assert fwht_diff == sp.zeros(8, 1), f"Theorem T4f FWHT invariance failed: {fwht_diff}"
+
     return {
         "z3_tikhonov_zero_blowup_unsat": str(r_tikhonov),
         "z3_neg_tikhonov_blowup_sat": str(r_neg_tik),
         "z3_paged_metadata_floor_unsat": str(r_paged),
+        "z3_rope_pair_norm_and_shift_unsat": str(r_rope_shift),
+        "sympy_fwht_value_invariance_exact": True,
         "sympy_e8_basis_det": int(det_B),
         "sympy_nv_e8_q4_cosets": 4**8,
     }
@@ -338,6 +373,8 @@ def test_symbolic_certificates() -> None:
     assert cert["v2_metric_folding"]["z3_tikhonov_zero_blowup_unsat"] == "unsat"
     assert cert["v2_metric_folding"]["z3_neg_tikhonov_blowup_sat"] == "sat"
     assert cert["v2_metric_folding"]["z3_paged_metadata_floor_unsat"] == "unsat"
+    assert cert["v2_metric_folding"]["z3_rope_pair_norm_and_shift_unsat"] == "unsat"
+    assert cert["v2_metric_folding"]["sympy_fwht_value_invariance_exact"] is True
     assert cert["v2_metric_folding"]["sympy_e8_basis_det"] == 1
     assert cert["v2_metric_folding"]["sympy_nv_e8_q4_cosets"] == 65536
 

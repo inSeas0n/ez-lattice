@@ -100,13 +100,13 @@ def verify_lean_tower() -> dict[str, Any]:
         total_theorems_audited += len(axiom_lines)
         pos_summary[pf.name] = {"rc": 0, "audited_theorems": len(axiom_lines)}
 
-    if total_theorems_audited < 39:
-        raise RuntimeError(f"Expected >= 39 audited Lean theorems, found {total_theorems_audited}")
+    if total_theorems_audited < 43:
+        raise RuntimeError(f"Expected >= 43 audited Lean theorems, found {total_theorems_audited}")
 
     neg_dir = REPO_ROOT / "proofs" / "lean" / "neg"
     neg_files = sorted(neg_dir.glob("*.lean"))
-    if len(neg_files) < 14:
-        raise RuntimeError(f"Expected >= 14 failing negative controls, found {len(neg_files)}")
+    if len(neg_files) < 16:
+        raise RuntimeError(f"Expected >= 16 failing negative controls, found {len(neg_files)}")
     neg_summary: dict[str, int] = {}
     for nf in neg_files:
         proc = subprocess.run(
@@ -151,7 +151,12 @@ def verify_symbolic_z3() -> dict[str, Any]:
     if not data.get("all_passed"):
         raise RuntimeError("Z3/SymPy certificate returned all_passed != True")
     v2_mf = data.get("v2_metric_folding", {})
-    if v2_mf.get("z3_tikhonov_zero_blowup_unsat") != "unsat" or v2_mf.get("sympy_e8_basis_det") != 1:
+    if (
+        v2_mf.get("z3_tikhonov_zero_blowup_unsat") != "unsat"
+        or v2_mf.get("z3_rope_pair_norm_and_shift_unsat") != "unsat"
+        or not v2_mf.get("sympy_fwht_value_invariance_exact")
+        or v2_mf.get("sympy_e8_basis_det") != 1
+    ):
         raise RuntimeError(f"v2 metric folding symbolic cert failed: {v2_mf}")
     return {"all_passed": True, "ez_convexity": data["ez_convexity"], "v2_metric_folding": v2_mf}
 
@@ -279,6 +284,72 @@ def verify_empirical_results() -> dict[str, Any]:
                 "decontamination_overlaps": 0,
                 "t3b_ceiling_violations": 0,
             }
+
+    # v2.0 Phase-0 Value Shootout (Honest-Kill Evidence)
+    vp0_path = REPO_ROOT / "results" / "v2_phase0_value_shootout.json"
+    if vp0_path.exists():
+        vp0 = json.loads(vp0_path.read_text(encoding="utf-8"))
+        smk = vp0["sm89_v2_parity_smoke"]
+        if int(smk["nv_e8_100k_cpu_gpu_code_mismatches"]) != 0:
+            raise RuntimeError("v2 Phase-0 NV-E8 100k parity failed")
+        if not vp0["blind_iso_null_control"]["iso_128d"]["pass_le_0p05db"]:
+            raise RuntimeError("v2 Phase-0 blind iso null control failed")
+        out["v2_phase0_value_shootout"] = {
+            "nv_e8_100k_mismatches": 0,
+            "qwen7b_decontam_overlaps": int(vp0["qwen25_7b_instruct"]["decontamination"]),
+            "qwen7b_peak_vram_mib": vp0["qwen25_7b_instruct"]["peak_vram_allocated_mib"],
+        }
+
+    # v2.0 Phase-0.5 RoPE-Pair Gate
+    vp05_path = REPO_ROOT / "results" / "v2_phase05_rope_pair_gate.json"
+    if vp05_path.exists():
+        vp05 = json.loads(vp05_path.read_text(encoding="utf-8"))
+        q7 = vp05["qwen25_7b_instruct"]
+        if int(q7["decontamination_overlaps"]) != 0:
+            raise RuntimeError("v2 Phase-0.5 Qwen-7B decontamination overlap != 0")
+        if float(q7["peak_vram_allocated_mib"]) > 12288.0:
+            raise RuntimeError(f"v2 Phase-0.5 Qwen-7B VRAM > 12 GiB: {q7['peak_vram_allocated_mib']}")
+        out["v2_phase05_rope_pair_gate"] = {
+            "qwen7b_fullD_64B_8k_s0": q7["candidates"]["pair_qk_fullD_64B_nve8__sink0"]["ctx_8192"],
+            "qwen7b_fullD_64B_8k_s4": q7["candidates"]["pair_qk_fullD_64B_nve8__sink4"]["ctx_8192"],
+            "peak_vram_mib": q7["peak_vram_allocated_mib"],
+        }
+
+    # v2.1 Native sm_89 Suite B & Throughput Gate
+    vsb_path = REPO_ROOT / "results" / "v2_suite_b_native_sm89_results.json"
+    if vsb_path.exists():
+        vsb = json.loads(vsb_path.read_text(encoding="utf-8"))
+        gate = vsb["sm89_parity_and_cold_l2_gate"]
+        if int(gate["max_local_spill_bytes"]) != 0:
+            raise RuntimeError(f"v2.1 sm_89 spill gate failed: {gate['max_local_spill_bytes']}")
+        if int(gate["lut_65536_mismatches"]) != 0 or int(gate["nv_e8_100k_mismatches"]) != 0:
+            raise RuntimeError("v2.1 NV-E8 LUT/100K parity failed")
+        max_e2e = max(float(v) for v in gate["e2e_fp32_attention_max_abs_err"].values())
+        if max_e2e > 1e-5:
+            raise RuntimeError(f"v2.1 E2E attention parity > 1e-5: {max_e2e}")
+        nve8_x = float(gate["cold_l2_benchmarks"]["qwen7b_b8_s8k"]["nve8_bias1"]["speedup_decode_vs_sdpa"])
+        if nve8_x < 1.25:
+            raise RuntimeError(f"v2.1 Cold-L2 qwen7b_b8_s8k NV-E8 bias=1 < 1.25x SDPA: {nve8_x}")
+        for mkey in ("suite_b_native_qwen7b", "suite_b_native_smollm2"):
+            mval = vsb[mkey]
+            if float(mval["peak_vram_allocated_mib"]) > 12288.0:
+                raise RuntimeError(f"{mkey} VRAM > 12 GiB: {mval['peak_vram_allocated_mib']}")
+            dec_raw = mval["decontamination"]
+            dec_ov = int(dec_raw["holdout_overlaps"]) if isinstance(dec_raw, dict) else int(dec_raw)
+            if dec_ov != 0:
+                raise RuntimeError(f"{mkey} decontamination overlap != 0: {dec_ov}")
+            if int(mval["native_sm89_ood_t3b_stress"]["t3b_violations"]) != 0:
+                raise RuntimeError(f"{mkey} native T3b violations != 0")
+        out["v2_suite_b_native_sm89"] = {
+            "max_local_spill_bytes": 0,
+            "lut_65536_mismatches": 0,
+            "nv_e8_100k_mismatches": 0,
+            "e2e_max_abs_err": max_e2e,
+            "cold_l2_qwen7b_b8_s8k_nve8_bias1_x": nve8_x,
+            "promoted_codec": gate["promoted_codec_name"],
+            "qwen7b_peak_vram_mib": vsb["suite_b_native_qwen7b"]["peak_vram_allocated_mib"],
+            "smollm2_peak_vram_mib": vsb["suite_b_native_smollm2"]["peak_vram_allocated_mib"],
+        }
 
     return out
 

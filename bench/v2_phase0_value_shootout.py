@@ -332,7 +332,12 @@ def run_model_phase0_shootout(model_name: str, dev: torch.device) -> dict[str, A
     # Precompute exact GQA W_O metrics G_h = sum_{q in group(h)} W_{O,q}^T W_{O,q}
     g_metrics: list[list[np.ndarray]] = []
     for li in range(n_l):
-        wo = model.model.layers[li].self_attn.o_proj.weight.detach().float().cpu().numpy()
+        o_proj = model.model.layers[li].self_attn.o_proj
+        if o_proj.weight.device.type == "meta":
+            eye_mat = torch.eye(o_proj.in_features, dtype=model.dtype, device="cpu")
+            wo = o_proj(eye_mat).t().detach().float().cpu().numpy()
+        else:
+            wo = o_proj.weight.detach().float().cpu().numpy()
         g_metrics.append([compute_gqa_wo_metric(wo, hi, gqa, hd) for hi in range(n_kv)])
 
     cb_e8_t = torch.from_numpy(get_e8_spherical_256().astype(np.float32)).to(dev)
@@ -815,7 +820,7 @@ def run_sm89_v2_parity_smoke() -> dict[str, Any]:
                     4,
                     128,
                     529,
-                    KVv2ScheduleSpec(128, 16, 4, 6, 4, 32, 16, 4, 8, 6, scale_mode=1),
+                    KVv2ScheduleSpec(128, 16, 4, 6, 4, 32, scale_mode=1, codec_mode=0, v_apply_fwht=False),
                 ),
             ),
             (
@@ -826,7 +831,7 @@ def run_sm89_v2_parity_smoke() -> dict[str, Any]:
                     32,
                     64,
                     317,
-                    KVv2ScheduleSpec(64, 8, 4, 3, 2, 16, 8, 4, 4, 3, scale_mode=1),
+                    KVv2ScheduleSpec(64, 8, 4, 3, 2, 16, scale_mode=1, codec_mode=0, v_apply_fwht=False),
                 ),
             ),
         ):
@@ -908,20 +913,16 @@ def run_sm89_v2_parity_smoke() -> dict[str, Any]:
             cb_np = get_e8_spherical_256().astype(np.float32)
             k_top_arr = bufs["k_top_i8"].view(torch.uint8).cpu().numpy()
             k_top_sc = decode_ue5m3_scale_np(bufs["k_top_sc_u8"].cpu().numpy())
-            k_nve8_arr = bufs["k_nve8_u16"].cpu().numpy()
-            k_nve8_sc = decode_ue5m3_scale_np(bufs["k_nve8_sc_u8"].cpu().numpy())
+            k_2b_arr = bufs["k_2b_u16"].cpu().numpy()
+            k_2b_sc = decode_ue5m3_scale_np(bufs["k_2b_sc_u8"].cpu().numpy())
             k_e8q_arr = bufs["k_e8q_u8"].cpu().numpy()
             k_e8q_sc = decode_ue5m3_scale_np(bufs["k_e8q_sc_u8"].cpu().numpy())
             k_ood_arr = bufs["k_ood_flag"].cpu().numpy()
             k_fb_arr = bufs["k_tail_fb_i8"].cpu().numpy()
             k_fb_sc = bufs["k_tail_sc_f16"].view(torch.float16).float().cpu().numpy()
 
-            v_top_arr = bufs["v_top_i8"].view(torch.uint8).cpu().numpy()
-            v_top_sc = decode_ue5m3_scale_np(bufs["v_top_sc_u8"].cpu().numpy())
-            v_nve8_arr = bufs["v_nve8_u16"].cpu().numpy()
-            v_nve8_sc = decode_ue5m3_scale_np(bufs["v_nve8_sc_u8"].cpu().numpy())
-            v_e8q_arr = bufs["v_e8q_u8"].cpu().numpy()
-            v_e8q_sc = decode_ue5m3_scale_np(bufs["v_e8q_sc_u8"].cpu().numpy())
+            v_2b_arr = bufs["v_2b_u16"].cpu().numpy()
+            v_2b_sc = decode_ue5m3_scale_np(bufs["v_2b_sc_u8"].cpu().numpy())
 
             for b in range(b_sz):
                 for t in range(seq_len):
@@ -936,9 +937,9 @@ def run_sm89_v2_parity_smoke() -> dict[str, Any]:
                         k_rec[b, h, t, : spec.k_top_r] = q4 * (k_top_sc[pg, h, off] / 7.0)
                         # K2 NV-E8
                         o2 = spec.k_top_r
-                        e2 = o2 + spec.k_nve8_blk * 8
+                        e2 = o2 + spec.k_2b_blk * 8
                         k_rec[b, h, t, o2:e2] = (
-                            decode_nv_e8_u16_np(k_nve8_arr[pg, h, off]).reshape(-1) * k_nve8_sc[pg, h, off]
+                            decode_nv_e8_u16_np(k_2b_arr[pg, h, off]).reshape(-1) * k_2b_sc[pg, h, off]
                         )
                         # K3 E8Q
                         e3 = e2 + spec.k_e8q_blk * 8
@@ -948,20 +949,10 @@ def run_sm89_v2_parity_smoke() -> dict[str, Any]:
                             k_rec[b, h, t, e3:] = k_fb_arr[pg, h, off].astype(np.float32) * (
                                 k_fb_sc[pg, h, off] / 127.0
                             )
-                        # V1 packed INT4
-                        vpk = v_top_arr[pg, h, off]
-                        vq4 = np.empty(spec.v_top_r, dtype=np.float32)
-                        vq4[0::2] = (vpk & 0xF).astype(np.int32) - 8
-                        vq4[1::2] = ((vpk >> 4) & 0xF).astype(np.int32) - 8
-                        v_rec[b, h, t, : spec.v_top_r] = vq4 * (v_top_sc[pg, h, off] / 7.0)
-                        # V2 NV-E8
-                        vo2 = spec.v_top_r
-                        ve2 = vo2 + spec.v_nve8_blk * 8
-                        v_rec[b, h, t, vo2:ve2] = (
-                            decode_nv_e8_u16_np(v_nve8_arr[pg, h, off]).reshape(-1) * v_nve8_sc[pg, h, off]
+                        # V uniform 2-bit NV-E8
+                        v_rec[b, h, t, :] = (
+                            decode_nv_e8_u16_np(v_2b_arr[pg, h, off]).reshape(-1) * v_2b_sc[pg, h, off]
                         )
-                        # V3 E8Q
-                        v_rec[b, h, t, ve2:] = cb_np[v_e8q_arr[pg, h, off]].reshape(-1) * v_e8q_sc[pg, h, off]
 
             q_np = q_in.float().cpu().numpy().astype(np.float64)
             out_ref = np.zeros((b_sz, n_q, hd), dtype=np.float64)

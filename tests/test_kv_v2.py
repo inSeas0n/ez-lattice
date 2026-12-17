@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from ez_lattice.kv_v2 import (
+    C0_NV_E8_F32,
     compute_gqa_wo_metric,
     compute_v2_kv_bytes_per_tok,
     decode_nv_e8_u16_np,
@@ -15,6 +16,8 @@ from ez_lattice.kv_v2 import (
     quantize_band_nv_e8_np,
     verify_v2_cpu_invariants,
 )
+from ez_lattice.nvrtc_kv_v2 import KVv2ScheduleSpec
+from ez_lattice.planner import orthogonal_band_equalizer
 
 
 def test_nv_e8_bijection_and_tikhonov_invariants() -> None:
@@ -94,3 +97,76 @@ def test_ue5m3_zero_and_edges() -> None:
     z = np.zeros((4, 8), dtype=np.float32)
     cz, pz = encode_nv_e8_u16_np(z)
     assert np.max(np.abs(pz - decode_nv_e8_u16_np(cz))) == 0.0
+
+
+def test_kv_v2_schedule_spec_exact_bytes() -> None:
+    s128 = KVv2ScheduleSpec(128, 16, 4, 6, 8, 0, scale_mode=1, codec_mode=0, v_apply_fwht=True)
+    b128 = s128.exact_bytes()
+    assert abs(b128["total_bytes_per_tok_head"] - 64.0) < 1e-9
+    assert abs(b128["compression_vs_fp16"] - 8.0) < 1e-9
+
+    s64 = KVv2ScheduleSpec(64, 8, 4, 3, 4, 0, scale_mode=1, codec_mode=0, v_apply_fwht=True)
+    b64 = s64.exact_bytes()
+    assert abs(b64["total_bytes_per_tok_head"] - 34.0) < 1e-9
+    assert abs(b64["compression_vs_fp16"] - (256.0 / 34.0)) < 1e-3
+
+    sg128 = KVv2ScheduleSpec(128, 16, 4, 6, 4, 32, scale_mode=1, codec_mode=0, v_apply_fwht=True)
+    bg128 = sg128.exact_bytes(ood_rate=0.005)
+    assert bg128["total_bytes_per_tok_head"] < 61.5
+
+
+def test_nv_e8_packed_int4_exact_range() -> None:
+    """Verify all 65,536 NV-E8 codewords pack losslessly into 8 signed 4-bit nibbles (uint32)."""
+    all_codes = np.arange(65536, dtype=np.uint16)
+    pts = decode_nv_e8_u16_np(all_codes)
+    u2 = np.rint(2.0 * (pts + C0_NV_E8_F32[None, :])).astype(np.int32)
+    assert int(u2.min()) >= -8
+    assert int(u2.max()) <= 7
+    packed = np.zeros(65536, dtype=np.uint32)
+    for j in range(8):
+        packed |= (u2[:, j] & 0xF).astype(np.uint32) << np.uint32(4 * j)
+    unpacked = np.empty_like(pts)
+    for j in range(8):
+        nib = ((packed >> np.uint32(4 * j)) & np.uint32(0xF)).astype(np.int32)
+        nib = np.where(nib >= 8, nib - 16, nib)
+        unpacked[:, j] = 0.5 * nib.astype(np.float32) - C0_NV_E8_F32[j]
+    assert np.array_equal(unpacked, pts)
+
+
+def test_rope_mean_separation_left_pad_and_fwht_invariance() -> None:
+    """Numerically verify Theorems T4e (R_m*mu_k + whole-pair RoPE + left-pad) & T4f (FWHT)."""
+    rng = np.random.default_rng(20261216)
+    hd = 128
+    half = hd // 2
+    inv_freq = 1.0 / (1_000_000.0 ** (np.arange(0, hd, 2, dtype=np.float64) / hd))
+
+    def _rot(x: np.ndarray, pos: int) -> np.ndarray:
+        th = pos * inv_freq
+        c, s = np.cos(th), np.sin(th)
+        a, b = x[..., :half], x[..., half:]
+        return np.concatenate([a * c - b * s, b * c + a * s], axis=-1)
+
+    q = rng.standard_normal(hd)
+    k_pre = rng.standard_normal(hd)
+    mu_k = rng.standard_normal(hd)
+    t_pos, p_pad = 317, 19
+
+    # Linearity of RoPE mean separation
+    assert np.max(np.abs(_rot(k_pre, t_pos) - _rot(mu_k, t_pos) - _rot(k_pre - mu_k, t_pos))) < 1e-12
+    # Whole-pair norm invariance
+    r_k = _rot(k_pre - mu_k, t_pos)
+    pair_norm_pre = (k_pre[:half] - mu_k[:half]) ** 2 + (k_pre[half:] - mu_k[half:]) ** 2
+    pair_norm_post = r_k[:half] ** 2 + r_k[half:] ** 2
+    assert np.max(np.abs(pair_norm_pre - pair_norm_post)) < 1e-12
+    # Exact left-pad shift identity: <q, R_{t-p} mu_k> == <R_{+p} q, R_t mu_k>
+    lhs = float(np.dot(q, _rot(mu_k, t_pos - p_pad)))
+    rhs = float(np.dot(_rot(q, p_pad), _rot(mu_k, t_pos)))
+    assert abs(lhs - rhs) < 1e-12
+
+    # On-chip FWHT Value invariance: H * (sum_t alpha_t * (H * v_t)) == sum_t alpha_t * v_t
+    h_fwht = orthogonal_band_equalizer(hd)
+    v_toks = rng.standard_normal((32, hd))
+    alpha = rng.dirichlet(np.ones(32))
+    out_fwht = h_fwht @ (alpha @ (v_toks @ h_fwht.T))
+    out_ref = alpha @ v_toks
+    assert np.max(np.abs(out_fwht - out_ref)) < 1e-12

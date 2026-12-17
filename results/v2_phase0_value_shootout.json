@@ -1,0 +1,445 @@
+{
+  "schema_version": "ez_lattice_v2_phase0_shootout_v1",
+  "elapsed_sec": 1222.8,
+  "gpu_quiescence_gate": {
+    "quiescent": true,
+    "ollama_size_vram": 0,
+    "sample_1": {
+      "gpu_name": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "pstate": "P8",
+      "clock_gr_mhz": 210.0,
+      "sm_util_pct": 1.0,
+      "mem_used_mib": 868.0,
+      "mem_free_mib": 15194.0,
+      "power_w": 13.35,
+      "competing_compute_apps": []
+    },
+    "sample_2": {
+      "gpu_name": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "pstate": "P8",
+      "clock_gr_mhz": 210.0,
+      "sm_util_pct": 1.0,
+      "mem_used_mib": 882.0,
+      "mem_free_mib": 15180.0,
+      "power_w": 12.83,
+      "competing_compute_apps": []
+    }
+  },
+  "sm89_v2_parity_smoke": {
+    "nv_e8_100k_self_decode_mismatches": 0,
+    "nv_e8_100k_cpu_gpu_code_mismatches": 0,
+    "nv_e8_100k_max_pt_diff": 0.0,
+    "paged_gqa_v2_parity": {
+      "qwen7b_g7_d128_ue5m3": {
+        "max_abs_fp32_err": 6.817343675691312e-08,
+        "ood_triggers": 2,
+        "exact_bytes": {
+          "k_bytes": 27.295,
+          "v_bytes": 33.0,
+          "total_bytes_per_tok_head": 60.295,
+          "effective_avg_bpd": 1.8842,
+          "compression_vs_fp16": 8.492
+        },
+        "pass": true
+      },
+      "smollm2_g1_d64_ue5m3": {
+        "max_abs_fp32_err": 7.428665471653773e-08,
+        "ood_triggers": 3,
+        "exact_bytes": {
+          "k_bytes": 15.215,
+          "v_bytes": 18.0,
+          "total_bytes_per_tok_head": 33.215,
+          "effective_avg_bpd": 2.0759,
+          "compression_vs_fp16": 7.707
+        },
+        "pass": true
+      }
+    }
+  },
+  "blind_iso_null_control": {
+    "iso_128d": {
+      "sqnr_iso_db": 10.2315,
+      "sqnr_fold_db": 10.1972,
+      "abs_drift_db": 0.03426,
+      "pass_le_0p05db": true
+    },
+    "iso_64d": {
+      "sqnr_iso_db": 10.3298,
+      "sqnr_fold_db": 10.3129,
+      "abs_drift_db": 0.01689,
+      "pass_le_0p05db": true
+    }
+  },
+  "qwen25_7b_instruct": {
+    "model": "Qwen/Qwen2.5-7B-Instruct",
+    "head_dim": 128,
+    "n_layers": 28,
+    "n_kv_heads": 4,
+    "gqa": 7,
+    "decontamination": 0,
+    "peak_vram_allocated_mib": 9728.3,
+    "value_wo_sqnr_shootout": {
+      "v1_turboquant_lm2_iso": {
+        "wo_sqnr_db": 9.6029,
+        "gain_vs_v1_db": -0.2336
+      },
+      "v1_nv_e8_buggy_iso": {
+        "wo_sqnr_db": 9.8365,
+        "gain_vs_v1_db": 0.0
+      },
+      "v2_e8q_x2_iso": {
+        "wo_sqnr_db": 10.222,
+        "gain_vs_v1_db": 0.3856
+      },
+      "v2_nv_e8_bijective_iso_fp16": {
+        "wo_sqnr_db": 10.4612,
+        "gain_vs_v1_db": 0.6247
+      },
+      "v2_nv_e8_bijective_iso_ue5m3": {
+        "wo_sqnr_db": 10.4297,
+        "gain_vs_v1_db": 0.5932
+      },
+      "v2_nv_e8_bijective_iso_page16": {
+        "wo_sqnr_db": 9.0931,
+        "gain_vs_v1_db": -0.7433
+      },
+      "v2_euclidean_split_ue5m3": {
+        "wo_sqnr_db": 9.3301,
+        "gain_vs_v1_db": -0.5063
+      },
+      "v2_orth_wo_svd_ue5m3": {
+        "wo_sqnr_db": 9.3965,
+        "gain_vs_v1_db": -0.4399
+      },
+      "v2_tikhonov_001_split_ue5m3": {
+        "wo_sqnr_db": 9.4282,
+        "gain_vs_v1_db": -0.4082
+      },
+      "v2_tikhonov_005_split_ue5m3": {
+        "wo_sqnr_db": 9.4268,
+        "gain_vs_v1_db": -0.4096
+      },
+      "v2_tikhonov_020_split_ue5m3": {
+        "wo_sqnr_db": 9.4321,
+        "gain_vs_v1_db": -0.4043
+      },
+      "v2_tikhonov_005_split_page16": {
+        "wo_sqnr_db": 8.6965,
+        "gain_vs_v1_db": -1.1399
+      },
+      "v2_tikhonov_005_iso_ue5m3": {
+        "wo_sqnr_db": 10.2907,
+        "gain_vs_v1_db": 0.4542
+      }
+    },
+    "best_value_candidate": "v2_nv_e8_bijective_iso_fp16",
+    "best_value_gain_vs_v1_db": 0.6247,
+    "wikitext2_ppl_shootout": {
+      "FP16__sink4": {
+        "ctx_512": 7.2962,
+        "ctx_2048": 5.0579,
+        "ctx_8192": 5.925,
+        "ood_rate_8k": 0.0
+      },
+      "v1_k2v2__sink4": {
+        "ctx_512": 7.8937,
+        "ctx_2048": 5.898,
+        "ctx_8192": 7.1494,
+        "ood_rate_8k": 0.08652
+      },
+      "v2_prerope_iso_v_ue5m3__sink4": {
+        "ctx_512": 8.1199,
+        "ctx_2048": 5.9297,
+        "ctx_8192": 7.0854,
+        "ood_rate_8k": 0.08989
+      },
+      "v2_prerope_tik_iso_ue5m3__sink4": {
+        "ctx_512": 8.0714,
+        "ctx_2048": 5.7894,
+        "ctx_8192": 7.1265,
+        "ood_rate_8k": 0.08851
+      },
+      "v2_prerope_tik_split_ue5m3__sink4": {
+        "ctx_512": 7.8831,
+        "ctx_2048": 5.9456,
+        "ctx_8192": 7.2792,
+        "ood_rate_8k": 0.07629
+      },
+      "v2_prerope_tik_split_page16__sink4": {
+        "ctx_512": 8.2211,
+        "ctx_2048": 6.2774,
+        "ctx_8192": 7.6862,
+        "ood_rate_8k": 0.08123
+      },
+      "post_rope_tik_split_ue5m3__sink4": {
+        "ctx_512": 81.61,
+        "ctx_2048": 161.9507,
+        "ctx_8192": 338.2768,
+        "ood_rate_8k": 0.95512
+      },
+      "post_rope_tik_split_ue5m3__sink0": {
+        "ctx_512": 59.8049,
+        "ctx_2048": 96.6471,
+        "ctx_8192": 234.2199,
+        "ood_rate_8k": 0.95609
+      },
+      "v2_prerope_tik_split_ue5m3__sink0": {
+        "ctx_512": 8.5402,
+        "ctx_2048": 6.1975,
+        "ctx_8192": 7.5409,
+        "ood_rate_8k": 0.07713
+      }
+    }
+  },
+  "qwen25_3b": {
+    "model": "Qwen/Qwen2.5-3B",
+    "head_dim": 128,
+    "n_layers": 36,
+    "n_kv_heads": 2,
+    "gqa": 8,
+    "decontamination": 0,
+    "peak_vram_allocated_mib": 6546.9,
+    "value_wo_sqnr_shootout": {
+      "v1_turboquant_lm2_iso": {
+        "wo_sqnr_db": 9.4198,
+        "gain_vs_v1_db": -0.2244
+      },
+      "v1_nv_e8_buggy_iso": {
+        "wo_sqnr_db": 9.6442,
+        "gain_vs_v1_db": 0.0
+      },
+      "v2_e8q_x2_iso": {
+        "wo_sqnr_db": 10.0276,
+        "gain_vs_v1_db": 0.3834
+      },
+      "v2_nv_e8_bijective_iso_fp16": {
+        "wo_sqnr_db": 10.2799,
+        "gain_vs_v1_db": 0.6357
+      },
+      "v2_nv_e8_bijective_iso_ue5m3": {
+        "wo_sqnr_db": 10.2506,
+        "gain_vs_v1_db": 0.6064
+      },
+      "v2_nv_e8_bijective_iso_page16": {
+        "wo_sqnr_db": 8.6289,
+        "gain_vs_v1_db": -1.0152
+      },
+      "v2_euclidean_split_ue5m3": {
+        "wo_sqnr_db": 9.23,
+        "gain_vs_v1_db": -0.4142
+      },
+      "v2_orth_wo_svd_ue5m3": {
+        "wo_sqnr_db": 9.308,
+        "gain_vs_v1_db": -0.3362
+      },
+      "v2_tikhonov_001_split_ue5m3": {
+        "wo_sqnr_db": 9.4045,
+        "gain_vs_v1_db": -0.2396
+      },
+      "v2_tikhonov_005_split_ue5m3": {
+        "wo_sqnr_db": 9.4042,
+        "gain_vs_v1_db": -0.24
+      },
+      "v2_tikhonov_020_split_ue5m3": {
+        "wo_sqnr_db": 9.406,
+        "gain_vs_v1_db": -0.2381
+      },
+      "v2_tikhonov_005_split_page16": {
+        "wo_sqnr_db": 8.3485,
+        "gain_vs_v1_db": -1.2957
+      },
+      "v2_tikhonov_005_iso_ue5m3": {
+        "wo_sqnr_db": 10.2746,
+        "gain_vs_v1_db": 0.6305
+      }
+    },
+    "best_value_candidate": "v2_nv_e8_bijective_iso_fp16",
+    "best_value_gain_vs_v1_db": 0.6357,
+    "wikitext2_ppl_shootout": {
+      "FP16__sink4": {
+        "ctx_512": 7.9989,
+        "ctx_2048": 6.0277,
+        "ctx_8192": 7.779,
+        "ood_rate_8k": 0.0
+      },
+      "v1_k2v2__sink4": {
+        "ctx_512": 9.3805,
+        "ctx_2048": 6.9257,
+        "ctx_8192": 8.8294,
+        "ood_rate_8k": 0.06444
+      },
+      "v2_prerope_iso_v_ue5m3__sink4": {
+        "ctx_512": 9.5714,
+        "ctx_2048": 6.8793,
+        "ctx_8192": 8.6807,
+        "ood_rate_8k": 0.06642
+      },
+      "v2_prerope_tik_iso_ue5m3__sink4": {
+        "ctx_512": 9.3907,
+        "ctx_2048": 6.766,
+        "ctx_8192": 8.7278,
+        "ood_rate_8k": 0.06557
+      },
+      "v2_prerope_tik_split_ue5m3__sink4": {
+        "ctx_512": 9.2578,
+        "ctx_2048": 7.0894,
+        "ctx_8192": 9.0121,
+        "ood_rate_8k": 0.05635
+      },
+      "v2_prerope_tik_split_page16__sink4": {
+        "ctx_512": 10.2864,
+        "ctx_2048": 7.6173,
+        "ctx_8192": 9.8086,
+        "ood_rate_8k": 0.05516
+      },
+      "post_rope_tik_split_ue5m3__sink4": {
+        "ctx_512": 14039.0003,
+        "ctx_2048": 8995.3234,
+        "ctx_8192": 7432.4384,
+        "ood_rate_8k": 0.95542
+      },
+      "post_rope_tik_split_ue5m3__sink0": {
+        "ctx_512": 2068.9701,
+        "ctx_2048": 3951.9274,
+        "ctx_8192": 5827.4152,
+        "ood_rate_8k": 0.95477
+      },
+      "v2_prerope_tik_split_ue5m3__sink0": {
+        "ctx_512": 10.1294,
+        "ctx_2048": 7.5113,
+        "ctx_8192": 9.3829,
+        "ood_rate_8k": 0.06973
+      }
+    }
+  },
+  "smollm2_1p7b": {
+    "model": "HuggingFaceTB/SmolLM2-1.7B",
+    "head_dim": 64,
+    "n_layers": 24,
+    "n_kv_heads": 32,
+    "gqa": 1,
+    "decontamination": 0,
+    "peak_vram_allocated_mib": 4925.2,
+    "value_wo_sqnr_shootout": {
+      "v1_turboquant_lm2_iso": {
+        "wo_sqnr_db": 9.7832,
+        "gain_vs_v1_db": -0.2765
+      },
+      "v1_nv_e8_buggy_iso": {
+        "wo_sqnr_db": 10.0597,
+        "gain_vs_v1_db": 0.0
+      },
+      "v2_e8q_x2_iso": {
+        "wo_sqnr_db": 10.4501,
+        "gain_vs_v1_db": 0.3904
+      },
+      "v2_nv_e8_bijective_iso_fp16": {
+        "wo_sqnr_db": 10.719,
+        "gain_vs_v1_db": 0.6592
+      },
+      "v2_nv_e8_bijective_iso_ue5m3": {
+        "wo_sqnr_db": 10.6873,
+        "gain_vs_v1_db": 0.6276
+      },
+      "v2_nv_e8_bijective_iso_page16": {
+        "wo_sqnr_db": 9.5721,
+        "gain_vs_v1_db": -0.4877
+      },
+      "v2_euclidean_split_ue5m3": {
+        "wo_sqnr_db": 10.1836,
+        "gain_vs_v1_db": 0.1238
+      },
+      "v2_orth_wo_svd_ue5m3": {
+        "wo_sqnr_db": 10.5401,
+        "gain_vs_v1_db": 0.4803
+      },
+      "v2_tikhonov_001_split_ue5m3": {
+        "wo_sqnr_db": 10.6446,
+        "gain_vs_v1_db": 0.5849
+      },
+      "v2_tikhonov_005_split_ue5m3": {
+        "wo_sqnr_db": 10.6436,
+        "gain_vs_v1_db": 0.5838
+      },
+      "v2_tikhonov_020_split_ue5m3": {
+        "wo_sqnr_db": 10.6375,
+        "gain_vs_v1_db": 0.5777
+      },
+      "v2_tikhonov_005_split_page16": {
+        "wo_sqnr_db": 10.0662,
+        "gain_vs_v1_db": 0.0065
+      },
+      "v2_tikhonov_005_iso_ue5m3": {
+        "wo_sqnr_db": 10.4933,
+        "gain_vs_v1_db": 0.4335
+      }
+    },
+    "best_value_candidate": "v2_nv_e8_bijective_iso_fp16",
+    "best_value_gain_vs_v1_db": 0.6592,
+    "wikitext2_ppl_shootout": {
+      "FP16__sink4": {
+        "ctx_512": 8.2447,
+        "ctx_2048": 6.2761,
+        "ctx_8192": 8.4783,
+        "ood_rate_8k": 0.0
+      },
+      "v1_k2v2__sink4": {
+        "ctx_512": 9.9419,
+        "ctx_2048": 7.6166,
+        "ctx_8192": 10.2635,
+        "ood_rate_8k": 0.01354
+      },
+      "v2_prerope_iso_v_ue5m3__sink4": {
+        "ctx_512": 9.7775,
+        "ctx_2048": 7.6331,
+        "ctx_8192": 10.0663,
+        "ood_rate_8k": 0.01432
+      },
+      "v2_prerope_tik_iso_ue5m3__sink4": {
+        "ctx_512": 9.5362,
+        "ctx_2048": 7.7455,
+        "ctx_8192": 10.3083,
+        "ood_rate_8k": 0.01295
+      },
+      "v2_prerope_tik_split_ue5m3__sink4": {
+        "ctx_512": 9.4558,
+        "ctx_2048": 7.7205,
+        "ctx_8192": 10.3168,
+        "ood_rate_8k": 0.01091
+      },
+      "v2_prerope_tik_split_page16__sink4": {
+        "ctx_512": 21.1649,
+        "ctx_2048": 28.971,
+        "ctx_8192": 61.8831,
+        "ood_rate_8k": 0.0063
+      },
+      "post_rope_tik_split_ue5m3__sink4": {
+        "ctx_512": 10.944,
+        "ctx_2048": 8.7687,
+        "ctx_8192": 11.87,
+        "ood_rate_8k": 0.9375
+      },
+      "post_rope_tik_split_ue5m3__sink0": {
+        "ctx_512": 12.2732,
+        "ctx_2048": 9.656,
+        "ctx_8192": 12.4204,
+        "ood_rate_8k": 0.94185
+      },
+      "v2_prerope_tik_split_ue5m3__sink0": {
+        "ctx_512": 10.0397,
+        "ctx_2048": 8.3402,
+        "ctx_8192": 11.3603,
+        "ood_rate_8k": 0.02045
+      }
+    }
+  },
+  "go_pivot_summary": {
+    "qwen7b_best_value_gain_vs_v1_db": 0.6247,
+    "qwen7b_wo_folding_marginal_gain_over_euclidean_split_db": 0.0967,
+    "qwen7b_v1_wt2_8k": 7.1494,
+    "qwen7b_best_v2_wt2_8k": 7.0854,
+    "qwen3b_best_value_gain_vs_v1_db": 0.6357,
+    "smollm2_best_value_gain_vs_v1_db": 0.6592,
+    "verdict": "HONEST_KILL_WO_PIVOT_TO_SILICON_V2"
+  }
+}
