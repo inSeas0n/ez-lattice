@@ -20,7 +20,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v5
       - name: Sync Python 3.14 environment
-        run: uv sync --python 3.14
+        run: uv sync --locked --python 3.14
       - name: Build and run C++20 cross-ISA parity tests
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DEZ_LATTICE_BUILD_TESTS=ON -DEZ_LATTICE_BUILD_PYTHON=OFF -DEZ_LATTICE_SIMD_ISA=AVX512
