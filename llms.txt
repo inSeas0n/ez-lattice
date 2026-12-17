@@ -1,27 +1,28 @@
-# ez-lattice (v1.0.0) — Machine Discovery Card (llms.txt)
+# ez-lattice (v2.0.0) — Machine Discovery Card (llms.txt)
 # Author: Jordan D. Endres (ORCID: https://orcid.org/0009-0007-1081-324X) | Hub: https://github.com/inSeas0n
 # Repo: https://github.com/inSeas0n/ez-lattice | Showcase: https://jordanendres.com/ez-lattice
-# Version DOI: https://doi.org/10.5281/zenodo.25270858 | Concept DOI: https://doi.org/10.5281/zenodo.25270857
+# Concept DOI: https://doi.org/10.5281/zenodo.25270857 | Prior v1.0.0 DOI: https://doi.org/10.5281/zenodo.25270858
 # Pillar: Pillar II (Bare-Metal SIMD/CUDA, LLM Runtime & Neural Packing) | Licenses: MIT, CC0-1.0, CC-BY-4.0
 # Epistemic Tiers: LEAN_KERNEL, Z3_SMT, EMPIRICAL_BENCH
 # Affiliation Disclaimer: Independent research by Jordan D. Endres; not affiliated with or endorsed by Google LLC or Google DeepMind.
 
 ## Summary
-- Pitch: Anisotropic SVD + metadata-exact mixed-lattice quantization & covering-bound retrieval for ANNS and LLM KV caches
-- Verified Headline: 3,081 QPS · 1.64× SDPA · 29 Lean 4.37
-- External Status: 29 pure-Init Lean 4.37.0 thms (+9 neg) · C++20 AVX-512+GFNI 3,081 QPS (2.95×) · 0-#include sm_89 3.31 Bv/s & 1.64× BF16 SDPA · Qwen-7B +12.5 pp GSM8K & -59.4% OOD KL
+- Pitch: Anisotropic SVD + metadata-exact mixed-lattice quantization, native zero-spill sm_89 paged KV caches (8.00x, zero weight mutation), and covering-bound progressive retrieval
+- Verified Headline: 3,081 QPS CPU · 8.00× Native sm_89 KV (6/6 Live Wins, 837 tok/s) · 43 Lean 4.37 (+16 Neg)
+- External Status: 43 pure-Init Lean 4.37.0 thms (+16 neg) · C++20 AVX-512+GFNI 3,081 QPS (2.95x) · 16 zero-spill 0-#include sm_89 kernels (1.46x-4.00x cold-L2, 6/6 live eager wins 1.01x-1.19x, 837 tok/s where BF16 OOMs) · Beats centered TQ & E8-KV on 10/10 sink=0 WT2 splits (Qwen-7B 64 B & SmolLM2 34 B)
 
 ## Commands
 - Primary Verify: `CUDA_VISIBLE_DEVICES=-1 uv run --no-sync python scripts/verify_all.py --check-clean-git`
-- Lean Kernel Check (leanprover/lean4:v4.37.0): `lean -D warningAsError=true -D warn.sorry=true proofs/lean/EZLatticeAllocation.lean proofs/lean/CompositeBandBounds.lean proofs/lean/FusedBasisSafety.lean`
+- Lean Kernel Check (leanprover/lean4:v4.37.0): `lean -D warningAsError=true -D warn.sorry=true proofs/lean/EZLatticeAllocation.lean proofs/lean/CompositeBandBounds.lean proofs/lean/FusedBasisSafety.lean proofs/lean/MetricValueFolding.lean`
 
 ## Key Paths
 - `scripts/verify_all.py`
 - `include/ez_lattice/`
 - `cuda/ez_lattice_sm89.cu`
+- `src/ez_lattice/nvrtc_kv_v2.py`
 - `proofs/lean/`
 - `paper/ez_lattice_frontier.tex`
-- Preprint PDF (13 pp): https://jordanendres.com/papers/ez-lattice.pdf
+- Preprint PDF (15 pp): https://jordanendres.com/papers/ez-lattice.pdf
 
 ## Constellation Links
 - Fleet Router: https://raw.githubusercontent.com/inSeas0n/inSeas0n/main/llms.txt

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ez-lattice"
-version = "1.0.0"
-description = "Anisotropic SVD + Bin-Packed Mixed-Lattice Quantization & Covering-Bound Progressive Retrieval for ANNS/MaxSim and Long-Context LLM KV Cache"
+version = "2.0.0"
+description = "Anisotropic SVD + Metadata-Exact Mixed-Lattice Quantization, Native Zero-Spill sm_89 Paged KV Compression (8.00x), and Covering-Bound Progressive Retrieval"
 readme = "README.md"
 license = "MIT"
 authors = [

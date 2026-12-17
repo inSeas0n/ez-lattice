@@ -497,40 +497,40 @@
     },
     "configs": {
       "b1_s8192": {
-        "ez_v2_native_tok_s": 31.31,
-        "ez_v2_peak_vram_gib": 5.813,
-        "bf16_sdpa_tok_s": 37.68,
-        "bf16_peak_vram_gib": 6.053,
+        "ez_v2_native_tok_s": 36.81,
+        "ez_v2_peak_vram_gib": 5.808,
+        "bf16_sdpa_tok_s": 36.5,
+        "bf16_peak_vram_gib": 6.052,
         "bf16_oom_12gib": false,
-        "speedup_vs_bf16": 0.831
+        "speedup_vs_bf16": 1.009
       },
       "b4_s8192": {
-        "ez_v2_native_tok_s": 116.21,
-        "ez_v2_peak_vram_gib": 6.197,
-        "bf16_sdpa_tok_s": 177.17,
+        "ez_v2_native_tok_s": 150.54,
+        "ez_v2_peak_vram_gib": 6.199,
+        "bf16_sdpa_tok_s": 126.78,
         "bf16_peak_vram_gib": 6.904,
         "bf16_oom_12gib": false,
-        "speedup_vs_bf16": 0.656
+        "speedup_vs_bf16": 1.187
       },
       "b8_s8192": {
-        "ez_v2_native_tok_s": 270.13,
-        "ez_v2_peak_vram_gib": 7.243,
-        "bf16_sdpa_tok_s": 371.21,
+        "ez_v2_native_tok_s": 367.45,
+        "ez_v2_peak_vram_gib": 7.246,
+        "bf16_sdpa_tok_s": 330.26,
         "bf16_peak_vram_gib": 8.037,
         "bf16_oom_12gib": false,
-        "speedup_vs_bf16": 0.728
+        "speedup_vs_bf16": 1.113
       },
       "b16_s8192": {
-        "ez_v2_native_tok_s": 613.33,
-        "ez_v2_peak_vram_gib": 8.626,
-        "bf16_sdpa_tok_s": 551.79,
+        "ez_v2_native_tok_s": 622.83,
+        "ez_v2_peak_vram_gib": 8.63,
+        "bf16_sdpa_tok_s": 564.38,
         "bf16_peak_vram_gib": 10.304,
         "bf16_oom_12gib": false,
-        "speedup_vs_bf16": 1.112
+        "speedup_vs_bf16": 1.104
       },
       "b16_s16384": {
-        "ez_v2_native_tok_s": 512.07,
-        "ez_v2_peak_vram_gib": 11.437,
+        "ez_v2_native_tok_s": 508.88,
+        "ez_v2_peak_vram_gib": 11.439,
         "bf16_sdpa_tok_s": null,
         "bf16_peak_vram_gib": null,
         "bf16_oom_12gib": true,
@@ -549,24 +549,24 @@
     },
     "configs": {
       "b4_s4096": {
-        "ez_v2_native_tok_s": 171.85,
-        "ez_v2_peak_vram_gib": 3.626,
-        "bf16_sdpa_tok_s": 215.58,
+        "ez_v2_native_tok_s": 294.83,
+        "ez_v2_peak_vram_gib": 3.62,
+        "bf16_sdpa_tok_s": 262.35,
         "bf16_peak_vram_gib": 6.245,
         "bf16_oom_12gib": false,
-        "speedup_vs_bf16": 0.797
+        "speedup_vs_bf16": 1.124
       },
       "b8_s4096": {
-        "ez_v2_native_tok_s": 242.24,
+        "ez_v2_native_tok_s": 398.38,
         "ez_v2_peak_vram_gib": 7.097,
-        "bf16_sdpa_tok_s": 390.67,
-        "bf16_peak_vram_gib": 9.304,
+        "bf16_sdpa_tok_s": 385.48,
+        "bf16_peak_vram_gib": 9.294,
         "bf16_oom_12gib": false,
-        "speedup_vs_bf16": 0.62
+        "speedup_vs_bf16": 1.033
       },
       "b16_s4096": {
-        "ez_v2_native_tok_s": 835.04,
-        "ez_v2_peak_vram_gib": 10.921,
+        "ez_v2_native_tok_s": 836.99,
+        "ez_v2_peak_vram_gib": 10.92,
         "bf16_sdpa_tok_s": null,
         "bf16_peak_vram_gib": null,
         "bf16_oom_12gib": true,
@@ -820,5 +820,35 @@
       "max_logit_err_unguarded": 27.1072,
       "error_reduction_x": 170.6
     }
+  },
+  "live_tok_s_fast_path_quiescence_gate": {
+    "quiescent": true,
+    "ollama_size_vram": 0,
+    "sample_1": {
+      "gpu_name": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "pstate": "P5",
+      "clock_gr_mhz": 975.0,
+      "sm_util_pct": 1.0,
+      "mem_used_mib": 1370.0,
+      "mem_free_mib": 14692.0,
+      "power_w": 34.58,
+      "competing_compute_apps": []
+    },
+    "sample_2": {
+      "gpu_name": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "pstate": "P8",
+      "clock_gr_mhz": 300.0,
+      "sm_util_pct": 4.0,
+      "mem_used_mib": 1431.0,
+      "mem_free_mib": 14631.0,
+      "power_w": 16.09,
+      "competing_compute_apps": []
+    }
+  },
+  "live_tok_s_fast_path_parity": {
+    "d128_g7_nve8_bias_fp32_max_abs_err": 5.394e-06,
+    "d128_g7_nve8_bias_bf16_max_abs_err": 0.002166,
+    "d64_g1_nve8_bias_fp32_max_abs_err": 4.5e-08,
+    "d64_g1_nve8_bias_bf16_max_abs_err": 0.002706
   }
 }

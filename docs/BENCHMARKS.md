@@ -1,6 +1,6 @@
-# EZ-Lattice Empirical Benchmarks & Honest Regime Boundaries
+# EZ-Lattice (`v2.0.0`) Empirical Benchmarks & Honest Regime Boundaries
 
-All measurements below are backed directly by tracked JSON artifacts in [`results/`](../results/) and audited against sealed blind holdout manifests (`results/holdout_manifests/INDEX.json`) by `scripts/verify_all.py`. Hardware: AMD Ryzen 7 9800X3D (AVX-512+GFNI+VBMI, cold-L3) and NVIDIA RTX 4070 Ti SUPER (`sm_89`, peak VRAM strictly `<= 10.07 GiB < 12 GiB` cap).
+All measurements below are backed directly by tracked JSON artifacts in [`results/`](../results/) and audited against sealed blind holdout manifests (`results/holdout_manifests/INDEX.json`) by `scripts/verify_all.py`. Hardware: AMD Ryzen 7 9800X3D (AVX-512+GFNI+VBMI, cold-L3) and NVIDIA RTX 4070 Ti SUPER (`sm_89`, peak VRAM strictly `<= 11.44 GiB < 12 GiB` cap).
 
 ## 1. Phase 0 — Metadata-Exact Sealed-Holdout Spectral Falsification (`0 B` GPU)
 
@@ -84,9 +84,54 @@ Authoritative artifact: [`results/suite_b_kv_smollm2_1p7b_results.json`](../resu
 - **`EZ_Lattice_k2v2` (`34.72 B < 36.00 B`):** Beats `E8_KV`, `TurboQuant`, `KIVI`, `SQuat`, and `RaBitQ_KV` across all 5 PPLs (`WT2 512..8K = 10.440 / 8.617 / 9.684 / 11.188`, `Val 2K = 7.214`), achieves highest refusal-direction cosine (**`0.9855`** vs. `0.9648` `E8_KV` / `0.9613` `TurboQuant`, `p < 1e-4` vs. unguarded), lowest safety KL (`0.0367`), and **`0 / 256` Theorem T3b violations** (`0.82` vs. `142.81` unguarded).
 - **`EZ_Lattice_k3v2` (`43.11 B < 44.00 B`):** Beats `TurboQuant_k3v2` across all four WT2 lengths (`9.068 / 7.153 / 8.463 / 9.719`) and achieves **`100.0%` (`12/12`) `1K–7.7K` NIAH**.
 
-## 5. Honest Regime Boundaries (Where EZ-Lattice Does Not Beat Isotropic or Learned PQ)
+## 5. `v2.0.0` Native `sm_89` Paged KV Frontier, Fast-Path Live Throughput & Centered-Baseline Ablation
+
+Authoritative artifacts: [`results/v2_phase0_value_shootout.json`](../results/v2_phase0_value_shootout.json), [`results/v2_phase05_rope_pair_gate.json`](../results/v2_phase05_rope_pair_gate.json), [`results/v2_suite_b_native_sm89_results.json`](../results/v2_suite_b_native_sm89_results.json), and [`results/v2_centered_baseline_ablation.json`](../results/v2_centered_baseline_ablation.json). All runs execute with **zero model weight mutation**, `0 B` driver-JIT local spills across all 16 v2 kernels, `0/65,536` packed-INT4 `NV-E8` LUT mismatches, `0/100,000` roundtrip mismatches, `<= 4.77e-7` E2E FP32 attention parity, `<= 5.39e-6` pre-bound fast-path FP32 parity, `0` decontamination overlaps, and peak VRAM `<= 11.44 GiB`.
+
+### A. Cold-L2 Native `sm_89` Paged GQA Decode + Live Fast-Path End-to-End `tok/s`
+
+| Cold-L2 Shape (Eff. Bytes) | BF16 SDPA | `NV-E8` b1 (App.) | `NV-E8` b1 Dec / Tot | `NV-E8` b0 Dec / Tot | `E8Q×2` b1 Dec / Tot |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `Qwen-7B` `B=32, S=2K` (64 B) | `276.5 us` | `193.5 us` (`30.7 us`) | `1.43×` / `1.23×` | `1.94×` / `1.61×` | `1.52×` / `1.20×` |
+| `Qwen-7B` `B=8, S=8K` (64 B) | `279.6 us` | **`191.5 us` (`29.7 us`)** | **`1.46×` / `1.26×`** | `2.05×` / `1.69×` | `1.38×` / `1.13×` |
+| `Qwen-7B` `B=1, S=32K` (64 B) | `154.6 us` | `117.8 us` (`30.7 us`) | `1.31×` / `1.04×` | `1.80×` / `1.33×` | `1.28×` / `0.96×` |
+| `Qwen-7B` `B=32, S=32K` (64 B) | `3,403.8 us` | `2,454.5 us` (`28.7 us`) | `1.39×` / `1.37×` | `1.94×` / `1.91×` | `1.42×` / `1.40×` |
+| `Qwen-3B` `B=8, S=8K` (64 B) | `154.6 us` | `104.4 us` (`31.7 us`) | `1.48×` / `1.14×` | `2.10×` / `1.53×` | `1.39×` / `1.01×` |
+| `SmolLM2` `B=8, S=4K` (34 B) | `516.1 us` | **`169.0 us` (`27.6 us`)** | **`3.05×` / `2.62×`** | **`4.00×` / `3.29×`** | `2.83×` / `2.28×` |
+
+| Live End-to-End Model Config (Zero-Copy Pre-Bound Launchers) | BF16 SDPA (VRAM) | **EZ-v2.0 Live (VRAM)** | **Speedup** |
+| :--- | :---: | :---: | :---: |
+| `Qwen2.5-3B` `B=1, S=8K` (`64 B = 8.00×`, live `P_EZ_K` + `R_m·μ_k` + FWHT) | `36.5 tok/s` (`6.05 GiB`) | **`36.8 tok/s` (`5.81 GiB`)** | **`1.01×`** |
+| `Qwen2.5-3B` `B=4, S=8K` | `126.8 tok/s` (`6.90 GiB`) | **`150.5 tok/s` (`6.20 GiB`)** | **`1.19×`** |
+| `Qwen2.5-3B` `B=8, S=8K` | `330.3 tok/s` (`8.04 GiB`) | **`367.5 tok/s` (`7.25 GiB`)** | **`1.11×`** |
+| `Qwen2.5-3B` `B=16, S=8K` | `564.4 tok/s` (`10.30 GiB`) | **`622.8 tok/s` (`8.63 GiB`)** | **`1.10×`** (`-1.68 GiB`) |
+| `Qwen2.5-3B` `B=16, S=16K` | *OOM (`>12 GiB`)* | **`508.9 tok/s` (`11.44 GiB`)** | **Unlocked** |
+| `SmolLM2-1.7B` `B=4, S=4K` (`34 B = 7.53×`) | `262.3 tok/s` (`6.25 GiB`) | **`294.8 tok/s` (`3.62 GiB`)** | **`1.12×`** (`-2.63 GiB`) |
+| `SmolLM2-1.7B` `B=8, S=4K` | `385.5 tok/s` (`9.29 GiB`) | **`398.4 tok/s` (`7.10 GiB`)** | **`1.03×`** (`-2.20 GiB`) |
+| `SmolLM2-1.7B` `B=16, S=4K` | *OOM (`>12 GiB`)* | **`837.0 tok/s` (`10.92 GiB`)** | **Unlocked** |
+
+### B. Deepened Native `sm_89` Suite B & Apples-to-Apples Centered-Baseline (`+R_m·μ_k`) Ablation
+
+Granting both `TurboQuant_k2v2` and `E8-KV` exact closed-form `R_m·μ_k` separation (and giving `E8-KV` our native `sm_89` bijective `NV-E8+UE5M3` codec, `0.0` GPU parity error) isolates the pure anisotropic whole-pair QK allocation gain at `sink=0`:
+
+| Model & Method (`sink=0` unless noted) | Eff. Bytes (Comp.) | WT2 512 | WT2 2K | WT2 4K | WT2 8K | Val 2K | ARC-200 | GSM8K-128 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `Qwen-7B` `TurboQuant_k2v2 + R_m·μ_k` | `68.0 B` (`7.53×`) | `8.488` | `6.633` | `6.989` | `7.960` | `5.641` | `85.5%` | `57.8%` |
+| `Qwen-7B` `E8-KV + R_m·μ_k` (bijective `NV-E8`) | `66.0 B` (`7.76×`) | `9.093` | `6.415` | `6.728` | `7.646` | `5.462` | `84.5%` | **`61.7%`** |
+| **`Qwen-7B` `EZ-v2.0 Native` (`sink=0`)** | **`64.0 B` (`8.00×`)** | **`8.407`** | **`6.109`** | **`6.326`** | **`7.214`** | **`5.317`** | **`86.5%`** | `58.6%` (`61.7%` Suite B) |
+| **`Qwen-7B` `EZ-v2.0 Native` (`sink=4`)** | **`64.0 B` (`8.00×`)** | **`8.335`** | **`5.889`** | **`6.193`** | **`7.067`** | — | *FP16: 91.0%* | *FP16: 63.3%* |
+| `SmolLM2` `TurboQuant_k2v2 + R_m·μ_k` | `36.0 B` (`7.11×`) | `13.972` | `11.873` | `13.678` | `16.720` | `11.138` | `25.0%` | — |
+| `SmolLM2` `E8-KV + R_m·μ_k` (bijective `NV-E8`) | `34.0 B` (`7.53×`) | `14.065` | `10.707` | `12.286` | `14.670` | `9.396` | `28.5%` | — |
+| **`SmolLM2` `EZ-v2.0 Native` (`sink=0`)** | **`34.0 B` (`7.53×`)** | **`11.330`** | **`8.478`** | **`9.502`** | **`10.960`** | **`7.177`** | **`29.0%`** | — |
+| **`SmolLM2` `EZ-v2.0 Native` (`sink=4`)** | **`34.0 B` (`7.53×`)** | **`9.785`** | **`7.546`** | **`8.741`** | **`10.065`** | — | *FP16: 55.5%* | — |
+
+- **Statistical Parity on Reasoning + 10/10 PPL Dominance:** Exact paired McNemar / 5,000-draw bootstrap 95% CIs confirm statistical parity on `n=128/200` downstream tasks once baselines receive `R_m·μ_k` (`Qwen-7B` GSM8K: `+0.78 pp` vs. TQ `p=1.00`, `-3.12 pp` vs. E8 `p=0.678`; `Qwen-7B` ARC-200: `+1.0 pp` vs. TQ `p=0.832`, `+2.0 pp` vs. E8 `p=0.557`; `SmolLM2` ARC-200: `+4.0 pp` vs. TQ `p=0.389`, `+0.5 pp` vs. E8 `p=1.00`), while `EZ-v2.0` strictly dominates both centered baselines on **10/10** WikiText-2 `sink=0` splits using `2.0–4.0 B` *less* KV memory on `D=128` (`-0.431` to `-0.746` PPL at 8K on `Qwen-7B`; `-3.710` to `-5.760` PPL at 8K on `SmolLM2`).
+- **Long-Context RULER & Native Theorem T3b:** On `Qwen-7B` (`sink=0`, 4K–32K), `EZ-v2.0` reaches **`100%` NIAH (`12/12`)**, **`93.8%` RULER-4Needle (`15/16`)**, **`100%` RULER-4Hop-VT (`4/4`)**, `0.9732` refusal cosine, and **`0/256` native `sm_89` T3b violations** (`118.5×` spike cut on `Qwen-7B`, `170.6×` on `SmolLM2`).
+
+## 6. Honest Regime Boundaries (Where EZ-Lattice Does Not Beat Isotropic or Learned PQ)
 
 1. **Isotropic Null Regime (`N(0, I)`):** Spectral splitting provides zero theoretical advantage; Ledoit-Wolf shrinkage (`α_LW = 1.0000`) plus CV collapses cleanly to a uniform lattice (`<= 0.0047 dB` drift).
-2. **Near-Isotropic Cross-Modal Embeddings (`Text2Image-200K`, `r_eff = 121–160`):** Centered biorthogonal recall (`0.369` vs. `0.361` isotropic, `p = 0.588`) is statistically tied; uncentered biorthogonal whitening actually *hurts* Top-10 ranking by `-9.6 pp` by amplifying the cross-modal mean offset before centering restores `+10.4 pp`.
-3. **High-RAM Learned Centroids (`OPQ` on Hippo-768d / OpenAI-1536d `1.00b`):** When `786 KB–1.57 MB` of learned k-means codebook RAM and multi-second training are acceptable without deterministic covering bounds, `OPQ` retains `+2.35 pp` (OpenAI) to `+18.9 pp` (Hippo) higher direct Recall@10 (though on highly skewed GIST-1M `1.00b`, `OPQ` collapses to `0.478` vs. EZ-Lattice `0.982`).
-4. **Small-Dimension Metadata Floor (`D = 64..128` flat Value layers):** Splitting a band adds a `16`-bit scale (`16/D` bpd), requiring `>= 0.75 dB` (`D=128`) or `1.50 dB` (`D=64`) spectral gain to pay back metadata; our CV gate prevents regressions on flat Value layers.
+2. **Honest Kill of `W_O`-Metric Value Splitting & Page-16 Shared Scales (`v2_phase0_value_shootout.json`):** Splitting flat Value channels regresses `W_O`-SQNR by `-1.00 dB` (`10.43 -> 9.43 dB`) and Page-16 shared scales fail under token-norm spikes (`SmolLM2` WT2-8K `10.32 -> 61.88`); uniform on-chip FWHT + bijective `NV-E8` + per-token `UE5M3` wins across all 3 models with zero weight mutation.
+3. **Near-Isotropic Cross-Modal Embeddings (`Text2Image-200K`, `r_eff = 121–160`):** Centered biorthogonal recall (`0.369` vs. `0.361` isotropic, `p = 0.588`) is statistically tied; uncentered biorthogonal whitening actually *hurts* Top-10 ranking by `-9.6 pp` by amplifying the cross-modal mean offset before centering restores `+10.4 pp`.
+4. **High-RAM Learned Centroids (`OPQ` on Hippo-768d / OpenAI-1536d `1.00b`):** When `786 KB–1.57 MB` of learned k-means codebook RAM and multi-second training are acceptable without deterministic covering bounds, `OPQ` retains `+2.35 pp` (OpenAI) to `+18.9 pp` (Hippo) higher direct Recall@10 (though on highly skewed GIST-1M `1.00b`, `OPQ` collapses to `0.478` vs. EZ-Lattice `0.982`).
+5. **Small-Dimension Metadata Floor (`D = 64..128` flat Value layers):** Splitting a band adds a `16`-bit scale (`16/D` bpd), requiring `>= 0.75 dB` (`D=128`) or `1.50 dB` (`D=64`) spectral gain to pay back metadata; our CV gate prevents regressions on flat Value layers.

@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use EZ-Lattice, its formal Lean 4 proofs, or its AVX-512/CUDA kernels in your research or software, please cite it as below."
-title: "EZ-Lattice v1.0.0: Anisotropic SVD + Bin-Packed Mixed-Lattice Quantization & Covering-Bound Progressive Retrieval for ANNS/MaxSim and Long-Context LLM KV Cache"
+title: "EZ-Lattice v2.0.0: Anisotropic Spectral Decomposition, Metadata-Exact Mixed-Lattice Bin-Packing & Native sm_89 Paged KV Compression"
 type: software
 authors:
   - family-names: "Endres"
@@ -8,16 +8,16 @@ authors:
     email: "jdendres93@gmail.com"
     website: "https://jordanendres.com"
     orcid: "https://orcid.org/0009-0007-1081-324X"
-version: "1.0.0"
-date-released: "2026-12-15"
-doi: "10.5281/zenodo.25270858"
+version: "2.0.0"
+date-released: "2026-12-17"
+doi: "10.5281/zenodo.25270857"
 identifiers:
-  - type: doi
-    value: "10.5281/zenodo.25270858"
-    description: "Zenodo archival DOI for v1.0.0"
   - type: doi
     value: "10.5281/zenodo.25270857"
     description: "Zenodo concept DOI representing all versions (latest release)"
+  - type: doi
+    value: "10.5281/zenodo.25270858"
+    description: "Zenodo archival DOI for v1.0.0"
 license: MIT
 repository-code: "https://github.com/inSeas0n/ez-lattice"
 url: "https://github.com/inSeas0n/ez-lattice"

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 896" width="900" height="896" role="img" aria-labelledby="ezlat-bench-dark-t ezlat-bench-dark-d">
-  <title id="ezlat-bench-dark-t">EZ-Lattice v1.0.0 Suite A ANNS and Suite B Cross-Architecture LLM KV Benchmarks</title>
-  <desc id="ezlat-bench-dark-d">Shows Suite A cold-L3 CPU and sm_89 GPU ANNS Recall@10, QPS, and pruning gains across GIST-1M, Hippo-768d, OpenAI-1536d, and T2I-200K, plus Suite B Qwen2.5-7B and SmolLM2-1.7B KV cache PPL, GSM8K, ARC-Challenge, OOD KL, and GQA fused decode speedups.</desc>
+  <title id="ezlat-bench-dark-t">EZ-Lattice v2.0.0 Suite A ANNS and Native sm_89 Suite B LLM KV Benchmarks</title>
+  <desc id="ezlat-bench-dark-d">Shows Suite A cold-L3 CPU and sm_89 GPU ANNS Recall@10, QPS, and pruning gains across GIST-1M, Hippo-768d, OpenAI-1536d, and T2I-200K, plus v2.0.0 native sm_89 Qwen2.5-7B and SmolLM2-1.7B KV cache centered-baseline ablations, ARC/GSM8K, 6/6 live tok/s wins, and cold-L2 GQA speedups.</desc>
   <defs>
     <linearGradient id="ezlat-bench-dark-crown" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#4C96FF"/>
@@ -32,7 +32,7 @@
     <path d="M -7.5 0 A 7.5 7.5 0 0 1 0 -7.5" fill="none" stroke="#34A853" stroke-width="3.1"/>
     <circle cx="0" cy="0" r="3.5" fill="#141619"/>
   </g>
-  <text x="58" y="45" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="700" letter-spacing="0.8" fill="#8EBCFF">EZ-LATTICE v1.0.0 · SUITE A ANNS &amp; SUITE B LLM KV BENCHMARKS</text>
+  <text x="58" y="45" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="700" letter-spacing="0.8" fill="#8EBCFF">EZ-LATTICE v2.0.0 · SUITE A ANNS &amp; NATIVE SM_89 LLM KV BENCHMARKS</text>
   <text x="32" y="80" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="25.5" font-weight="800" letter-spacing="-0.4" fill="#F0F2F5">Anisotropic Mixed-Lattice Pareto Frontier</text>
   <text x="868" y="78" text-anchor="end" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.2" font-weight="500" fill="#C7CDD6">Top bar: EZ-Lattice · Bottom: Baseline</text>
   <rect x="28" y="102" width="844" height="332" rx="16" fill="#1A1C20" stroke="#245E46" stroke-width="1.2"/>
@@ -86,38 +86,38 @@
   <text x="706" y="401.0" text-anchor="end" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="800" fill="#F0F2F5">0.369 (+0.8pp)</text>
   <text x="854" y="401.0" text-anchor="end" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="800" fill="#FFE074">p=0.59 · 1.25×</text>
   <rect x="28" y="452" width="844" height="298" rx="16" fill="#1A1C20" stroke="#2E4E80" stroke-width="1.2"/>
-  <text x="46" y="484" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="17.5" font-weight="800" fill="#8EBCFF">Suite B: Cross-Arch LLM KV (Qwen2.5-7B &amp; SmolLM2) &amp; sm_89 Decode</text>
-  <text x="854" y="484" text-anchor="end" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#A8B2C2">EZ vs. TQ / BF16</text>
+  <text x="46" y="484" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="17.5" font-weight="800" fill="#8EBCFF">Suite B: Native sm_89 v2.0 KV (Zero Weight Mutation) &amp; Centered Ablation</text>
+  <text x="854" y="484" text-anchor="end" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#A8B2C2">EZ-v2.0 vs. Centered / BF16</text>
   <line x1="46" y1="496" x2="854" y2="496" stroke="#2E3442" stroke-width="1"/>
-  <text x="46" y="532.0" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#F0F2F5">Qwen-7B GSM8K (512-tok, 67.5 B)</text>
+  <text x="46" y="532.0" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#F0F2F5">Qwen-7B WT2 8K s0 (64 B = 8.0×)</text>
   <rect x="356.0" y="516" width="232.0" height="22" rx="6" fill="#141619" stroke="#2C313C" stroke-width="0.9"/>
-  <rect x="356.0" y="527.0" width="152.2" height="11" rx="4" fill="#525D73" opacity="0.88"/>
-  <rect x="356.0" y="516" width="181.2" height="11" rx="4" fill="#1CD173" opacity="0.96"/>
-  <text x="854" y="532.0" text-anchor="end" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.8" font-weight="800" fill="#6FE8B0">78.1% vs 65.6% TQ (+12.5pp)</text>
-  <text x="46" y="576.0" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#F0F2F5">Qwen-7B ARC-Challenge (100 Q)</text>
+  <rect x="356.0" y="527.0" width="172.8" height="11" rx="4" fill="#525D73" opacity="0.88"/>
+  <rect x="356.0" y="516" width="190.7" height="11" rx="4" fill="#1CD173" opacity="0.96"/>
+  <text x="854" y="532.0" text-anchor="end" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.8" font-weight="800" fill="#6FE8B0">7.21 vs 7.96 TQ / 7.65 E8</text>
+  <text x="46" y="576.0" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#F0F2F5">SmolLM2 WT2 8K s0 (34 B = 7.5×)</text>
   <rect x="356.0" y="560" width="232.0" height="22" rx="6" fill="#141619" stroke="#2C313C" stroke-width="0.9"/>
-  <rect x="356.0" y="571.0" width="199.5" height="11" rx="4" fill="#525D73" opacity="0.88"/>
-  <rect x="356.0" y="560" width="206.5" height="11" rx="4" fill="#1CD173" opacity="0.96"/>
-  <text x="854" y="576.0" text-anchor="end" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.8" font-weight="800" fill="#6FE8B0">89.0% vs 86.0% TQ (+3.0pp)</text>
-  <text x="46" y="620.0" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#F0F2F5">Qwen-7B WT2 8K (FP16/PPL %)</text>
+  <rect x="356.0" y="571.0" width="117.6" height="11" rx="4" fill="#525D73" opacity="0.88"/>
+  <rect x="356.0" y="560" width="179.4" height="11" rx="4" fill="#1CD173" opacity="0.96"/>
+  <text x="854" y="576.0" text-anchor="end" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.8" font-weight="800" fill="#6FE8B0">10.96 vs 16.72 TQ / 14.67 E8</text>
+  <text x="46" y="620.0" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#F0F2F5">Qwen-7B ARC-200 / GSM8K-128</text>
   <rect x="356.0" y="604" width="232.0" height="22" rx="6" fill="#141619" stroke="#2C313C" stroke-width="0.9"/>
-  <rect x="356.0" y="615.0" width="180.5" height="11" rx="4" fill="#525D73" opacity="0.88"/>
-  <rect x="356.0" y="604" width="193.0" height="11" rx="4" fill="#4C96FF" opacity="0.96"/>
-  <text x="854" y="620.0" text-anchor="end" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.8" font-weight="800" fill="#8EBCFF">7.12 vs 7.62 TQ / 8.56 KIVI</text>
-  <text x="46" y="664.0" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#F0F2F5">SmolLM2 WT2 8K (FP16/PPL %)</text>
+  <rect x="356.0" y="615.0" width="196.0" height="11" rx="4" fill="#525D73" opacity="0.88"/>
+  <rect x="356.0" y="604" width="200.7" height="11" rx="4" fill="#4C96FF" opacity="0.96"/>
+  <text x="854" y="620.0" text-anchor="end" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.8" font-weight="800" fill="#8EBCFF">86.5% ARC · 61.7% GSM8K</text>
+  <text x="46" y="664.0" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#F0F2F5">Live Qwen-3B Decode (B=4..16)</text>
   <rect x="356.0" y="648" width="232.0" height="22" rx="6" fill="#141619" stroke="#2C313C" stroke-width="0.9"/>
-  <rect x="356.0" y="659.0" width="161.9" height="11" rx="4" fill="#525D73" opacity="0.88"/>
-  <rect x="356.0" y="648" width="175.9" height="11" rx="4" fill="#4C96FF" opacity="0.96"/>
-  <text x="854" y="664.0" text-anchor="end" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.8" font-weight="800" fill="#8EBCFF">11.19 vs 12.14 TQ · 0.986 cos</text>
-  <text x="46" y="708.0" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#F0F2F5">GQA sm_89 Fused Decode vs BF16</text>
+  <rect x="356.0" y="659.0" width="187.1" height="11" rx="4" fill="#525D73" opacity="0.88"/>
+  <rect x="356.0" y="648" width="206.4" height="11" rx="4" fill="#4C96FF" opacity="0.96"/>
+  <text x="854" y="664.0" text-anchor="end" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.8" font-weight="800" fill="#8EBCFF">623 vs 564 tok/s (6/6 Wins)</text>
+  <text x="46" y="708.0" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#F0F2F5">Cold-L2 sm_89 Decode (NV-E8)</text>
   <rect x="356.0" y="692" width="232.0" height="22" rx="6" fill="#141619" stroke="#2C313C" stroke-width="0.9"/>
-  <rect x="356.0" y="703.0" width="132.9" height="11" rx="4" fill="#525D73" opacity="0.88"/>
+  <rect x="356.0" y="703.0" width="149.4" height="11" rx="4" fill="#525D73" opacity="0.88"/>
   <rect x="356.0" y="692" width="218.1" height="11" rx="4" fill="#8D8BFF" opacity="0.96"/>
-  <text x="854" y="708.0" text-anchor="end" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.8" font-weight="800" fill="#BCB9FF">1.64× SDPA · 1.40× Qwen-3B</text>
+  <text x="854" y="708.0" text-anchor="end" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.8" font-weight="800" fill="#BCB9FF">1.46× Q7B · 3.05× SmolLM2</text>
   <g transform="translate(28.0,768)">
     <rect x="0" y="0" width="270" height="102" rx="14" fill="#1A1C20" stroke="#424087" stroke-width="1.2"/>
     <rect x="16" y="10" width="44" height="4" rx="2" fill="#8D8BFF"/>
-    <text x="16" y="40" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="19.5" font-weight="800" fill="#BCB9FF">29 Lean + 9 Neg</text>
+    <text x="16" y="40" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="19.5" font-weight="800" fill="#BCB9FF">43 Lean + 16 Neg</text>
     <text x="16" y="65" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#F0F2F5">Pure Init · 0 sorryAx · Z3</text>
     <text x="16" y="87" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#C7CDD6">0.0047 dB N(0,I) drift</text>
   </g>
@@ -125,14 +125,14 @@
     <rect x="0" y="0" width="270" height="102" rx="14" fill="#1A1C20" stroke="#245E46" stroke-width="1.2"/>
     <rect x="16" y="10" width="44" height="4" rx="2" fill="#1CD173"/>
     <text x="16" y="40" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="19.5" font-weight="800" fill="#6FE8B0">0 / 256 T3b OOD</text>
-    <text x="16" y="65" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#F0F2F5">-59.4% OOD KL (p=0.0004)</text>
-    <text x="16" y="87" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#C7CDD6">183× lower max logit err</text>
+    <text x="16" y="65" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#F0F2F5">100% 32K NIAH · 100% 4H-VT</text>
+    <text x="16" y="87" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#C7CDD6">118×–171× native spike cut</text>
   </g>
   <g transform="translate(602.0,768)">
     <rect x="0" y="0" width="270" height="102" rx="14" fill="#1A1C20" stroke="#2E4E80" stroke-width="1.2"/>
     <rect x="16" y="10" width="44" height="4" rx="2" fill="#4C96FF"/>
-    <text x="16" y="40" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="19.5" font-weight="800" fill="#8EBCFF">0 / 100,003 Err</text>
-    <text x="16" y="65" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#F0F2F5">3 CPU ISAs + 0-#inc sm_89</text>
-    <text x="16" y="87" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#C7CDD6">6.5e-9 GQA FP32 parity</text>
+    <text x="16" y="40" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="19.5" font-weight="800" fill="#8EBCFF">0 B sm_89 Spills</text>
+    <text x="16" y="65" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#F0F2F5">16 v2 Kernels · 0/100k Err</text>
+    <text x="16" y="87" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#C7CDD6">&lt;=4.77e-7 E2E · 5.4e-6 Fast</text>
   </g>
 </svg>

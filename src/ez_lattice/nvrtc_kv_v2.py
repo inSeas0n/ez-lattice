@@ -60,6 +60,302 @@ def _dummy_ptr(t: Any | None) -> int:
     return 0 if t is None else int(t.data_ptr())
 
 
+class QuantAppendLauncherV2:
+    """Pre-bound zero-allocation ctypes launch descriptor for k_ez_kv_quant_append_v2."""
+
+    __slots__ = (
+        "_args",
+        "_arr",
+        "_cu_launch",
+        "_fn",
+        "_k_ptr",
+        "_n_kv_heads",
+        "_s_new",
+        "_start_pos",
+        "_v_ptr",
+    )
+
+    def __init__(
+        self,
+        bridge: NvrtcKVv2Bridge,
+        p_ez_k: Any | None,
+        tau_ood_sq: Any | None,
+        e8_cb_f32: Any,
+        page_table: Any,
+        bufs: dict[str, Any],
+        spec: KVv2ScheduleSpec,
+        n_kv_heads: int,
+        mu_k_pre: Any | None = None,
+        rope_cos: Any | None = None,
+        rope_sin: Any | None = None,
+        pos_offsets: Any | None = None,
+    ) -> None:
+        self._cu_launch = bridge.cuda.cuLaunchKernel
+        self._fn = bridge.fn_quant_append
+        self._n_kv_heads = int(n_kv_heads)
+        max_pages = int(page_table.shape[1])
+
+        self._k_ptr = ctypes.c_uint64(0)
+        self._v_ptr = ctypes.c_uint64(0)
+        self._s_new = ctypes.c_uint32(1)
+        self._start_pos = ctypes.c_uint32(0)
+
+        self._args: list[Any] = [
+            self._k_ptr,
+            self._v_ptr,
+            ctypes.c_uint64(_dummy_ptr(p_ez_k)),
+            ctypes.c_uint64(_dummy_ptr(mu_k_pre)),
+            ctypes.c_uint64(_dummy_ptr(rope_cos)),
+            ctypes.c_uint64(_dummy_ptr(rope_sin)),
+            ctypes.c_uint64(_dummy_ptr(pos_offsets)),
+            ctypes.c_uint64(_dummy_ptr(tau_ood_sq)),
+            ctypes.c_uint64(e8_cb_f32.data_ptr()),
+            ctypes.c_uint64(page_table.data_ptr()),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_top_i8"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_top_sc_f16"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_top_sc_u8"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_2b_u16"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_2b_sc_f16"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_2b_sc_u8"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_e8q_u8"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_e8q_sc_f16"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_e8q_sc_u8"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_ood_flag"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_tail_fb_i8"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_tail_sc_f16"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["v_2b_u16"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["v_2b_sc_f16"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["v_2b_sc_u8"])),
+            self._s_new,
+            self._start_pos,
+            ctypes.c_uint32(max_pages),
+            ctypes.c_uint32(self._n_kv_heads),
+            ctypes.c_uint32(spec.head_dim),
+            ctypes.c_uint32(spec.k_top_r),
+            ctypes.c_uint32(spec.k_top_bits),
+            ctypes.c_uint32(spec.k_2b_blk),
+            ctypes.c_uint32(spec.k_e8q_blk),
+            ctypes.c_uint32(spec.k_tail_dim),
+            ctypes.c_uint32(spec.scale_mode),
+            ctypes.c_uint32(spec.codec_mode),
+            ctypes.c_uint32(1 if spec.v_apply_fwht else 0),
+            ctypes.c_float(1.0 / spec.beta),
+        ]
+        self._arr = (ctypes.c_void_p * len(self._args))(*[ctypes.addressof(a) for a in self._args])
+
+    def launch(
+        self,
+        k_ptr: int,
+        v_ptr: int,
+        s_new: int,
+        start_pos: int,
+        b_sz: int,
+        stream_ptr: int = 0,
+    ) -> None:
+        self._k_ptr.value = k_ptr
+        self._v_ptr.value = v_ptr
+        self._s_new.value = s_new
+        self._start_pos.value = start_pos
+        rc = self._cu_launch(
+            self._fn,
+            s_new,
+            self._n_kv_heads,
+            b_sz,
+            128,
+            1,
+            1,
+            0,
+            stream_ptr,
+            self._arr,
+            None,
+        )
+        if rc != 0:
+            raise RuntimeError(f"cuLaunchKernel(quant_append_v2) failed rc={rc}")
+
+
+class GqaDecodeLauncherV2:
+    """Pre-bound zero-allocation ctypes launch descriptor for v2 Split-K GQA decode + reduce."""
+
+    __slots__ = (
+        "_args1",
+        "_args2",
+        "_arr1",
+        "_arr2",
+        "_cu_launch",
+        "_fn1",
+        "_fn2",
+        "_head_dim",
+        "_inv_sqrt_d",
+        "_n_kv_heads",
+        "_n_q_heads",
+        "_n_splits1",
+        "_n_splits2",
+        "_q_ez_ptr",
+        "_q_raw_ptr",
+        "_seq_len",
+    )
+
+    def __init__(
+        self,
+        bridge: NvrtcKVv2Bridge,
+        page_table: Any,
+        bufs: dict[str, Any],
+        e8_cb_f32: Any,
+        partial_max: Any,
+        partial_sum: Any,
+        partial_out: Any,
+        out_f32: Any,
+        spec: KVv2ScheduleSpec,
+        n_q_heads: int,
+        n_kv_heads: int,
+        inv_sqrt_d: float,
+        start_offsets: Any | None = None,
+        mu_k_pre: Any | None = None,
+        page_cos: Any | None = None,
+        page_sin: Any | None = None,
+        slot_cos: Any | None = None,
+        slot_sin: Any | None = None,
+        nv_e8_lut_u32: Any | None = None,
+    ) -> None:
+        g = n_q_heads // n_kv_heads
+        fn1 = bridge.fn_decode_map.get((spec.codec_mode, g, spec.head_dim))
+        if fn1 is None:
+            raise ValueError(
+                f"Unsupported (codec={spec.codec_mode}, G={g}, HD={spec.head_dim}) in v2 decode map"
+            )
+        if spec.codec_mode == 0 and nv_e8_lut_u32 is None:
+            if bridge._nv_e8_lut_u32 is None:
+                raise RuntimeError("Call get_nv_e8_lut_u32(torch, device) before CODEC=0 decode")
+            nv_e8_lut_u32 = bridge._nv_e8_lut_u32
+
+        self._cu_launch = bridge.cuda.cuLaunchKernel
+        self._fn1 = fn1
+        self._fn2 = bridge.fn_reduce_v2
+        self._n_q_heads = int(n_q_heads)
+        self._n_kv_heads = int(n_kv_heads)
+        self._head_dim = int(spec.head_dim)
+        max_pages = int(page_table.shape[1])
+
+        self._q_ez_ptr = ctypes.c_uint64(0)
+        self._q_raw_ptr = ctypes.c_uint64(0)
+        self._seq_len = ctypes.c_uint32(0)
+        self._n_splits1 = ctypes.c_uint32(1)
+        self._inv_sqrt_d = ctypes.c_float(inv_sqrt_d)
+        self._n_splits2 = ctypes.c_uint32(1)
+
+        p_max_ptr = int(partial_max.data_ptr())
+        p_sum_ptr = int(partial_sum.data_ptr())
+        p_out_ptr = int(partial_out.data_ptr())
+        out_ptr = int(out_f32.data_ptr())
+
+        self._args1: list[Any] = [
+            self._q_ez_ptr,
+            self._q_raw_ptr,
+            ctypes.c_uint64(_dummy_ptr(mu_k_pre)),
+            ctypes.c_uint64(_dummy_ptr(page_cos)),
+            ctypes.c_uint64(_dummy_ptr(page_sin)),
+            ctypes.c_uint64(_dummy_ptr(slot_cos)),
+            ctypes.c_uint64(_dummy_ptr(slot_sin)),
+            ctypes.c_uint64(page_table.data_ptr()),
+            ctypes.c_uint64(_dummy_ptr(start_offsets)),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_top_i8"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_top_sc_f16"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_top_sc_u8"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_2b_u16"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_2b_sc_f16"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_2b_sc_u8"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_e8q_u8"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_e8q_sc_f16"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_e8q_sc_u8"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_ood_flag"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_tail_fb_i8"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["k_tail_sc_f16"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["v_2b_u16"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["v_2b_sc_f16"])),
+            ctypes.c_uint64(_dummy_ptr(bufs["v_2b_sc_u8"])),
+            ctypes.c_uint64(_dummy_ptr(nv_e8_lut_u32)),
+            ctypes.c_uint64(e8_cb_f32.data_ptr()),
+            ctypes.c_uint64(p_max_ptr),
+            ctypes.c_uint64(p_sum_ptr),
+            ctypes.c_uint64(p_out_ptr),
+            self._seq_len,
+            ctypes.c_uint32(max_pages),
+            ctypes.c_uint32(self._n_q_heads),
+            ctypes.c_uint32(self._n_kv_heads),
+            ctypes.c_uint32(spec.k_top_r),
+            ctypes.c_uint32(spec.k_top_bits),
+            ctypes.c_uint32(spec.k_2b_blk),
+            ctypes.c_uint32(spec.k_e8q_blk),
+            ctypes.c_uint32(spec.k_tail_dim),
+            ctypes.c_uint32(spec.scale_mode),
+            self._n_splits1,
+            self._inv_sqrt_d,
+        ]
+        self._arr1 = (ctypes.c_void_p * len(self._args1))(*[ctypes.addressof(a) for a in self._args1])
+
+        self._args2: list[Any] = [
+            ctypes.c_uint64(p_max_ptr),
+            ctypes.c_uint64(p_sum_ptr),
+            ctypes.c_uint64(p_out_ptr),
+            ctypes.c_uint64(out_ptr),
+            ctypes.c_uint32(self._n_q_heads),
+            ctypes.c_uint32(self._head_dim),
+            self._n_splits2,
+            ctypes.c_uint32(1 if spec.v_apply_fwht else 0),
+        ]
+        self._arr2 = (ctypes.c_void_p * len(self._args2))(*[ctypes.addressof(a) for a in self._args2])
+
+    def launch(
+        self,
+        q_ez_ptr: int,
+        q_raw_ptr: int,
+        seq_len: int,
+        n_splits: int,
+        b_sz: int,
+        stream_ptr: int = 0,
+        inv_sqrt_d: float | None = None,
+        run_reduce: bool = True,
+    ) -> None:
+        self._q_ez_ptr.value = q_ez_ptr
+        self._q_raw_ptr.value = q_raw_ptr
+        self._seq_len.value = seq_len
+        self._n_splits1.value = n_splits
+        if inv_sqrt_d is not None:
+            self._inv_sqrt_d.value = inv_sqrt_d
+        rc = self._cu_launch(
+            self._fn1,
+            n_splits,
+            self._n_kv_heads,
+            b_sz,
+            128,
+            1,
+            1,
+            0,
+            stream_ptr,
+            self._arr1,
+            None,
+        )
+        if rc != 0:
+            raise RuntimeError(f"cuLaunchKernel(gqa_decode_v2) failed rc={rc}")
+        if run_reduce:
+            self._n_splits2.value = n_splits
+            rc2 = self._cu_launch(
+                self._fn2,
+                self._n_q_heads,
+                b_sz,
+                1,
+                self._head_dim,
+                1,
+                1,
+                0,
+                stream_ptr,
+                self._arr2,
+                None,
+            )
+            if rc2 != 0:
+                raise RuntimeError(f"cuLaunchKernel(gqa_reduce_v2) failed rc={rc2}")
+
+
 class NvrtcKVv2Bridge:
     """Zero-nvcc dynamic NVRTC bridge for EZ-Lattice v2.1 paged sm_89 KV kernels."""
 
@@ -431,6 +727,80 @@ class NvrtcKVv2Bridge:
             self._launch(
                 self.fn_reduce_v2, (n_q_heads, b_sz, 1), (spec.head_dim, 1, 1), args2, stream_ptr
             )
+
+    def create_quant_append_launcher(
+        self,
+        p_ez_k: Any | None,
+        tau_ood_sq: Any | None,
+        e8_cb_f32: Any,
+        page_table: Any,
+        bufs: dict[str, Any],
+        spec: KVv2ScheduleSpec,
+        n_kv_heads: int,
+        mu_k_pre: Any | None = None,
+        rope_cos: Any | None = None,
+        rope_sin: Any | None = None,
+        pos_offsets: Any | None = None,
+    ) -> QuantAppendLauncherV2:
+        """Create a pre-bound zero-allocation launcher for k_ez_kv_quant_append_v2."""
+        return QuantAppendLauncherV2(
+            self,
+            p_ez_k=p_ez_k,
+            tau_ood_sq=tau_ood_sq,
+            e8_cb_f32=e8_cb_f32,
+            page_table=page_table,
+            bufs=bufs,
+            spec=spec,
+            n_kv_heads=n_kv_heads,
+            mu_k_pre=mu_k_pre,
+            rope_cos=rope_cos,
+            rope_sin=rope_sin,
+            pos_offsets=pos_offsets,
+        )
+
+    def create_gqa_decode_launcher(
+        self,
+        page_table: Any,
+        bufs: dict[str, Any],
+        e8_cb_f32: Any,
+        partial_max: Any,
+        partial_sum: Any,
+        partial_out: Any,
+        out_f32: Any,
+        spec: KVv2ScheduleSpec,
+        n_q_heads: int,
+        n_kv_heads: int,
+        inv_sqrt_d: float,
+        start_offsets: Any | None = None,
+        mu_k_pre: Any | None = None,
+        page_cos: Any | None = None,
+        page_sin: Any | None = None,
+        slot_cos: Any | None = None,
+        slot_sin: Any | None = None,
+        nv_e8_lut_u32: Any | None = None,
+    ) -> GqaDecodeLauncherV2:
+        """Create a pre-bound zero-allocation launcher for v2 Split-K GQA decode + reduce."""
+        return GqaDecodeLauncherV2(
+            self,
+            page_table=page_table,
+            bufs=bufs,
+            e8_cb_f32=e8_cb_f32,
+            partial_max=partial_max,
+            partial_sum=partial_sum,
+            partial_out=partial_out,
+            out_f32=out_f32,
+            spec=spec,
+            n_q_heads=n_q_heads,
+            n_kv_heads=n_kv_heads,
+            inv_sqrt_d=inv_sqrt_d,
+            start_offsets=start_offsets,
+            mu_k_pre=mu_k_pre,
+            page_cos=page_cos,
+            page_sin=page_sin,
+            slot_cos=slot_cos,
+            slot_sin=slot_sin,
+            nv_e8_lut_u32=nv_e8_lut_u32,
+        )
 
     def close(self) -> None:
         if getattr(self, "mod", None) and self.mod.value:

@@ -62,8 +62,10 @@ from src.ez_lattice.kv_v2 import (  # noqa: E402
 )
 from src.ez_lattice.lattices import get_e8_spherical_256  # noqa: E402
 from src.ez_lattice.nvrtc_kv_v2 import (  # noqa: E402
+    GqaDecodeLauncherV2,
     KVv2ScheduleSpec,
     NvrtcKVv2Bridge,
+    QuantAppendLauncherV2,
     alloc_paged_kv_buffers_v2,
 )
 from src.ez_lattice.planner import orthogonal_band_equalizer  # noqa: E402
@@ -529,6 +531,7 @@ class NativeSM89PagedKVCacheV2(DynamicCache):
         device: torch.device,
         sink_keep: int = 0,
         pad_lens: list[int] | None = None,
+        fast_bf16_q_proj: bool = True,
     ) -> None:
         super().__init__()
         self.bridge = bridge
@@ -539,14 +542,34 @@ class NativeSM89PagedKVCacheV2(DynamicCache):
         self.max_pages = (max_seq_len + PAGE_SIZE_V2 - 1) // PAGE_SIZE_V2
         self.num_pages = batch_size * self.max_pages
         self.device = device
+        self._dev_idx = int(device.index) if device.index is not None else 0
+        self._get_raw_stream: Any = getattr(torch._C, "_cuda_getCurrentRawStream", None)
         self.sink_keep = sink_keep
         self.pad_lens = pad_lens if pad_lens is not None else [0] * batch_size
         self.has_pad = any(self.pad_lens)
         self.pos_offsets_gpu = (
             torch.tensor(self.pad_lens, dtype=torch.uint32, device=device) if self.has_pad else None
         )
+        eff_start = [pl + sink_keep for pl in self.pad_lens]
+        self.eff_start_gpu = (
+            torch.tensor(eff_start, dtype=torch.uint32, device=device) if any(eff_start) else None
+        )
         self.p_ez_k_layers = p_ez_k_layers
+        self.fast_bf16_q_proj = fast_bf16_q_proj
+        self.p_k_T_bf16: list[torch.Tensor] | None = (
+            [p.transpose(-1, -2).to(device=device, dtype=torch.bfloat16).contiguous() for p in p_ez_k_layers]
+            if fast_bf16_q_proj
+            else None
+        )
+        self.p_k_T_f32: list[torch.Tensor] | None = (
+            None
+            if fast_bf16_q_proj
+            else [p.transpose(-1, -2).to(device=device, dtype=torch.float32).contiguous() for p in p_ez_k_layers]
+        )
         self.mu_k_pre_layers = mu_k_pre_layers
+        self._has_mu_layers = [
+            mu_k_pre_layers is not None and mu_k_pre_layers[li] is not None for li in range(n_layers)
+        ]
         self.tau_ood_sq_layers = tau_ood_sq_layers
         self.rope_cos = rope_cos
         self.rope_sin = rope_sin
@@ -570,6 +593,26 @@ class NativeSM89PagedKVCacheV2(DynamicCache):
             alloc_paged_kv_buffers_v2(torch, self.num_pages, n_kv_heads, spec, device)
             for _ in range(n_layers)
         ]
+        # Pre-bound zero-allocation append descriptors (0 ctypes objects allocated per layer/step)
+        self._append_launchers: list[QuantAppendLauncherV2] = [
+            bridge.create_quant_append_launcher(
+                p_ez_k=p_ez_k_layers[li],
+                tau_ood_sq=tau_ood_sq_layers[li] if tau_ood_sq_layers is not None else None,
+                e8_cb_f32=e8_cb_t,
+                page_table=self.page_table,
+                bufs=self.layer_bufs[li],
+                spec=spec,
+                n_kv_heads=n_kv_heads,
+                mu_k_pre=mu_k_pre_layers[li] if mu_k_pre_layers is not None else None,
+                rope_cos=rope_cos if self._has_mu_layers[li] else None,
+                rope_sin=rope_sin if self._has_mu_layers[li] else None,
+                pos_offsets=self.pos_offsets_gpu,
+            )
+            for li in range(n_layers)
+        ]
+        self._decode_launchers: list[GqaDecodeLauncherV2 | None] = [None] * n_layers
+        self._decode_bound_shape: tuple[int, int] | None = None
+        self._decode_bound_scaling: float = 0.0
         # Exact BF16 sink slots (stored at logical indices [pad_len : pad_len + sink_keep] per batch item)
         self.sink_k = (
             [torch.zeros((batch_size, n_kv_heads, sink_keep, spec.head_dim), dtype=torch.bfloat16, device=device) for _ in range(n_layers)]
@@ -585,6 +628,13 @@ class NativeSM89PagedKVCacheV2(DynamicCache):
         self._p_max: torch.Tensor | None = None
         self._p_sum: torch.Tensor | None = None
         self._p_out: torch.Tensor | None = None
+        self._out_f32: torch.Tensor | None = None
+        self._q_ez_bf16: torch.Tensor | None = None
+
+    def _cur_stream_ptr(self) -> int:
+        if self._get_raw_stream is not None:
+            return int(self._get_raw_stream(self._dev_idx))
+        return int(torch.cuda.current_stream(self.device).cuda_stream)
 
     def get_seq_length(self, layer_idx: int = 0) -> int:
         return self.seq_lens[layer_idx]
@@ -602,8 +652,17 @@ class NativeSM89PagedKVCacheV2(DynamicCache):
         """Encode & scatter-append incoming (B, Hkv, S_new, D) directly via k_ez_kv_quant_append_v2."""
         start_pos = self.seq_lens[layer_idx]
         s_new = int(key_states.shape[2])
-        k_bf = key_states.to(device=self.device, dtype=torch.bfloat16).contiguous()
-        v_bf = value_states.to(device=self.device, dtype=torch.bfloat16).contiguous()
+        dev = self.device
+        k_bf = (
+            key_states
+            if key_states.device == dev and key_states.dtype == torch.bfloat16 and key_states.is_contiguous()
+            else key_states.to(device=dev, dtype=torch.bfloat16).contiguous()
+        )
+        v_bf = (
+            value_states
+            if value_states.device == dev and value_states.dtype == torch.bfloat16 and value_states.is_contiguous()
+            else value_states.to(device=dev, dtype=torch.bfloat16).contiguous()
+        )
 
         if self.sink_keep > 0 and self.sink_k is not None and self.sink_v is not None:
             for bi in range(self._batch_size):
@@ -615,51 +674,101 @@ class NativeSM89PagedKVCacheV2(DynamicCache):
                     self.sink_k[layer_idx][bi, :, ov0 - sk0 : ov1 - sk0, :] = k_bf[bi, :, ov0 - start_pos : ov1 - start_pos, :]
                     self.sink_v[layer_idx][bi, :, ov0 - sk0 : ov1 - sk0, :] = v_bf[bi, :, ov0 - start_pos : ov1 - start_pos, :]
 
-        mu_l = self.mu_k_pre_layers[layer_idx] if self.mu_k_pre_layers is not None else None
-        tau_l = self.tau_ood_sq_layers[layer_idx] if self.tau_ood_sq_layers is not None else None
-        stream = int(torch.cuda.current_stream().cuda_stream)
-        self.bridge.launch_quant_append_v2(
-            k_bf,
-            v_bf,
-            self.p_ez_k_layers[layer_idx],
-            tau_l,
-            self.e8_cb_t,
-            self.page_table,
-            self.layer_bufs[layer_idx],
-            self.spec,
-            start_pos=start_pos,
-            stream_ptr=stream,
-            mu_k_pre=mu_l,
-            rope_cos=self.rope_cos if mu_l is not None else None,
-            rope_sin=self.rope_sin if mu_l is not None else None,
-            pos_offsets=self.pos_offsets_gpu,
+        stream = self._cur_stream_ptr()
+        self._append_launchers[layer_idx].launch(
+            int(k_bf.data_ptr()),
+            int(v_bf.data_ptr()),
+            s_new,
+            start_pos,
+            int(k_bf.shape[0]),
+            stream,
         )
         self.seq_lens[layer_idx] = start_pos + s_new
         return self.seq_lens[layer_idx]
+
+    def _ensure_decode_launchers(self, b_sz: int, n_q: int, scaling: float) -> None:
+        hd = self.spec.head_dim
+        if (
+            self._decode_bound_shape == (b_sz, n_q)
+            and self._p_max is not None
+            and self._p_sum is not None
+            and self._p_out is not None
+            and self._out_f32 is not None
+        ):
+            return
+        self._p_max = torch.empty((b_sz * n_q * 32,), dtype=torch.float32, device=self.device)
+        self._p_sum = torch.empty((b_sz * n_q * 32,), dtype=torch.float32, device=self.device)
+        self._p_out = torch.empty((b_sz * n_q * 32 * hd,), dtype=torch.float32, device=self.device)
+        self._out_f32 = torch.empty((b_sz, n_q, hd), dtype=torch.float32, device=self.device)
+        self._q_ez_bf16 = torch.empty((b_sz, self.n_kv_heads, n_q // self.n_kv_heads, hd), dtype=torch.bfloat16, device=self.device)
+        self._decode_bound_shape = (b_sz, n_q)
+        self._decode_bound_scaling = scaling
+        self._decode_launchers = [
+            self.bridge.create_gqa_decode_launcher(
+                page_table=self.page_table,
+                bufs=self.layer_bufs[li],
+                e8_cb_f32=self.e8_cb_t,
+                partial_max=self._p_max,
+                partial_sum=self._p_sum,
+                partial_out=self._p_out,
+                out_f32=self._out_f32,
+                spec=self.spec,
+                n_q_heads=n_q,
+                n_kv_heads=self.n_kv_heads,
+                inv_sqrt_d=scaling,
+                start_offsets=self.eff_start_gpu,
+                mu_k_pre=self.mu_k_pre_layers[li] if self.mu_k_pre_layers is not None else None,
+                page_cos=self.page_cos if self._has_mu_layers[li] else None,
+                page_sin=self.page_sin if self._has_mu_layers[li] else None,
+                slot_cos=self.slot_cos_t if self._has_mu_layers[li] else None,
+                slot_sin=self.slot_sin_t if self._has_mu_layers[li] else None,
+                nv_e8_lut_u32=self.lut_u32,
+            )
+            for li in range(self.n_layers)
+        ]
 
     def decode_native_sm89(
         self,
         query_states: torch.Tensor,
         layer_idx: int,
         scaling: float,
+        return_bshd: bool = False,
     ) -> torch.Tensor:
         """Single-token native sm_89 paged GQA decode for query_states (B, Hq, 1, D)."""
         orig_dev = query_states.device
         orig_dt = query_states.dtype
-        b_sz, n_q, _one, hd = [int(x) for x in query_states.shape]
-        half = hd // 2
+        b_sz = int(query_states.shape[0])
+        n_q = int(query_states.shape[1])
+        hd = int(query_states.shape[3])
         s_tot = self.seq_lens[layer_idx]
-        g = n_q // self.n_kv_heads
+        n_kv = self.n_kv_heads
+        g = n_q // n_kv
 
-        q_raw_bf = query_states.squeeze(2).to(device=self.device, dtype=torch.bfloat16).contiguous()
-        q_g = q_raw_bf.float().reshape(b_sz, self.n_kv_heads, g, hd)
-        p_k = self.p_ez_k_layers[layer_idx]
-        q_ez = torch.einsum("bhgd,hkd->bhgk", q_g, p_k).reshape(b_sz, n_q, hd).to(torch.bfloat16).contiguous()
+        dev = self.device
+        if orig_dev == dev and orig_dt == torch.bfloat16 and query_states.is_contiguous():
+            q_raw_bf = query_states.view(b_sz, n_q, hd)
+        else:
+            q_raw_bf = query_states.squeeze(2).to(device=dev, dtype=torch.bfloat16).contiguous()
 
-        mu_l = self.mu_k_pre_layers[layer_idx] if self.mu_k_pre_layers is not None else None
+        n_splits = choose_n_splits_v2(b_sz, n_kv, s_tot)
+        self._ensure_decode_launchers(b_sz, n_q, scaling)
+
+        if self.p_k_T_bf16 is not None:
+            assert self._q_ez_bf16 is not None
+            q_ez = torch.matmul(
+                q_raw_bf.view(b_sz, n_kv, g, hd), self.p_k_T_bf16[layer_idx], out=self._q_ez_bf16
+            )
+        else:
+            assert self.p_k_T_f32 is not None
+            q_ez = torch.matmul(q_raw_bf.float().view(b_sz, n_kv, g, hd), self.p_k_T_f32[layer_idx]).to(
+                torch.bfloat16
+            )
+
+        has_mu = self._has_mu_layers[layer_idx]
         q_bias_bf = q_raw_bf
-        if mu_l is not None and self.has_pad:
+        if has_mu and self.has_pad:
             # Exact RoPE shift identity: <q_g, R_{t - p} mu_k> == <R_{+p} q_g, R_t mu_k>
+            half = hd // 2
             q_rf = q_raw_bf.float().clone()
             for bi, pl in enumerate(self.pad_lens):
                 if pl > 0:
@@ -668,57 +777,29 @@ class NativeSM89PagedKVCacheV2(DynamicCache):
                     q_rf[bi] = torch.cat([qa * cp - qb * sp, qb * cp + qa * sp], dim=-1)
             q_bias_bf = q_rf.to(torch.bfloat16).contiguous()
 
-        eff_start = [pl + self.sink_keep for pl in self.pad_lens]
-        start_off_gpu = (
-            torch.tensor(eff_start, dtype=torch.uint32, device=self.device)
-            if any(eff_start)
-            else None
-        )
-
-        n_splits = choose_n_splits_v2(b_sz, self.n_kv_heads, s_tot)
-        need_sz = b_sz * n_q * 32
-        if self._p_max is None or self._p_max.numel() < need_sz:
-            self._p_max = torch.empty((b_sz * n_q, 32), dtype=torch.float32, device=self.device)
-            self._p_sum = torch.empty((b_sz * n_q, 32), dtype=torch.float32, device=self.device)
-            self._p_out = torch.empty((b_sz * n_q, 32, hd), dtype=torch.float32, device=self.device)
-        if self._p_max is None or self._p_sum is None or self._p_out is None:
-            raise RuntimeError("Split-K scratch tensors failed to initialize")
-        p_max = self._p_max[:, :n_splits].contiguous()
-        p_sum = self._p_sum[:, :n_splits].contiguous()
-        p_out = self._p_out[:, :n_splits, :].contiguous()
-        out_f32 = torch.empty((b_sz, n_q, hd), dtype=torch.float32, device=self.device)
-        stream = int(torch.cuda.current_stream().cuda_stream)
-
-        self.bridge.launch_gqa_decode_v2(
-            q_ez,
-            self.page_table,
-            self.layer_bufs[layer_idx],
-            self.e8_cb_t,
-            p_max,
-            p_sum,
-            p_out,
-            out_f32,
-            self.spec,
+        launcher = self._decode_launchers[layer_idx]
+        out_f32_buf = self._out_f32
+        assert launcher is not None
+        assert out_f32_buf is not None
+        stream = self._cur_stream_ptr()
+        launcher.launch(
+            int(q_ez.data_ptr()),
+            int(q_bias_bf.data_ptr()) if has_mu else 0,
             s_tot,
-            n_q,
-            self.n_kv_heads,
             n_splits,
-            scaling,
-            stream_ptr=stream,
-            start_offsets=start_off_gpu,
-            q_raw_bf16=q_bias_bf if mu_l is not None else None,
-            mu_k_pre=mu_l,
-            page_cos=self.page_cos if mu_l is not None else None,
-            page_sin=self.page_sin if mu_l is not None else None,
-            slot_cos=self.slot_cos_t if mu_l is not None else None,
-            slot_sin=self.slot_sin_t if mu_l is not None else None,
+            b_sz,
+            stream,
+            inv_sqrt_d=scaling if scaling != self._decode_bound_scaling else None,
         )
 
         # Optional exact logsumexp merge of exact BF16 sink tokens when sink_keep > 0
+        out_res = out_f32_buf
         if self.sink_keep > 0 and self.sink_k is not None and self.sink_v is not None:
+            assert self._p_max is not None
+            assert self._p_sum is not None
             sk_k = self.sink_k[layer_idx].float()  # (B, Hkv, sk, D)
             sk_v = self.sink_v[layer_idx].float()
-            q_sk = q_raw_bf.float().reshape(b_sz, self.n_kv_heads, g, hd)
+            q_sk = q_raw_bf.float().reshape(b_sz, n_kv, g, hd)
             s_logits = torch.einsum("bhgd,bhsd->bhgs", q_sk, sk_k) * scaling  # (B, Hkv, G, sk)
             # Mask sink slots beyond s_tot - pad_len
             for bi in range(b_sz):
@@ -732,18 +813,24 @@ class NativeSM89PagedKVCacheV2(DynamicCache):
             m_s = m_s.reshape(b_sz, n_q)
             l_s = l_s.reshape(b_sz, n_q)
 
-            # Extract exact global (m_t, l_t) from Split-K partials
-            pm = p_max.reshape(b_sz, n_q, n_splits)
-            ps = p_sum.reshape(b_sz, n_q, n_splits)
+            # Extract exact global (m_t, l_t) from zero-copy flat Split-K partials
+            n_part = b_sz * n_q * n_splits
+            pm = self._p_max[:n_part].view(b_sz, n_q, n_splits)
+            ps = self._p_sum[:n_part].view(b_sz, n_q, n_splits)
             m_t = pm.max(dim=-1).values
             l_t = (ps * torch.exp(pm - m_t.unsqueeze(-1)) * (ps > 0.0).float()).sum(dim=-1)
             m_all = torch.maximum(m_s, m_t)
             a_s = torch.where(l_s > 0.0, l_s * torch.exp(m_s - m_all), torch.zeros_like(l_s))
             a_t = torch.where(l_t > 0.0, l_t * torch.exp(m_t - m_all), torch.zeros_like(l_t))
             denom = (a_s + a_t).clamp_min(1e-12)
-            out_f32 = (o_s * torch.exp(m_s - m_all).unsqueeze(-1) + out_f32 * a_t.unsqueeze(-1)) / denom.unsqueeze(-1)
+            out_res = (o_s * torch.exp(m_s - m_all).unsqueeze(-1) + out_f32_buf * a_t.unsqueeze(-1)) / denom.unsqueeze(-1)
+            out_t = out_res.to(device=orig_dev, dtype=orig_dt)
+        elif orig_dev == dev:
+            out_t = out_res.clone() if orig_dt == torch.float32 else out_res.to(dtype=orig_dt)
+        else:
+            out_t = out_res.to(device=orig_dev, dtype=orig_dt)
 
-        return out_f32.to(device=orig_dev, dtype=orig_dt).unsqueeze(2)
+        return out_t.view(b_sz, 1, n_q, hd) if return_bshd else out_t.view(b_sz, n_q, 1, hd)
 
     def dequantize_prefix_for_prefill(
         self,
@@ -887,6 +974,8 @@ def bench_live_end2end_tok_s(
     batches_ctx: list[tuple[int, int]],
     codec_mode: int = 0,
     gen_steps: int = 32,
+    n_repeats: int = 5,
+    warmup_steps: int = 16,
 ) -> dict[str, Any]:
     """Measure live end-to-end tok/s WITH real R_m*mu_k + on-chip FWHT + paged sm_89 kernels."""
     from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
@@ -912,10 +1001,11 @@ def bench_live_end2end_tok_s(
     )
     max_s_all = max(s for _, s in batches_ctx) + gen_steps + 32
     _, _, rcos, rsin, pcos, psin, scos_t, ssin_t = build_rope_kernel_tables(model, max_s_all, dev)
-    p_ez_k_layers = [
-        torch.eye(hd, dtype=torch.float32, device=dev).unsqueeze(0).repeat(n_kv, 1, 1).contiguous()
-        for _ in range(n_l)
-    ]
+    rng_live = np.random.default_rng(20261217)
+    p_ez_k_layers = []
+    for _ in range(n_l):
+        q_heads = [np.linalg.qr(rng_live.standard_normal((hd, hd)))[0].astype(np.float32) for _ in range(n_kv)]
+        p_ez_k_layers.append(torch.from_numpy(np.stack(q_heads, axis=0)).to(dev).contiguous())
     # Include real non-null mu_k_pre so R_m*mu_k overhead is honestly billed in live tok/s!
     mu_k_layers = [torch.randn((n_kv, hd), dtype=torch.float32, device=dev) * 0.5 for _ in range(n_l)]
 
@@ -975,8 +1065,7 @@ def bench_live_end2end_tok_s(
             ) -> tuple[torch.Tensor, None]:
                 li = int(module.layer_idx)
                 cache_ref.append_native_sm89(key_t, value_t, li)
-                out_h = cache_ref.decode_native_sm89(query, li, scaling)
-                return out_h.transpose(1, 2).contiguous(), None
+                return cache_ref.decode_native_sm89(query, li, scaling, return_bshd=True), None
 
             return _ez_v2_attn
 
@@ -984,19 +1073,25 @@ def bench_live_end2end_tok_s(
         ALL_ATTENTION_FUNCTIONS["ez_v2_native"] = _make_ez_v2_attn(ez_cache)
         model.config._attn_implementation = "ez_v2_native"
         tok_in = torch.ones((b_sz, 1), dtype=torch.long, device=dev)
+        pos_warm = [torch.full((b_sz, 1), s_ctx + step, dtype=torch.long, device=dev) for step in range(warmup_steps)]
+        pos_run = [torch.full((b_sz, 1), s_ctx + step, dtype=torch.long, device=dev) for step in range(gen_steps)]
         try:
             with torch.no_grad():
-                for step in range(4):
-                    pos = torch.full((b_sz, 1), s_ctx + step, dtype=torch.long, device=dev)
-                    _ = model(input_ids=tok_in, position_ids=pos, use_cache=False, logits_to_keep=1)
+                for step in range(warmup_steps):
+                    _ = model(input_ids=tok_in, position_ids=pos_warm[step], use_cache=False, logits_to_keep=1)
                 torch.cuda.synchronize()
-                t0 = time.perf_counter()
-                for step in range(gen_steps):
-                    pos = torch.full((b_sz, 1), s_ctx + 4 + step, dtype=torch.long, device=dev)
-                    _ = model(input_ids=tok_in, position_ids=pos, use_cache=False, logits_to_keep=1)
-                torch.cuda.synchronize()
-                dt_ez = time.perf_counter() - t0
-            ez_tok_s = (b_sz * gen_steps) / dt_ez
+                gc.collect()
+                ez_trials: list[float] = []
+                for _rep in range(n_repeats):
+                    for li in range(n_l):
+                        ez_cache.seq_lens[li] = s_ctx
+                    torch.cuda.synchronize()
+                    t0 = time.perf_counter()
+                    for step in range(gen_steps):
+                        _ = model(input_ids=tok_in, position_ids=pos_run[step], use_cache=False, logits_to_keep=1)
+                    torch.cuda.synchronize()
+                    ez_trials.append((b_sz * gen_steps) / (time.perf_counter() - t0))
+            ez_tok_s = float(np.median(ez_trials))
             ez_vram_gib = torch.cuda.max_memory_allocated() / (1024.0**3)
         finally:
             model.config._attn_implementation = prev_impl
@@ -1020,17 +1115,21 @@ def bench_live_end2end_tok_s(
                 for li in range(n_l):
                     bf_cache.lens[li] = s_ctx
                 with torch.no_grad():
-                    for step in range(4):
-                        pos = torch.full((b_sz, 1), s_ctx + step, dtype=torch.long, device=dev)
-                        _ = model(input_ids=tok_in, position_ids=pos, past_key_values=bf_cache, use_cache=True, logits_to_keep=1)
+                    for step in range(warmup_steps):
+                        _ = model(input_ids=tok_in, position_ids=pos_warm[step], past_key_values=bf_cache, use_cache=True, logits_to_keep=1)
                     torch.cuda.synchronize()
-                    t0 = time.perf_counter()
-                    for step in range(gen_steps):
-                        pos = torch.full((b_sz, 1), s_ctx + 4 + step, dtype=torch.long, device=dev)
-                        _ = model(input_ids=tok_in, position_ids=pos, past_key_values=bf_cache, use_cache=True, logits_to_keep=1)
-                    torch.cuda.synchronize()
-                    dt_bf = time.perf_counter() - t0
-                bf16_tok_s = (b_sz * gen_steps) / dt_bf
+                    gc.collect()
+                    bf_trials: list[float] = []
+                    for _rep in range(n_repeats):
+                        for li in range(n_l):
+                            bf_cache.lens[li] = s_ctx
+                        torch.cuda.synchronize()
+                        t0 = time.perf_counter()
+                        for step in range(gen_steps):
+                            _ = model(input_ids=tok_in, position_ids=pos_run[step], past_key_values=bf_cache, use_cache=True, logits_to_keep=1)
+                        torch.cuda.synchronize()
+                        bf_trials.append((b_sz * gen_steps) / (time.perf_counter() - t0))
+                bf16_tok_s = float(np.median(bf_trials))
                 bf16_vram_gib = torch.cuda.max_memory_allocated() / (1024.0**3)
                 del bf_cache
             except torch.cuda.OutOfMemoryError:
@@ -1173,8 +1272,7 @@ def run_deepened_native_suite_b(
                         s_tot = cache_ref.append_native_sm89(key_t, value_t, li)
                         l_q = int(query.shape[2])
                         if l_q == 1:
-                            o = cache_ref.decode_native_sm89(query, li, scaling)
-                            return o.transpose(1, 2).contiguous(), None
+                            return cache_ref.decode_native_sm89(query, li, scaling, return_bshd=True), None
                         k_dq, v_dq = cache_ref.dequantize_prefix_for_prefill(li, s_tot)
                         q_gpu = query.to(device=cache_ref.device, dtype=k_dq.dtype)
                         q_idx = torch.arange(s_tot - l_q, s_tot, device=cache_ref.device)[:, None]
@@ -1262,8 +1360,7 @@ def run_deepened_native_suite_b(
                         s_tot = cache_ref.append_native_sm89(key_t, value_t, li)
                         l_q = int(query.shape[2])
                         if l_q == 1:
-                            o = cache_ref.decode_native_sm89(query, li, scaling)
-                            return o.transpose(1, 2).contiguous(), None
+                            return cache_ref.decode_native_sm89(query, li, scaling, return_bshd=True), None
                         k_dq, v_dq = cache_ref.dequantize_prefix_for_prefill(li, s_tot)
                         q_gpu = query.to(device=cache_ref.device, dtype=k_dq.dtype)
                         q_idx = torch.arange(s_tot - l_q, s_tot, device=cache_ref.device)[None, None, :, None]
@@ -1657,8 +1754,7 @@ def run_deepened_native_suite_b(
                             s_t = c_ref.append_native_sm89(key_t, value_t, li)
                             l_q = int(query.shape[2])
                             if l_q == 1:
-                                o = c_ref.decode_native_sm89(query, li, scaling)
-                                return o.transpose(1, 2).contiguous(), None
+                                return c_ref.decode_native_sm89(query, li, scaling, return_bshd=True), None
                             k_dq, v_dq = c_ref.dequantize_prefix_for_prefill(li, s_t)
                             q_gpu = query.to(device=c_ref.device, dtype=k_dq.dtype)
                             q_idx = torch.arange(s_t - l_q, s_t, device=c_ref.device)[:, None]
@@ -1823,15 +1919,129 @@ def run_deepened_native_suite_b(
     }
 
 
+def verify_fast_path_launcher_parity(
+    bridge: NvrtcKVv2Bridge, e8_cb_t: torch.Tensor, dev: torch.device
+) -> dict[str, float]:
+    """Verify pre-bound zero-copy host fast path matches slow launch API to <=1e-5 (FP32) and BF16 bounds."""
+    rng = np.random.default_rng(20261217)
+    res: dict[str, float] = {}
+    for label, hd, n_q, n_kv, k_top_r, k_2b, k_e8q in [
+        ("d128_g7_nve8_bias", 128, 28, 4, 16, 6, 8),
+        ("d64_g1_nve8_bias", 64, 32, 32, 8, 3, 4),
+    ]:
+        spec = KVv2ScheduleSpec(hd, k_top_r, 4, k_2b, k_e8q, 0, scale_mode=1, codec_mode=0, v_apply_fwht=True)
+        b_sz, s_pre, s_dec = 2, 144, 3
+        s_max = s_pre + s_dec + 16
+        inv_freq = 1.0 / (10000.0 ** (np.arange(0, hd, 2, dtype=np.float64) / hd))
+        pos = np.arange(s_max, dtype=np.float64)[:, None] * inv_freq[None, :]
+        rcos = torch.from_numpy(np.cos(pos).astype(np.float32)).to(dev).contiguous()
+        rsin = torch.from_numpy(np.sin(pos).astype(np.float32)).to(dev).contiguous()
+        n_pg = (s_max + PAGE_SIZE_V2 - 1) // PAGE_SIZE_V2
+        p_idx = np.arange(n_pg, dtype=np.float64)[:, None] * PAGE_SIZE_V2 * inv_freq[None, :]
+        pcos = torch.from_numpy(np.cos(p_idx).astype(np.float32)).to(dev).contiguous()
+        psin = torch.from_numpy(np.sin(p_idx).astype(np.float32)).to(dev).contiguous()
+        sl_idx = np.arange(PAGE_SIZE_V2, dtype=np.float64)[:, None] * inv_freq[None, :]
+        scos_t = torch.from_numpy(np.cos(sl_idx).T.astype(np.float32)).to(dev).contiguous()
+        ssin_t = torch.from_numpy(np.sin(sl_idx).T.astype(np.float32)).to(dev).contiguous()
+
+        # General non-identity orthogonal P_EZ_K per KV head
+        p_list = []
+        for _ in range(n_kv):
+            q_mat, _ = np.linalg.qr(rng.standard_normal((hd, hd)))
+            p_list.append(q_mat.astype(np.float32))
+        p_ez_k = torch.from_numpy(np.stack(p_list, axis=0)).to(dev).contiguous()
+        mu_k = torch.from_numpy((rng.standard_normal((n_kv, hd)) * 0.7).astype(np.float32)).to(dev).contiguous()
+
+        k_pre = torch.from_numpy(rng.standard_normal((b_sz, n_kv, s_pre, hd)).astype(np.float32)).to(dev, torch.bfloat16)
+        v_pre = torch.from_numpy(rng.standard_normal((b_sz, n_kv, s_pre, hd)).astype(np.float32)).to(dev, torch.bfloat16)
+        k_steps = [
+            torch.from_numpy(rng.standard_normal((b_sz, n_kv, 1, hd)).astype(np.float32)).to(dev, torch.bfloat16)
+            for _ in range(s_dec)
+        ]
+        v_steps = [
+            torch.from_numpy(rng.standard_normal((b_sz, n_kv, 1, hd)).astype(np.float32)).to(dev, torch.bfloat16)
+            for _ in range(s_dec)
+        ]
+        q_steps = [
+            torch.from_numpy(rng.standard_normal((b_sz, n_q, 1, hd)).astype(np.float32)).to(dev, torch.bfloat16)
+            for _ in range(s_dec)
+        ]
+        scaling = 1.0 / math.sqrt(hd)
+
+        # Reference using uncached launch_quant_append_v2 + launch_gqa_decode_v2 (FP32 q_ez)
+        max_pages = (s_max + PAGE_SIZE_V2 - 1) // PAGE_SIZE_V2
+        pt_ref = torch.arange(b_sz * max_pages, dtype=torch.int32, device=dev).reshape(b_sz, max_pages)
+        buf_ref = alloc_paged_kv_buffers_v2(torch, b_sz * max_pages, n_kv, spec, dev)
+        bridge.launch_quant_append_v2(
+            k_pre, v_pre, p_ez_k, None, e8_cb_t, pt_ref, buf_ref, spec, 0,
+            mu_k_pre=mu_k, rope_cos=rcos, rope_sin=rsin,
+        )
+        c_fp32 = NativeSM89PagedKVCacheV2(
+            bridge, spec, 1, n_kv, b_sz, s_max, [p_ez_k], [mu_k], None,
+            rcos, rsin, pcos, psin, scos_t, ssin_t, e8_cb_t, dev, sink_keep=0, fast_bf16_q_proj=False,
+        )
+        c_bf16 = NativeSM89PagedKVCacheV2(
+            bridge, spec, 1, n_kv, b_sz, s_max, [p_ez_k], [mu_k], None,
+            rcos, rsin, pcos, psin, scos_t, ssin_t, e8_cb_t, dev, sink_keep=0, fast_bf16_q_proj=True,
+        )
+        c_fp32.append_native_sm89(k_pre, v_pre, 0)
+        c_bf16.append_native_sm89(k_pre, v_pre, 0)
+
+        max_err_fp32 = 0.0
+        max_err_bf16 = 0.0
+        g = n_q // n_kv
+        for si in range(s_dec):
+            s_tot = s_pre + si + 1
+            bridge.launch_quant_append_v2(
+                k_steps[si], v_steps[si], p_ez_k, None, e8_cb_t, pt_ref, buf_ref, spec, s_pre + si,
+                mu_k_pre=mu_k, rope_cos=rcos, rope_sin=rsin,
+            )
+            q_raw = q_steps[si].squeeze(2).contiguous()
+            q_ez = torch.einsum("bhgd,hkd->bhgk", q_raw.float().reshape(b_sz, n_kv, g, hd), p_ez_k).reshape(b_sz, n_q, hd).to(torch.bfloat16).contiguous()
+            n_sp = choose_n_splits_v2(b_sz, n_kv, s_tot)
+            pm = torch.empty((b_sz * n_q, n_sp), dtype=torch.float32, device=dev)
+            ps = torch.empty((b_sz * n_q, n_sp), dtype=torch.float32, device=dev)
+            po = torch.empty((b_sz * n_q, n_sp, hd), dtype=torch.float32, device=dev)
+            o_ref = torch.empty((b_sz, n_q, hd), dtype=torch.float32, device=dev)
+            bridge.launch_gqa_decode_v2(
+                q_ez, pt_ref, buf_ref, e8_cb_t, pm, ps, po, o_ref, spec, s_tot, n_q, n_kv, n_sp, scaling,
+                q_raw_bf16=q_raw, mu_k_pre=mu_k, page_cos=pcos, page_sin=psin, slot_cos=scos_t, slot_sin=ssin_t,
+            )
+            c_fp32.append_native_sm89(k_steps[si], v_steps[si], 0)
+            o_fp32 = c_fp32.decode_native_sm89(q_steps[si].float(), 0, scaling, return_bshd=True).squeeze(1)
+            c_bf16.append_native_sm89(k_steps[si], v_steps[si], 0)
+            o_bf16 = c_bf16.decode_native_sm89(q_steps[si], 0, scaling, return_bshd=True).squeeze(1).float()
+            max_err_fp32 = max(max_err_fp32, float((o_ref - o_fp32).abs().max().item()))
+            max_err_bf16 = max(max_err_bf16, float((o_ref - o_bf16).abs().max().item()))
+        torch.cuda.synchronize()
+        if max_err_fp32 > 1e-5:
+            raise RuntimeError(f"Fast-path FP32 parity failed on {label}: {max_err_fp32} > 1e-5")
+        if max_err_bf16 > 5e-2:
+            raise RuntimeError(f"Fast-path BF16 parity unexpectedly high on {label}: {max_err_bf16}")
+        res[f"{label}_fp32_max_abs_err"] = round(max_err_fp32, 9)
+        res[f"{label}_bf16_max_abs_err"] = round(max_err_bf16, 6)
+    return res
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="EZ-Lattice v2.1 Native sm_89 Suite B & Throughput Bench")
+    parser = argparse.ArgumentParser(description="EZ-Lattice v2.0 Native sm_89 Suite B & Throughput Bench")
     parser.add_argument("--scale-mode", type=int, default=1, choices=[0, 1])
     parser.add_argument("--gsm8k-n", type=int, default=128)
     parser.add_argument("--arc-n", type=int, default=200)
+    parser.add_argument(
+        "--only-live-toks",
+        action="store_true",
+        help="Verify fast-path parity and refresh only live_end2end_tok_s sections in existing results JSON.",
+    )
     args = parser.parse_args()
 
     t0 = time.time()
-    qgate = check_gpu_quiescence(min_free_mib=10000, max_sm_pct=5)
+    qgate: dict[str, Any] = {}
+    for _attempt in range(6):
+        qgate = check_gpu_quiescence(min_free_mib=10000, max_sm_pct=5)
+        if qgate.get("quiescent", False):
+            break
+        time.sleep(3.0)
     if not qgate.get("quiescent", False):
         print(json.dumps(qgate, indent=2))
         raise SystemExit("ABORT: GPU quiescence gate FAILED.")
@@ -1839,7 +2049,48 @@ def main() -> None:
     dev = torch.device("cuda:0")
     e8_cb_t = torch.from_numpy(get_e8_spherical_256().astype(np.float32)).to(dev).contiguous()
     bridge = NvrtcKVv2Bridge()
+    out_p = ROOT / "results" / "v2_suite_b_native_sm89_results.json"
+    if args.only_live_toks:
+        if not out_p.exists():
+            raise FileNotFoundError(f"--only-live-toks requires existing {out_p}")
+        existing = json.loads(out_p.read_text(encoding="utf-8"))
+        codec_mode = int(existing["sm89_parity_and_cold_l2_gate"]["promoted_codec_mode"])
+        try:
+            fp_parity = verify_fast_path_launcher_parity(bridge, e8_cb_t, dev)
+            print(f"[PARITY] Fast-path launcher parity PASS: {fp_parity}", flush=True)
+            live_qwen3b = bench_live_end2end_tok_s(
+                "Qwen/Qwen2.5-3B",
+                bridge,
+                e8_cb_t,
+                dev,
+                [(1, 8192), (4, 8192), (8, 8192), (16, 8192), (16, 16384)],
+                codec_mode=codec_mode,
+            )
+            live_smol = bench_live_end2end_tok_s(
+                "HuggingFaceTB/SmolLM2-1.7B",
+                bridge,
+                e8_cb_t,
+                dev,
+                [(4, 4096), (8, 4096), (16, 4096)],
+                codec_mode=codec_mode,
+            )
+        finally:
+            bridge.close()
+            gc.collect()
+            torch.cuda.empty_cache()
+        existing["live_tok_s_fast_path_quiescence_gate"] = qgate
+        existing["live_tok_s_fast_path_parity"] = fp_parity
+        existing["live_end2end_tok_s_qwen3b"] = live_qwen3b
+        existing["live_end2end_tok_s_smollm2"] = live_smol
+        out_p.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8", newline="\n")
+        print(
+            f"\nLIVE tok/s ZERO-COPY FAST PATH REFRESH COMPLETE ({round(time.time() - t0, 1)}s) -> {out_p}",
+            flush=True,
+        )
+        return
+
     try:
+        fp_parity = verify_fast_path_launcher_parity(bridge, e8_cb_t, dev)
         gate_res = run_sm89_parity_and_cold_l2_gate(bridge, e8_cb_t, dev)
         codec_mode = int(gate_res["promoted_codec_mode"])
 
@@ -1895,15 +2146,15 @@ def main() -> None:
         "schema_version": "ez_lattice_v2_native_sm89_suite_b_v2",
         "elapsed_sec": round(time.time() - t0, 1),
         "gpu_quiescence_gate": qgate,
+        "live_tok_s_fast_path_parity": fp_parity,
         "sm89_parity_and_cold_l2_gate": gate_res,
         "live_end2end_tok_s_qwen3b": live_qwen3b,
         "live_end2end_tok_s_smollm2": live_smol,
         "suite_b_native_qwen7b": suite_qwen7b,
         "suite_b_native_smollm2": suite_smol,
     }
-    out_p = ROOT / "results" / "v2_suite_b_native_sm89_results.json"
     out_p.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
-    print(f"\nALL EZ-LATTICE v2.1 NATIVE sm_89 BENCHMARKS COMPLETE ({report['elapsed_sec']}s) -> {out_p}")
+    print(f"\nALL EZ-LATTICE v2.0 NATIVE sm_89 BENCHMARKS COMPLETE ({report['elapsed_sec']}s) -> {out_p}")
 
 
 if __name__ == "__main__":

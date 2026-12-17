@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 
 from ez_lattice.kv_v2 import (
@@ -16,7 +18,7 @@ from ez_lattice.kv_v2 import (
     quantize_band_nv_e8_np,
     verify_v2_cpu_invariants,
 )
-from ez_lattice.nvrtc_kv_v2 import KVv2ScheduleSpec
+from ez_lattice.nvrtc_kv_v2 import GqaDecodeLauncherV2, KVv2ScheduleSpec, QuantAppendLauncherV2
 from ez_lattice.planner import orthogonal_band_equalizer
 
 
@@ -170,3 +172,109 @@ def test_rope_mean_separation_left_pad_and_fwht_invariance() -> None:
     out_fwht = h_fwht @ (alpha @ (v_toks @ h_fwht.T))
     out_ref = alpha @ v_toks
     assert np.max(np.abs(out_fwht - out_ref)) < 1e-12
+
+
+def test_prebound_ctypes_launchers_exact_arg_layout() -> None:
+    """Verify QuantAppendLauncherV2 & GqaDecodeLauncherV2 match CUDA arg slots with 0 reallocs."""
+    import ctypes
+    from types import SimpleNamespace
+
+    class _FakeTensor:
+        def __init__(self, ptr: int, shape: tuple[int, ...] = (1, 8)) -> None:
+            self._ptr = ptr
+            self.shape = shape
+
+        def data_ptr(self) -> int:
+            return self._ptr
+
+    calls: list[tuple[int, tuple[int, ...], list[int]]] = []
+
+    def _fake_launch(
+        fn: ctypes.c_void_p,
+        gx: int,
+        gy: int,
+        gz: int,
+        bx: int,
+        by: int,
+        bz: int,
+        smem: int,
+        stream: int,
+        arr: Any,
+        extra: Any,
+    ) -> int:
+        # Read raw address list from ctypes pointer array
+        calls.append((int(fn.value or 0), (gx, gy, gz, bx, by, bz, smem, stream), [int(p or 0) for p in arr]))
+        return 0
+
+    fake_bridge: Any = SimpleNamespace(
+        cuda=SimpleNamespace(cuLaunchKernel=_fake_launch),
+        fn_quant_append=ctypes.c_void_p(0x1001),
+        fn_reduce_v2=ctypes.c_void_p(0x1002),
+        fn_decode_map={(0, 7, 128): ctypes.c_void_p(0x1003)},
+        _nv_e8_lut_u32=_FakeTensor(0x9000),
+    )
+    buf_keys = [
+        "k_top_i8", "k_top_sc_f16", "k_top_sc_u8",
+        "k_2b_u16", "k_2b_sc_f16", "k_2b_sc_u8",
+        "k_e8q_u8", "k_e8q_sc_f16", "k_e8q_sc_u8",
+        "k_ood_flag", "k_tail_fb_i8", "k_tail_sc_f16",
+        "v_2b_u16", "v_2b_sc_f16", "v_2b_sc_u8",
+    ]
+    bufs = {k: _FakeTensor(0x2000 + i * 16) for i, k in enumerate(buf_keys)}
+    spec = KVv2ScheduleSpec(128, 16, 4, 6, 8, 0, scale_mode=1, codec_mode=0, v_apply_fwht=True)
+    pt = _FakeTensor(0x3000, shape=(2, 64))
+
+    app = QuantAppendLauncherV2(
+        fake_bridge,
+        p_ez_k=_FakeTensor(0x4000),
+        tau_ood_sq=None,
+        e8_cb_f32=_FakeTensor(0x4100),
+        page_table=pt,
+        bufs=bufs,
+        spec=spec,
+        n_kv_heads=4,
+        mu_k_pre=_FakeTensor(0x4200),
+        rope_cos=_FakeTensor(0x4300),
+        rope_sin=_FakeTensor(0x4400),
+    )
+    assert len(app._args) == 39
+    arr_id_before = id(app._arr)
+    app.launch(0xAAA1, 0xBBB1, s_new=1, start_pos=17, b_sz=2, stream_ptr=0)
+    app.launch(0xAAA2, 0xBBB2, s_new=4, start_pos=18, b_sz=2, stream_ptr=0)
+    assert id(app._arr) == arr_id_before
+    assert app._k_ptr.value == 0xAAA2
+    assert app._v_ptr.value == 0xBBB2
+    assert app._s_new.value == 4
+    assert app._start_pos.value == 18
+
+    dec = GqaDecodeLauncherV2(
+        fake_bridge,
+        page_table=pt,
+        bufs=bufs,
+        e8_cb_f32=_FakeTensor(0x4100),
+        partial_max=_FakeTensor(0x5000),
+        partial_sum=_FakeTensor(0x5100),
+        partial_out=_FakeTensor(0x5200),
+        out_f32=_FakeTensor(0x5300),
+        spec=spec,
+        n_q_heads=28,
+        n_kv_heads=4,
+        inv_sqrt_d=0.088388,
+        mu_k_pre=_FakeTensor(0x4200),
+    )
+    assert len(dec._args1) == 41
+    assert len(dec._args2) == 8
+    arr1_id = id(dec._arr1)
+    dec.launch(0xCCC1, 0xDDD1, seq_len=512, n_splits=8, b_sz=2, stream_ptr=0)
+    dec.launch(0xCCC2, 0xDDD2, seq_len=513, n_splits=12, b_sz=2, stream_ptr=0)
+    assert id(dec._arr1) == arr1_id
+    assert dec._q_ez_ptr.value == 0xCCC2
+    assert dec._q_raw_ptr.value == 0xDDD2
+    assert dec._seq_len.value == 513
+    assert dec._n_splits1.value == 12
+    assert dec._n_splits2.value == 12
+    # 2 appends + 2 * (decode + reduce) = 6 launches
+    assert len(calls) == 6
+    assert calls[-2][0] == 0x1003
+    assert calls[-1][0] == 0x1002
+

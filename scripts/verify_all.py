@@ -4,7 +4,7 @@
 Audits every formal, empirical, numerical, parity, and hygiene gate WITHOUT mutating
 the repository working tree (`dirty = 0`):
   1. Pure Init-only Lean 4.37.0 positive proofs (0 Mathlib, 0 sorryAx, 0 native_decide, 0 grind)
-  2. >= 6 mandatory failing Lean negative controls (every file MUST exit rc=1)
+  2. >= 16 mandatory failing Lean negative controls (every file MUST exit rc=1)
   3. Z3 QF_NRA + SymPy real-analytic certificates (--no-write)
   4. Zero-#include wall on cuda/ez_lattice_sm89.cu
   5. Sealed blind holdout manifest SHA-256 integrity
@@ -315,21 +315,39 @@ def verify_empirical_results() -> dict[str, Any]:
             "peak_vram_mib": q7["peak_vram_allocated_mib"],
         }
 
-    # v2.1 Native sm_89 Suite B & Throughput Gate
+    # v2.0 Native sm_89 Suite B & Throughput Gate
     vsb_path = REPO_ROOT / "results" / "v2_suite_b_native_sm89_results.json"
     if vsb_path.exists():
         vsb = json.loads(vsb_path.read_text(encoding="utf-8"))
         gate = vsb["sm89_parity_and_cold_l2_gate"]
         if int(gate["max_local_spill_bytes"]) != 0:
-            raise RuntimeError(f"v2.1 sm_89 spill gate failed: {gate['max_local_spill_bytes']}")
+            raise RuntimeError(f"v2.0 sm_89 spill gate failed: {gate['max_local_spill_bytes']}")
         if int(gate["lut_65536_mismatches"]) != 0 or int(gate["nv_e8_100k_mismatches"]) != 0:
-            raise RuntimeError("v2.1 NV-E8 LUT/100K parity failed")
+            raise RuntimeError("v2.0 NV-E8 LUT/100K parity failed")
         max_e2e = max(float(v) for v in gate["e2e_fp32_attention_max_abs_err"].values())
         if max_e2e > 1e-5:
-            raise RuntimeError(f"v2.1 E2E attention parity > 1e-5: {max_e2e}")
-        nve8_x = float(gate["cold_l2_benchmarks"]["qwen7b_b8_s8k"]["nve8_bias1"]["speedup_decode_vs_sdpa"])
+            raise RuntimeError(f"v2.0 E2E attention parity > 1e-5: {max_e2e}")
+        nve8_x = float(
+            gate["cold_l2_benchmarks"]["qwen7b_b8_s8k"]["nve8_bias1"]["speedup_decode_vs_sdpa"]
+        )
         if nve8_x < 1.25:
-            raise RuntimeError(f"v2.1 Cold-L2 qwen7b_b8_s8k NV-E8 bias=1 < 1.25x SDPA: {nve8_x}")
+            raise RuntimeError(f"v2.0 Cold-L2 qwen7b_b8_s8k NV-E8 bias=1 < 1.25x SDPA: {nve8_x}")
+        fp_par = vsb.get("live_tok_s_fast_path_parity", {})
+        if fp_par:
+            for k in (
+                "d128_g7_nve8_bias_fp32_max_abs_err",
+                "d64_g1_nve8_bias_fp32_max_abs_err",
+            ):
+                if float(fp_par[k]) > 1e-5:
+                    raise RuntimeError(f"v2.0 fast-path launcher FP32 parity failed ({k}): {fp_par[k]}")
+        for live_key in ("live_end2end_tok_s_qwen3b", "live_end2end_tok_s_smollm2"):
+            for cfg_name, cfg_val in vsb[live_key]["configs"].items():
+                if not cfg_val.get("bf16_oom_12gib"):
+                    sp = float(cfg_val["speedup_vs_bf16"])
+                    if sp < 1.0:
+                        raise RuntimeError(
+                            f"v2.0 live tok/s below BF16 parity ({live_key}.{cfg_name}): {sp}x"
+                        )
         for mkey in ("suite_b_native_qwen7b", "suite_b_native_smollm2"):
             mval = vsb[mkey]
             if float(mval["peak_vram_allocated_mib"]) > 12288.0:
@@ -345,11 +363,50 @@ def verify_empirical_results() -> dict[str, Any]:
             "lut_65536_mismatches": 0,
             "nv_e8_100k_mismatches": 0,
             "e2e_max_abs_err": max_e2e,
+            "fast_path_fp32_d128_err": fp_par.get("d128_g7_nve8_bias_fp32_max_abs_err"),
+            "fast_path_fp32_d64_err": fp_par.get("d64_g1_nve8_bias_fp32_max_abs_err"),
             "cold_l2_qwen7b_b8_s8k_nve8_bias1_x": nve8_x,
             "promoted_codec": gate["promoted_codec_name"],
             "qwen7b_peak_vram_mib": vsb["suite_b_native_qwen7b"]["peak_vram_allocated_mib"],
             "smollm2_peak_vram_mib": vsb["suite_b_native_smollm2"]["peak_vram_allocated_mib"],
         }
+
+    # v2.0 Cross-Architecture Centered-Baseline Ablation Gate
+    vcba_path = REPO_ROOT / "results" / "v2_centered_baseline_ablation.json"
+    if vcba_path.exists():
+        vcba = json.loads(vcba_path.read_text(encoding="utf-8"))
+        par = vcba["gpu_nve8_ue5m3_parity"]
+        if float(par["d128_max_abs_err"]) > 1e-5 or float(par["d64_max_abs_err"]) > 1e-5:
+            raise RuntimeError(f"v2.0 centered-ablation GPU codec parity failed: {par}")
+        cba_summary: dict[str, Any] = {
+            "gpu_nve8_ue5m3_d128_err": par["d128_max_abs_err"],
+            "gpu_nve8_ue5m3_d64_err": par["d64_max_abs_err"],
+        }
+        for mkey in ("smollm2_1p7b", "qwen25_7b_instruct"):
+            mv = vcba[mkey]
+            if int(mv["decontamination_overlaps"]) != 0:
+                raise RuntimeError(f"v2.0 centered ablation {mkey} decontam != 0")
+            if not mv.get("vram_cap_12gib_pass") or float(mv["peak_vram_allocated_mib"]) > 12288.0:
+                raise RuntimeError(
+                    f"v2.0 centered ablation {mkey} VRAM > 12 GiB: {mv['peak_vram_allocated_mib']}"
+                )
+            wt2 = mv["wikitext2_sink0"]
+            for split_k in ("ctx_512", "ctx_2048", "ctx_4096", "ctx_8192", "holdout_val_2048"):
+                ez_ppl = float(wt2["EZ_v2_native_sm89"][split_k])
+                tq_ppl = float(wt2["TurboQuant_k2v2_centered"][split_k])
+                e8_ppl = float(wt2["E8_KV_k2v2_centered"][split_k])
+                if not (ez_ppl < tq_ppl and ez_ppl < e8_ppl):
+                    raise RuntimeError(
+                        f"v2.0 centered ablation {mkey} WT2 {split_k} dominance failed: "
+                        f"EZ={ez_ppl}, TQ={tq_ppl}, E8={e8_ppl}"
+                    )
+            cba_summary[mkey] = {
+                "peak_vram_mib": mv["peak_vram_allocated_mib"],
+                "wt2_8k_ez": wt2["EZ_v2_native_sm89"]["ctx_8192"],
+                "wt2_8k_tq_centered": wt2["TurboQuant_k2v2_centered"]["ctx_8192"],
+                "wt2_8k_e8_centered": wt2["E8_KV_k2v2_centered"]["ctx_8192"],
+            }
+        out["v2_centered_baseline_ablation"] = cba_summary
 
     return out
 

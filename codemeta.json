@@ -2,15 +2,15 @@
   "@context": "https://w3id.org/codemeta/3.0",
   "@type": "SoftwareSourceCode",
   "name": "EZ-Lattice",
-  "description": "Anisotropic SVD + metadata-exact Extended-Zador (EZ) bin-packed mixed-lattice quantization combining top-r scalar/FP8 outlier protection, algebraic zero-codebook E8/BW16/NR16/Golay/Leech-24 lattice bands, offline-fused orthogonal rotations (zero-online-FLOP W_V/W_O Value folding), adaptive OOD tail-energy guards, covering-bound progressive Split-Slab C++20 AVX-512+GFNI+VBMI and zero-header sm_89 CUDA NVRTC kernels, pure Init-only Lean 4.37.0 formal proofs, and Z3/SymPy analytic certificates.",
-  "version": "1.0.0",
-  "datePublished": "2026-12-15",
+  "description": "Anisotropic SVD + metadata-exact Extended-Zador (EZ) bin-packed mixed-lattice quantization combining top-r scalar/INT4 outlier protection, algebraic zero-codebook E8/BW16/NR16/Golay/Leech-24 lattice bands, zero-weight-mutation on-chip FWHT + bijective NV-E8 + UE5M3 LLM Values paired with exact R_m*mu_k-separated whole-pair RoPE Keys (64.0 B = 8.00x), adaptive Pythagorean OOD tail-energy guards, covering-bound progressive Split-Slab C++20 AVX-512+GFNI+VBMI and 16 zero-spill zero-header sm_89 CUDA NVRTC kernels with pre-bound zero-copy host launchers, 43 pure Init-only Lean 4.37.0 formal proofs (+16 failing negative controls), and Z3/SymPy analytic certificates.",
+  "version": "2.0.0",
+  "datePublished": "2026-12-17",
   "license": [
     "https://spdx.org/licenses/MIT",
     "https://spdx.org/licenses/CC0-1.0",
     "https://spdx.org/licenses/CC-BY-4.0"
   ],
-  "identifier": "https://doi.org/10.5281/zenodo.25270858",
+  "identifier": "https://doi.org/10.5281/zenodo.25270857",
   "codeRepository": "https://github.com/inSeas0n/ez-lattice",
   "url": "https://github.com/inSeas0n/ez-lattice",
   "author": [
