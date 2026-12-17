@@ -27,3 +27,5 @@ paper/*.bbl
 paper/*.blg
 data/
 .agents/
+.lake/
+proofs/lean/.lake/

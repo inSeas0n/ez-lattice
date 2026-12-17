@@ -1,0 +1,360 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathlib-initiative/formalization.yaml/main/schema/v0.4.schema.json
+version: "v0.4"
+
+project:
+  name: "EZ-Lattice v2.0.0: Anisotropic Spectral Decomposition, Metadata-Exact Mixed-Lattice Bin-Packing & Native sm_89 Paged KV Compression"
+  description: >-
+    Pure Init-only Lean 4 (v4.37.0, 0 Mathlib) formalization proving all four core theorem
+    families (T1-T4; 28 curated headline theorems in proofs/lean/Challenge.lean, 43 audited
+    theorems and 79 total positive theorems across 4 untouched proof modules plus EzLattice.lean
+    and Challenge.lean): metadata-exact Extended-Zador (EZ) Lagrangian lower bounds, anti-free-
+    metadata budget tightening, Schur-Horn / Chebyshev and AM-GM strict anisotropy dominance over
+    isotropic rotation, lower convex hull time-sharing, and 2nd-order KKT bin-packing regret
+    ceilings (T1); composite-band unbiased inner-product estimation, orthogonal Pythagorean
+    variance additivity, progressive band UCB pruning soundness, L-stage Bonferroni union control,
+    multi-vector SiftMax MaxSim upper bounds, zero-false-negative CapCover membership soundness,
+    and Spherical-Wilson Euclidean l2 <= l1 tightness (T2); offline-fused block-diagonal
+    orthogonal inner-product invariance, zero-matvec Pythagorean tail-energy identity, zero-FLOP
+    W_V/W_O Value folding, top-r deterministic L1 error bounds, adaptive OOD tail-energy logit
+    ceilings, pre-RoPE centering orthogonal invariance, and exact Split-K online-softmax weighted
+    merge (T3); and v2.0 algebraic KV-cache invariance covering invertible GQA metric folding,
+    Tikhonov zero-blowup multi-head residual ceilings, shift-covariant bijective NV-E8 coset
+    roundtrip, 2-stage residual Pythagorean contraction, collision-free paged token addressing,
+    whole-pair RoPE tail-norm invariance, exact R_m*mu_k bias separation, and zero-weight-mutation
+    on-chip FWHT Value invariance (T4). Restated and axiom-pinned in proofs/lean/Challenge.lean
+    (28 audited theorems strictly <= {propext, Classical.choice, Quot.sound} with 1 zero-axiom and
+    4 propext-only, 0 sorryAx, 0 native_decide), independently replayed end-to-end across 5 kernels
+    (Lean 4.37.0, leanchecker-paranoid, nanoda_bin, con-leche, con-ron) and paired with 16 failing
+    negative controls (proofs/lean/neg/).
+  authors:
+    - "Jordan D. Endres"
+  responsible_maintainers:
+    - "Jordan D. Endres"
+  license: "MIT AND CC0-1.0"
+
+classification:
+  arxiv:
+    - "cs.LG"
+    - "cs.IT"
+    - "cs.IR"
+    - "cs.LO"
+  msc2020:
+    - "94A29"
+    - "68V15"
+    - "68P20"
+    - "11H31"
+
+sources:
+  - title: "EZ-Lattice v2.0.0: Anisotropic Spectral Decomposition, Metadata-Exact Mixed-Lattice Bin-Packing & Native sm_89 Paged KV Compression"
+    authors:
+      - "Jordan D. Endres"
+    id: "https://doi.org/10.5281/zenodo.25270857"
+    type: "article"
+    location: "Section 3 (Pillar I: Theorems 1-4 / T1-T4 and Table 1 Complete Formal Verification Inventory)"
+    relationship: "formalizes"
+    license: "CC-BY-4.0"
+    author_endorsement: "participated"
+    note: "Version v2.0.0; Concept DOI: https://doi.org/10.5281/zenodo.25270857 (prior v1.0.0 archival DOI: https://doi.org/10.5281/zenodo.25270858); manuscript source at paper/ez_lattice_frontier.tex."
+
+related_formalizations:
+  - id: "https://github.com/pmhayden/passive-quantum-memory"
+    relationship: "other"
+    note: >-
+      Structural alignment with Patrick Hayden's Palomar minimal-import Challenge.lean,
+      formalization.yaml (v0.4), and comparator.json verification convention (arXiv:2611.21749);
+      mathematically independent anisotropic lattice quantization and LLM KV-cache formalization
+      using Pure-Init Lean 4.37.0 with zero Mathlib.
+
+automation:
+  methods:
+    - method: "agent"
+      models:
+        - "Gemini 4 Neon xHigh"
+      framework: "Antigravity"
+      tool_setup: "Pure-Init Lean 4.37.0 Lake build, #guard_msgs exact axiom pinning, 16/16 negative controls, and agy-verify 5-kernel replay"
+      cost:
+        hardware: "CPU-only Lean 4.37.0 verification (0 B GPU)"
+  notes: >-
+    Research direction, proof architecture, and verification gates were directed and reviewed by
+    Jordan D. Endres with AI assistance from Gemini 4 Neon xHigh; all Lean 4.37.0 theorems,
+    negative controls, and independent external kernel replays (leanchecker-paranoid, nanoda_bin,
+    con-leche, con-ron) were independently machine-checked. Independent research by Jordan D.
+    Endres; not affiliated with, endorsed by, sponsored by, or officially connected to Google LLC,
+    Google DeepMind, Alphabet Inc., or Springer Nature / Nature Portfolio.
+
+status:
+  scope: >-
+    Covers 6 positive Pure-Init Lean 4.37.0 files in proofs/lean/ (4 untouched core proof modules:
+    EZLatticeAllocation.lean, CompositeBandBounds.lean, FusedBasisSafety.lean,
+    MetricValueFolding.lean; plus EzLattice.lean umbrella and Challenge.lean; 43 audited theorems
+    and 79 total positive theorems, 0 sorry, 0 Mathlib) and 16 failing negative controls
+    (proofs/lean/neg/). The minimal-import proofs/lean/Challenge.lean audits 28 curated headline
+    theorems across T1-T4 (1 zero-axiom, 4 propext-only, 23 in {propext, Classical.choice,
+    Quot.sound}; 0 sorryAx, 0 native_decide).
+  sorry_count: 0
+  sorry_in_definitions: 0
+  axioms:
+    - "propext"
+    - "Classical.choice"
+    - "Quot.sound"
+  lean_toolchain: "leanprover/lean4:v4.37.0"
+  challenge_file: "proofs/lean/Challenge.lean"
+  verification_command: "cd proofs/lean && lake build && lake env lean -D warningAsError=true -D warn.sorry=true Challenge.lean && agy-verify publish-audit --repo ez-lattice --paranoid --palomar-ready --pretty"
+  main_results:
+    - declaration: "EZLattice.Allocation.ez_lower_bound_sound"
+      file: "proofs/lean/EZLatticeAllocation.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+        - "Classical.choice"
+        - "Quot.sound"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.Allocation.ez_metadata_strictly_tightens_budget"
+      file: "proofs/lean/EZLatticeAllocation.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+        - "Classical.choice"
+        - "Quot.sound"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.Allocation.schur_horn_svd_dominates_isotropic"
+      file: "proofs/lean/EZLatticeAllocation.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+        - "Classical.choice"
+        - "Quot.sound"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.Allocation.am_gm_zador_strict_anisotropy"
+      file: "proofs/lean/EZLatticeAllocation.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+        - "Classical.choice"
+        - "Quot.sound"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.Allocation.lower_convex_hull_timeshare"
+      file: "proofs/lean/EZLatticeAllocation.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+        - "Classical.choice"
+        - "Quot.sound"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.Allocation.bin_packing_regret_uniform_cap"
+      file: "proofs/lean/EZLatticeAllocation.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+        - "Classical.choice"
+        - "Quot.sound"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.Bounds.composite_band_ip_unbiased"
+      file: "proofs/lean/CompositeBandBounds.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+        - "Classical.choice"
+        - "Quot.sound"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.Bounds.orthogonal_band_variance_additive"
+      file: "proofs/lean/CompositeBandBounds.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+        - "Classical.choice"
+        - "Quot.sound"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.Bounds.progressive_band_ucb_sound"
+      file: "proofs/lean/CompositeBandBounds.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+        - "Classical.choice"
+        - "Quot.sound"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.Bounds.bonferroni_band_union_bound"
+      file: "proofs/lean/CompositeBandBounds.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+        - "Classical.choice"
+        - "Quot.sound"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.Bounds.siftmax_maxsim_ub_sound"
+      file: "proofs/lean/CompositeBandBounds.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+        - "Classical.choice"
+        - "Quot.sound"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.Bounds.capcover_zero_fn_sound"
+      file: "proofs/lean/CompositeBandBounds.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+        - "Classical.choice"
+        - "Quot.sound"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.Bounds.composite_band_l2_le_l1_sq"
+      file: "proofs/lean/CompositeBandBounds.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+        - "Classical.choice"
+        - "Quot.sound"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.Safety.fused_orth_inner_product_invariant"
+      file: "proofs/lean/FusedBasisSafety.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+        - "Classical.choice"
+        - "Quot.sound"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.Safety.pythagorean_tail_energy_exact"
+      file: "proofs/lean/FusedBasisSafety.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+        - "Classical.choice"
+        - "Quot.sound"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.Safety.value_wo_wv_fold_exact"
+      file: "proofs/lean/FusedBasisSafety.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.Safety.top_r_l1_deterministic_bound"
+      file: "proofs/lean/FusedBasisSafety.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+        - "Classical.choice"
+        - "Quot.sound"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.Safety.top_r_and_ood_tail_logit_bound"
+      file: "proofs/lean/FusedBasisSafety.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+        - "Classical.choice"
+        - "Quot.sound"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.Safety.rope_orth_preserves_centered_dot"
+      file: "proofs/lean/FusedBasisSafety.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+        - "Classical.choice"
+        - "Quot.sound"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.Safety.splitk_weighted_merge_exact"
+      file: "proofs/lean/FusedBasisSafety.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.MetricFolding.gqa_invertible_fold_group_exact"
+      file: "proofs/lean/MetricValueFolding.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.MetricFolding.tikhonov_multi_head_sum_bound"
+      file: "proofs/lean/MetricValueFolding.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+        - "Classical.choice"
+        - "Quot.sound"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.MetricFolding.shifted_voronoi_coset_roundtrip_exact"
+      file: "proofs/lean/MetricValueFolding.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+        - "Classical.choice"
+        - "Quot.sound"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.MetricFolding.residual_two_stage_pythagorean_contraction"
+      file: "proofs/lean/MetricValueFolding.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+        - "Classical.choice"
+        - "Quot.sound"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.MetricFolding.paged_token_address_bijection"
+      file: "proofs/lean/MetricValueFolding.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.MetricFolding.rope_whole_pair_tail_norm_invariant"
+      file: "proofs/lean/MetricValueFolding.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+        - "Classical.choice"
+        - "Quot.sound"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.MetricFolding.rope_mean_separation_pair_exact"
+      file: "proofs/lean/MetricValueFolding.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+        - "Classical.choice"
+        - "Quot.sound"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.MetricFolding.fused_fwht_value_invariance"
+      file: "proofs/lean/MetricValueFolding.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+
+fidelity:
+  divergences: >-
+    All 28 audited headline theorems in proofs/lean/Challenge.lean are 100% Pure-Init Lean 4.37.0
+    (0 Mathlib, 0 Std, 0 sorryAx, 0 native_decide, 0 grind), with 1 zero-axiom theorem
+    (fused_fwht_value_invariance), 4 propext-only theorems, and 23 theorems depending on {propext,
+    Classical.choice, Quot.sound} via standard Init tactics (omega, simp) in the untouched
+    published v2.0.0 proof modules. Real-analytic convexity of phi(R) = (1 + c*exp(aR))^{-1},
+    unimodular det(B_{E_8}) = 1, 4^8 = 65,536 NV-E8 cosets, exact G(E_8) = 929/12960, and Z3
+    QF_NRA UNSAT/SAT certificates (11/11) live separately in proofs/symbolic/verify_ez_analytic.py,
+    while C++20 3-ISA parity, zero-header sm_89 CUDA NVRTC telemetry, and sealed blind-holdout
+    Suite A / Suite B empirical benchmarks in results/ are separately SHA-256 pinned and not
+    claimed as Lean theorems.
+
+review:
+  status: "author-verified"
+  notes: >-
+    Verified end-to-end via Pure-Init Lean 4.37.0 Lake build (25 jobs, 0 sorry), strict
+    proofs/lean/Challenge.lean #guard_msgs exact axiom pinning (28/28 theorems <= {propext,
+    Classical.choice, Quot.sound}), isolated out-of-repo T2-HN1 custom-axiom pollution rejection
+    test, 16/16 failing negative controls (proofs/lean/neg/), read-only master verification suite
+    (scripts/verify_all.py, 0 B GPU), CPU-only pytest suite, and agy-verify publish-audit
+    --paranoid --palomar-ready --check-ux --check-git-hygiene passing all 5 kernels
+    (lean-kernel-challenge, leanchecker-paranoid, nanoda_bin, con-leche, con-ron).
+
+alignment:
+  namespace: "EZLattice"
+  statements:
+    - source: "Paper Theorem 1 / T1 (Metadata-Exact EZ Allocation, Schur-Horn Dominance & Bin-Packing Regret)"
+      lean: "EZLattice.Allocation.{ez_lower_bound_sound,ez_metadata_strictly_tightens_budget,schur_horn_svd_dominates_isotropic,am_gm_zador_strict_anisotropy,lower_convex_hull_timeshare,bin_packing_regret_uniform_cap}"
+      file: "proofs/lean/EZLatticeAllocation.lean"
+      status: "Proved"
+    - source: "Paper Theorem 2 / T2 (Composite-Band Unbiasedness, Progressive Pruning, SiftMax & Zero-FN CapCover)"
+      lean: "EZLattice.Bounds.{composite_band_ip_unbiased,orthogonal_band_variance_additive,progressive_band_ucb_sound,bonferroni_band_union_bound,siftmax_maxsim_ub_sound,capcover_zero_fn_sound,composite_band_l2_le_l1_sq}"
+      file: "proofs/lean/CompositeBandBounds.lean"
+      status: "Proved"
+    - source: "Paper Theorem 3 / T3 (Offline Basis Folding, Pythagorean Tail Energy & Deterministic OOD Logit Ceiling)"
+      lean: "EZLattice.Safety.{fused_orth_inner_product_invariant,pythagorean_tail_energy_exact,value_wo_wv_fold_exact,top_r_l1_deterministic_bound,top_r_and_ood_tail_logit_bound,rope_orth_preserves_centered_dot,splitk_weighted_merge_exact}"
+      file: "proofs/lean/FusedBasisSafety.lean"
+      status: "Proved"
+    - source: "Paper Theorem 4 / T4 (v2.0 GQA Metric Folding, Bijective NV-E8, Whole-Pair RoPE R_m*mu_k & On-Chip FWHT)"
+      lean: "EZLattice.MetricFolding.{gqa_invertible_fold_group_exact,tikhonov_multi_head_sum_bound,shifted_voronoi_coset_roundtrip_exact,residual_two_stage_pythagorean_contraction,paged_token_address_bijection,rope_whole_pair_tail_norm_invariant,rope_mean_separation_pair_exact,fused_fwht_value_invariance}"
+      file: "proofs/lean/MetricValueFolding.lean"
+      status: "Proved"

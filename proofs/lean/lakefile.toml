@@ -1,0 +1,21 @@
+name = "ez_lattice"
+version = "0.1.0"
+defaultTargets = ["EZLatticeAllocation", "CompositeBandBounds", "FusedBasisSafety", "MetricValueFolding", "EzLattice", "Challenge"]
+
+[[lean_lib]]
+name = "EZLatticeAllocation"
+
+[[lean_lib]]
+name = "CompositeBandBounds"
+
+[[lean_lib]]
+name = "FusedBasisSafety"
+
+[[lean_lib]]
+name = "MetricValueFolding"
+
+[[lean_lib]]
+name = "EzLattice"
+
+[[lean_lib]]
+name = "Challenge"

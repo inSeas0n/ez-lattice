@@ -46,3 +46,10 @@ jobs:
           OPENBLAS_NUM_THREADS: "1"
           MKL_NUM_THREADS: "1"
         run: uv run --no-sync python scripts/verify_all.py --check-clean-git
+      - name: Verify Lean 4.37.0 Lake package and Palomar Challenge.lean
+        env:
+          ELAN_NO_UPDATE: "1"
+        run: |
+          cd proofs/lean
+          lake build
+          lake env lean -D warningAsError=true -D warn.sorry=true Challenge.lean
