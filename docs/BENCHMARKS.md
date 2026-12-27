@@ -1,4 +1,4 @@
-# EZ-Lattice (`v2.0.0`) Empirical Benchmarks & Honest Regime Boundaries
+# EZ-Lattice (`v2.1.0`) Empirical Benchmarks & Honest Regime Boundaries
 
 All measurements below are backed directly by tracked JSON artifacts in [`results/`](../results/) and audited against sealed blind holdout manifests (`results/holdout_manifests/INDEX.json`) by `scripts/verify_all.py`. Hardware: AMD Ryzen 7 9800X3D (AVX-512+GFNI+VBMI, cold-L3) and NVIDIA RTX 4070 Ti SUPER (`sm_89`, peak VRAM strictly `<= 11.44 GiB < 12 GiB` cap).
 
@@ -128,7 +128,17 @@ Granting both `TurboQuant_k2v2` and `E8-KV` exact closed-form `R_m·μ_k` separa
 - **Statistical Parity on Reasoning + 10/10 PPL Dominance:** Exact paired McNemar / 5,000-draw bootstrap 95% CIs confirm statistical parity on `n=128/200` downstream tasks once baselines receive `R_m·μ_k` (`Qwen-7B` GSM8K: `+0.78 pp` vs. TQ `p=1.00`, `-3.12 pp` vs. E8 `p=0.678`; `Qwen-7B` ARC-200: `+1.0 pp` vs. TQ `p=0.832`, `+2.0 pp` vs. E8 `p=0.557`; `SmolLM2` ARC-200: `+4.0 pp` vs. TQ `p=0.389`, `+0.5 pp` vs. E8 `p=1.00`), while `EZ-v2.0` strictly dominates both centered baselines on **10/10** WikiText-2 `sink=0` splits using `2.0–4.0 B` *less* KV memory on `D=128` (`-0.431` to `-0.746` PPL at 8K on `Qwen-7B`; `-3.710` to `-5.760` PPL at 8K on `SmolLM2`).
 - **Long-Context RULER & Native Theorem T3b:** On `Qwen-7B` (`sink=0`, 4K–32K), `EZ-v2.0` reaches **`100%` NIAH (`12/12`)**, **`93.8%` RULER-4Needle (`15/16`)**, **`100%` RULER-4Hop-VT (`4/4`)**, `0.9732` refusal cosine, and **`0/256` native `sm_89` T3b violations** (`118.5×` spike cut on `Qwen-7B`, `170.6×` on `SmolLM2`).
 
-## 6. Honest Regime Boundaries (Where EZ-Lattice Does Not Beat Isotropic or Learned PQ)
+## 6. `v2.1.0` Live `sm_89` 4-Language `.ezkv` v1 Interoperability Scorecard
+
+Authoritative artifact: [`results/v2_1_ezkv_sm89_scorecard.json`](../results/v2_1_ezkv_sm89_scorecard.json) (audited by `scripts/verify_all.py`, `mode = "sm89_live"`, `Ollama size_vram = 0`, `0 B` driver-JIT local spills across all kernels, `0.0` fast-vs-slow launcher parity error, `P_EZ_K` orthogonality error `1.79e-7`).
+
+| `.ezkv` v1 Target (Profile 1, `64 B = 8.00×`) | Geometry (`L / Hkv / Hq / D`) | Entry Stride | SHA-256 Prefix | Spills | Launcher Err | CPU FP32 Max Err | Quant Append | GQA Decode (`S=512`) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`qwen3_0p6b.ezkv`** *(bit-exact SphereLUT)* | `28 / 8 / 32 / 128` | `581 B` | `69b8693c47ed1910` | `0 B` | `0.0` | `3.17e-6` | `41.98 us` | `25.55 us` (`10.26 GB/s`) |
+| **`qwen25_7b.ezkv`** | `28 / 4 / 28 / 128` | `581 B` | `1c63ea1e75af3930` | `0 B` | `0.0` | `6.56e-6` | `40.72 us` | `25.54 us` (`5.13 GB/s`) |
+| **`qwen3_14b.ezkv`** | `40 / 8 / 32 / 128` | `581 B` | `a18843f96b7da46f` | `0 B` | `0.0` | `9.00e-7` | `52.19 us` | `23.55 us` (`11.13 GB/s`) |
+
+## 7. Honest Regime Boundaries (Where EZ-Lattice Does Not Beat Isotropic or Learned PQ)
 
 1. **Isotropic Null Regime (`N(0, I)`):** Spectral splitting provides zero theoretical advantage; Ledoit-Wolf shrinkage (`α_LW = 1.0000`) plus CV collapses cleanly to a uniform lattice (`<= 0.0047 dB` drift).
 2. **Honest Kill of `W_O`-Metric Value Splitting & Page-16 Shared Scales (`v2_phase0_value_shootout.json`):** Splitting flat Value channels regresses `W_O`-SQNR by `-1.00 dB` (`10.43 -> 9.43 dB`) and Page-16 shared scales fail under token-norm spikes (`SmolLM2` WT2-8K `10.32 -> 61.88`); uniform on-chip FWHT + bijective `NV-E8` + per-token `UE5M3` wins across all 3 models with zero weight mutation.

@@ -1,6 +1,6 @@
-# EZ-Lattice (`v2.0.0`) Architecture & Formal Proof Index
+# EZ-Lattice (`v2.1.0`) Architecture & Formal Proof Index
 
-This document details the offline spectral calibration pipeline, metadata-exact Extended-Zador (EZ) mixed-lattice bin-packing solver, v2.0 Honest-Kill Value architecture and whole-pair RoPE `R_m·μ_k` separation, bare-metal C++20 `AVX-512+GFNI+VBMI` and 16 zero-spill zero-header CUDA `sm_89` kernels + pre-bound host launchers, LLM KV alignment/OOD guard, and Pillar I 43-theorem Lean 4.37.0 + Z3/SymPy proof tower.
+This document details the offline spectral calibration pipeline, metadata-exact Extended-Zador (EZ) mixed-lattice bin-packing solver, v2.0 Honest-Kill Value architecture and whole-pair RoPE `R_m·μ_k` separation, **v2.1.0 4-language bit-exact `.ezkv` v1 binary container interoperability**, bare-metal C++20 `AVX-512+GFNI+VBMI` and 16 zero-spill zero-header CUDA `sm_89` kernels + pre-bound host launchers, LLM KV alignment/OOD guard, and Pillar I 46-theorem Lean 4.37.0 + Z3/SymPy proof tower.
 
 ## 1. Unified Physical Insight
 
@@ -50,9 +50,18 @@ Online Execution (0 B Learned Codebook RAM):
 - **Top-`r` Outlier Protection:** Preserves top principal Key modes (including safety/refusal subspace directions) at high scalar precision while compressing mid-rank bands with `NV-E8`/`E8Q`.
 - **Zero-Matvec Pythagorean OOD Tail Guard:** Computes exact dropped-tail energy via `‖z_tail‖₂² = ‖x‖₂² - ‖P_EZ x‖₂²` without storing or multiplying by `U_tail`. Whenever `‖z_tail‖₂² > τ_OOD`, the token triggers a bounded INT8 tail fallback, enforcing Theorem T3b (`0 / 256` ceiling violations on orthogonal spike stress tests; `118.5×`–`183.2×` lower max logit error on `Qwen2.5-7B-Instruct` and `170.6×` on `SmolLM2-1.7B`).
 
-## 5. Pillar I Formal Proof Tower (43 Lean 4.37.0 Theorems + 16 Neg Controls + Z3/SymPy)
+## 5. `v2.1.0` 4-Language Bit-Exact `.ezkv` v1 Interoperability Standard
 
-All positive Lean files compile with `lean -D warningAsError=true -D warn.sorry=true`, **0 Mathlib imports**, **0 `sorryAx`**, **0 `native_decide`**, and **0 `grind`**, audited via `#print axioms` inside `scripts/verify_all.py`.
+EZ-Lattice `v2.1.0` locks a single fail-closed little-endian `.ezkv` v1 wire contract (`64 B` header `EZKV1\0\0\0` + tensor-major `[L, Hkv]` payload of `mu_k_pre`, bijective `perm_pairs`, `top_pair_count`, `ood_cap_scale` with stride `4D + D/2 + 5` bytes + trailing `32 B` `SHA-256(header || payload)`) verified bit-identically across all four implementation languages:
+
+- **Python (`src/ez_lattice/ezkv_codec.py`, `src/ez_lattice/kv_v2.py`):** Fail-closed parser/serializer (`EzKvHeader`, `EzKvArtifact`, `from_ezkv`, `to_ezkv`, `verify_ezkv_roundtrip`) bit-compatible with `SphereLUT` (`qwen3_0p6b.ezkv`, `130,240 B`, `sha256_prefix = 69b8693c47ed1910`).
+- **Header-Only C++20 (`include/ez_lattice/ezkv_v1.hpp`):** Zero external dependencies (self-contained RFC 6234 SHA-256, checked overflow-safe bounds, whole-pair RoPE coordinate expansion `(r, r + p)`, Profile 1 `64 B` / Profile 2 `96 B` budget helpers), MSVC `/W4` and `-Wall -Wextra -Wpedantic` clean, cross-tested against Python in `tests/test_ezkv_cpp_parity.py` and across `cpp_scalar`, `cpp_avx2`, and `cpp_avx512`.
+- **CUDA `sm_89` NVRTC Bridge (`src/ez_lattice/nvrtc_kv_v2.py`):** `ezkv_to_kv_v2_schedule_spec` and `pack_ezkv_device_buffers` drive the live zero-spill paged `sm_89` kernels with `0.0` fast-vs-slow launcher error and `<= 6.56e-6` CPU FP32 reference error across `Qwen3-0.6B`, `Qwen2.5-7B`, and `Qwen3-14B`.
+- **Pure-`Init` Lean 4.37.0 (`proofs/lean/EzKvInterop.lean`):** Proves `T5a` (`ezkv_band_budget_exact`), `T5b` (`ezkv_header_alignment_sound`), and `T5c` (`ezkv_non_vacuity_witness`), audited alongside `neg_ezkv_misaligned_head_dim.lean` (`rc=1`) and replayed across all 5 Palomar kernels.
+
+## 6. Pillar I Formal Proof Tower (46 Audited Lean 4.37.0 Theorems + 17 Neg Controls + Z3/SymPy)
+
+All positive Lean files compile with `lean -D warningAsError=true -D warn.sorry=true`, **0 Mathlib imports**, **0 `sorryAx`**, **0 `native_decide`**, and **0 `grind`**, audited via `#print axioms` inside `scripts/verify_all.py` and replayed across 5 independent kernels (`Lean 4.37.0`, `leanchecker-paranoid`, `nanoda_bin`, `con-leche`, `con-ron`).
 
 | Artifact | Scope & Key Theorems | Audited Count |
 | :--- | :--- | :--- |
@@ -60,5 +69,6 @@ All positive Lean files compile with `lean -D warningAsError=true -D warn.sorry=
 | [`proofs/lean/CompositeBandBounds.lean`](../proofs/lean/CompositeBandBounds.lean) | Composite-band deterministic Cauchy-Schwarz UCB, Euclidean `l2 <= l1` tightness, Split-Slab two-stage pruning soundness, SiftMax MaxSim upper bound, CapCover zero-FNR | **12 theorems** |
 | [`proofs/lean/FusedBasisSafety.lean`](../proofs/lean/FusedBasisSafety.lean) | Offline `W_V`/`W_O` orthogonal folding exactness, Pre-RoPE orthogonal centering invariance, Pythagorean zero-matvec tail energy, Theorem T3b OOD logit ceiling, Split-K online-softmax weighted merge exactness | **10 theorems** |
 | [`proofs/lean/MetricValueFolding.lean`](../proofs/lean/MetricValueFolding.lean) | Tikhonov-damped GQA metric folding & zero-blowup ceiling, shift-covariant bijective `NV-E8` coset roundtrip, 2-stage residual contraction, paged scale floor & token address bijection, whole-pair RoPE norm/tail invariance & `R_m·μ_k` separation, on-chip FWHT Value invariance | **14 theorems** |
-| [`proofs/lean/neg/`](../proofs/lean/neg/) | 16 adversarial negative controls (9 v1 core + 7 v2 algebraic KV controls: `neg_mismatched_gqa_fold`, `neg_negative_tikhonov_blowup`, `neg_noncovariant_voronoi_wrap`, `neg_unbilled_page_scale`, `neg_paged_offset_overflow`, `neg_split_rope_pair_drift`, `neg_missing_fwht_inverse`) | **16/16 fail `rc=1`** |
+| [`proofs/lean/EzKvInterop.lean`](../proofs/lean/EzKvInterop.lean) | `.ezkv` v1 Profile 1 (`64 B`) / Profile 2 (`96 B`) exact band budgets (`T5a`), whole-pair `headDim = 2p` alignment & `9p + 5` entry stride (`T5b`), constructive `Qwen3-0.6B` `130,240 B` `ESC-05` non-vacuity witness (`T5c`) | **3 theorems** |
+| [`proofs/lean/neg/`](../proofs/lean/neg/) | 17 adversarial negative controls (9 v1 core + 7 v2 algebraic KV controls + `neg_ezkv_misaligned_head_dim.lean`) | **17/17 fail `rc=1`** |
 | [`proofs/symbolic/verify_ez_analytic.py`](../proofs/symbolic/verify_ez_analytic.py) | 11 Z3 `QF_NRA` UNSAT/SAT + SymPy certificates (EZ convexity, Schur-Horn AM-GM, T3b OOD ceiling, Tikhonov zero-blowup, RoPE pair norm & left-pad shift identity, `det(B_{E_8})=1`, `4^8=65,536` cosets, `G(E₈)=929/12960`, FWHT invariance, metadata-exact lower hulls) | **`all_passed: true`** |

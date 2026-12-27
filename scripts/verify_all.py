@@ -4,11 +4,11 @@
 Audits every formal, empirical, numerical, parity, and hygiene gate WITHOUT mutating
 the repository working tree (`dirty = 0`):
   1. Pure Init-only Lean 4.37.0 positive proofs (0 Mathlib, 0 sorryAx, 0 native_decide, 0 grind)
-  2. >= 16 mandatory failing Lean negative controls (every file MUST exit rc=1)
+  2. >= 17 mandatory failing Lean negative controls (every file MUST exit rc=1)
   3. Z3 QF_NRA + SymPy real-analytic certificates (--no-write)
   4. Zero-#include wall on cuda/ez_lattice_sm89.cu
   5. Sealed blind holdout manifest SHA-256 integrity
-  6. Phase 0, Suite A CPU, Phase 2A CUDA sm_89, and Suite B Qwen2.5-7B-Instruct result gates
+  6. Phase 0, Suite A CPU, Phase 2A CUDA sm_89, Suite B LLM KV, and v2.1 .ezkv sm_89 scorecard gates
   7. SHA256SUMS.txt LF + cryptographic hash audit (when present)
   8. Optional `--check-clean-git` assertion guaranteeing zero working-tree mutation
 """
@@ -50,6 +50,7 @@ def verify_lean_tower() -> dict[str, Any]:
         REPO_ROOT / "proofs" / "lean" / "CompositeBandBounds.lean",
         REPO_ROOT / "proofs" / "lean" / "FusedBasisSafety.lean",
         REPO_ROOT / "proofs" / "lean" / "MetricValueFolding.lean",
+        REPO_ROOT / "proofs" / "lean" / "EzKvInterop.lean",
     ]
     pos_summary: dict[str, Any] = {}
     total_theorems_audited = 0
@@ -100,13 +101,13 @@ def verify_lean_tower() -> dict[str, Any]:
         total_theorems_audited += len(axiom_lines)
         pos_summary[pf.name] = {"rc": 0, "audited_theorems": len(axiom_lines)}
 
-    if total_theorems_audited < 43:
-        raise RuntimeError(f"Expected >= 43 audited Lean theorems, found {total_theorems_audited}")
+    if total_theorems_audited < 46:
+        raise RuntimeError(f"Expected >= 46 audited Lean theorems, found {total_theorems_audited}")
 
     neg_dir = REPO_ROOT / "proofs" / "lean" / "neg"
     neg_files = sorted(neg_dir.glob("*.lean"))
-    if len(neg_files) < 16:
-        raise RuntimeError(f"Expected >= 16 failing negative controls, found {len(neg_files)}")
+    if len(neg_files) < 17:
+        raise RuntimeError(f"Expected >= 17 failing negative controls, found {len(neg_files)}")
     neg_summary: dict[str, int] = {}
     for nf in neg_files:
         proc = subprocess.run(
@@ -415,6 +416,59 @@ def verify_empirical_results() -> dict[str, Any]:
     return out
 
 
+def verify_v21_ezkv_scorecard() -> dict[str, Any]:
+    sc_path = REPO_ROOT / "results" / "v2_1_ezkv_sm89_scorecard.json"
+    if not sc_path.exists():
+        raise FileNotFoundError(f"Missing v2.1 .ezkv sm_89 scorecard: {sc_path}")
+    sc = json.loads(sc_path.read_text(encoding="utf-8"))
+    if sc.get("ok") is not True:
+        raise RuntimeError(f"v2.1 .ezkv scorecard ok != True: {sc.get('ok')}")
+    if sc.get("mode") != "sm89_live":
+        raise RuntimeError(f"v2.1 .ezkv scorecard mode != 'sm89_live': {sc.get('mode')}")
+    ollama = sc.get("ollama", {})
+    if ollama.get("vram_zero") is not True or int(ollama.get("size_vram", -1)) != 0:
+        raise RuntimeError(f"v2.1 .ezkv scorecard Ollama VRAM gate failed: {ollama}")
+
+    targets = sc.get("targets", [])
+    if not isinstance(targets, list) or len(targets) != 3:
+        raise RuntimeError(
+            f"v2.1 .ezkv scorecard expected exactly 3 targets, got {len(targets) if isinstance(targets, list) else type(targets).__name__}"
+        )
+
+    labels: list[str] = []
+    max_cpu_err = 0.0
+    for t in targets:
+        label = str(t.get("label", "<unknown>"))
+        labels.append(label)
+        if t.get("ready_for_sm89") is not True:
+            raise RuntimeError(f"v2.1 target {label} ready_for_sm89 != True")
+        if int(t.get("max_local_spill_bytes", -1)) != 0:
+            raise RuntimeError(
+                f"v2.1 target {label} max_local_spill_bytes != 0: {t.get('max_local_spill_bytes')}"
+            )
+        if float(t.get("launcher_parity_max_abs_err", 1.0)) != 0.0:
+            raise RuntimeError(
+                f"v2.1 target {label} launcher_parity_max_abs_err != 0.0: {t.get('launcher_parity_max_abs_err')}"
+            )
+        cpu_err = float(t.get("cpu_fp32_parity_max_abs_err", 1.0))
+        if cpu_err > 1e-5:
+            raise RuntimeError(f"v2.1 target {label} cpu_fp32_parity_max_abs_err > 1e-5: {cpu_err}")
+        max_cpu_err = max(max_cpu_err, cpu_err)
+        if t.get("output_finite") is not True:
+            raise RuntimeError(f"v2.1 target {label} output_finite != True")
+
+    return {
+        "ok": True,
+        "mode": sc["mode"],
+        "targets_verified": len(targets),
+        "labels": labels,
+        "max_local_spill_bytes": 0,
+        "launcher_parity_max_abs_err": 0.0,
+        "max_cpu_fp32_parity_max_abs_err": max_cpu_err,
+        "ollama_vram_zero": True,
+    }
+
+
 def verify_sha256sums() -> dict[str, Any]:
     sums_path = REPO_ROOT / "SHA256SUMS.txt"
     if not sums_path.exists():
@@ -466,6 +520,7 @@ def main() -> None:
         "cuda_zero_includes": verify_cuda_zero_includes(),
         "holdout_manifests": verify_holdout_manifests(),
         "empirical_results": verify_empirical_results(),
+        "v21_ezkv_sm89_scorecard": verify_v21_ezkv_scorecard(),
         "sha256sums": verify_sha256sums(),
     }
 

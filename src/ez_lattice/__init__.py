@@ -26,7 +26,7 @@ from .nvrtc_kv_v2 import (
     pack_ezkv_device_buffers,
 )
 
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 
 __all__ = [
     "EZKV_HEADER_SIZE",

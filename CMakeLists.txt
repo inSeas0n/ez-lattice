@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(ez_lattice VERSION 1.0.0 LANGUAGES CXX)
+project(ez_lattice VERSION 2.1.0 LANGUAGES CXX)
 
 option(EZ_LATTICE_BUILD_TESTS "Build C++20 unit and cross-ISA parity tests" ON)
 option(EZ_LATTICE_BUILD_PYTHON "Build nanobind Python extension" OFF)
