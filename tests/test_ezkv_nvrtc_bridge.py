@@ -445,7 +445,19 @@ def test_hard_negative_schedule_spec_params_and_coercion() -> None:
         with pytest.raises(ValueError, match="v_apply_fwht"):
             ezkv_to_kv_v2_schedule_spec(art, v_apply_fwht=bad_fwht)
 
-    bad_betas: list[Any] = [0.0, -1.0, float("nan"), float("inf"), True, False, "1.0"]
+    bad_betas: list[Any] = [
+        0.0,
+        -1.0,
+        float("nan"),
+        float("inf"),
+        1e-40,
+        1e-320,
+        1e40,
+        10**400,
+        True,
+        False,
+        "1.0",
+    ]
     for bad_beta in bad_betas:
         with pytest.raises(ValueError, match="beta"):
             ezkv_to_kv_v2_schedule_spec(art, beta=bad_beta)
@@ -594,7 +606,7 @@ def test_hard_negative_launcher_from_ezkv_validation() -> None:
                 upload_fn=lambda a: _FakeTensor(0x7000, a.shape),
             )
 
-    bad_invs: list[Any] = [0.0, -0.1, float("nan"), float("inf"), True]
+    bad_invs: list[Any] = [0.0, -0.1, float("nan"), float("inf"), 1e40, 1e-46, 10**400, True]
     for bad_inv in bad_invs:
         with pytest.raises(ValueError, match="inv_sqrt_d"):
             GqaDecodeLauncherV2.from_ezkv(
@@ -612,6 +624,146 @@ def test_hard_negative_launcher_from_ezkv_validation() -> None:
                 inv_sqrt_d=bad_inv,
                 upload_fn=lambda a: _FakeTensor(0x7000, a.shape),
             )
+
+    # 3D+ and zero-batch page_table shapes MUST fail closed in both factories
+    for bad_shape in ((1, 16, 1), (0, 16), (1, 0), (16,), ()):
+        pt_bad = _FakeTensor(0x4000, shape=bad_shape)
+        with pytest.raises(ValueError, match="page_table"):
+            QuantAppendLauncherV2.from_ezkv(
+                fake_bridge,
+                art,
+                layer_idx=0,
+                e8_cb_f32=e8_cb,
+                page_table=pt_bad,
+                bufs=bufs,
+                upload_fn=lambda a: _FakeTensor(0x7000, a.shape),
+            )
+        with pytest.raises(ValueError, match="page_table"):
+            GqaDecodeLauncherV2.from_ezkv(
+                fake_bridge,
+                art,
+                layer_idx=0,
+                page_table=pt_bad,
+                bufs=bufs,
+                e8_cb_f32=e8_cb,
+                partial_max=_FakeTensor(0x5000, (1, 28, 2)),
+                partial_sum=_FakeTensor(0x5100, (1, 28, 2)),
+                partial_out=_FakeTensor(0x5200, (1, 28, 2, 128)),
+                out_f32=_FakeTensor(0x5300, (1, 28, 128)),
+                n_q_heads=28,
+                upload_fn=lambda a: _FakeTensor(0x7000, a.shape),
+            )
+
+
+def test_hard_negative_rope_pair_splitting_and_profile2_sm89_gate() -> None:
+    """Reject RoPE-pair-splitting dim_perm and gate Profile 2 (v_resid_e8q) on sm_89."""
+    from bench.bench_ezkv_sm89 import run_live_sm89_benchmark, validate_target_dry_run
+
+    # 1. RoPE-pair-splitting permutations in build_p_ez_k_from_dim_perm MUST raise ValueError
+    art_p1 = _make_sample_artifact(
+        profile_id=PROFILE_EZLATTICE2_64B, num_layers=1, num_kv_heads=1, head_dim=128
+    )
+    spec_p1 = ezkv_to_kv_v2_schedule_spec(art_p1)
+
+    split_identity = np.arange(128, dtype=np.int32).reshape(1, 128)
+    with pytest.raises(ValueError, match="RoPE"):
+        build_p_ez_k_from_dim_perm(split_identity, spec_p1)
+
+    # Even slots stay in [0..63], but odd slots swap two partners -> breaks (j, j + 64) pairing
+    valid_perm = pack_ezkv_device_buffers(art_p1, layer_idx=0)["dim_perm"].copy()
+    valid_perm[0, 1], valid_perm[0, 3] = valid_perm[0, 3], valid_perm[0, 1]
+    with pytest.raises(ValueError, match="RoPE"):
+        build_p_ez_k_from_dim_perm(valid_perm, spec_p1)
+
+    # 2. Profile 2 (96 B, v_resid_e8q_blk > 0) works for host spec/packing, but fails closed on sm_89
+    fake_bridge: Any = SimpleNamespace(
+        cuda=SimpleNamespace(cuLaunchKernel=lambda *a: 0),
+        fn_quant_append=ctypes.c_void_p(0x1),
+        fn_reduce_v2=ctypes.c_void_p(0x2),
+        fn_decode_map={(0, 7, 128): ctypes.c_void_p(0x3), (0, 4, 64): ctypes.c_void_p(0x4)},
+        _nv_e8_lut_u32=_FakeTensor(0x9000, (65536,)),
+    )
+    buf_keys = [
+        "k_top_i8",
+        "k_top_sc_f16",
+        "k_top_sc_u8",
+        "k_2b_u16",
+        "k_2b_sc_f16",
+        "k_2b_sc_u8",
+        "k_e8q_u8",
+        "k_e8q_sc_f16",
+        "k_e8q_sc_u8",
+        "k_ood_flag",
+        "k_tail_fb_i8",
+        "k_tail_sc_f16",
+        "v_2b_u16",
+        "v_2b_sc_f16",
+        "v_2b_sc_u8",
+    ]
+    bufs = {k: _FakeTensor(0x3000 + i * 16, (8,)) for i, k in enumerate(buf_keys)}
+    pt = _FakeTensor(0x4000, shape=(1, 16))
+    e8_cb = _FakeTensor(0x4100, shape=(256, 8))
+
+    for hd, n_q in ((128, 28), (64, 16)):
+        art_p2 = _make_sample_artifact(
+            profile_id=PROFILE_EZLATTICE3_96B, num_layers=2, num_kv_heads=4, head_dim=hd
+        )
+        # Host inspection & packing stay supported
+        spec_p2 = ezkv_to_kv_v2_schedule_spec(art_p2)
+        assert spec_p2.v_resid_e8q_blk == hd // 8
+        packed_p2 = pack_ezkv_device_buffers(art_p2, layer_idx=0)
+        assert packed_p2["mu_k_pre"].shape == (4, hd)
+
+        # Device launcher factories MUST fail closed
+        with pytest.raises(ValueError, match="v_resid_e8q_not_yet_in_sm89_kernel"):
+            QuantAppendLauncherV2.from_ezkv(
+                fake_bridge,
+                art_p2,
+                layer_idx=0,
+                e8_cb_f32=e8_cb,
+                page_table=pt,
+                bufs=bufs,
+                upload_fn=lambda a: _FakeTensor(0x7000, a.shape),
+            )
+        with pytest.raises(ValueError, match="v_resid_e8q_not_yet_in_sm89_kernel"):
+            GqaDecodeLauncherV2.from_ezkv(
+                fake_bridge,
+                art_p2,
+                layer_idx=0,
+                page_table=pt,
+                bufs=bufs,
+                e8_cb_f32=e8_cb,
+                partial_max=_FakeTensor(0x5000, (1, n_q, 2)),
+                partial_sum=_FakeTensor(0x5100, (1, n_q, 2)),
+                partial_out=_FakeTensor(0x5200, (1, n_q, 2, hd)),
+                out_f32=_FakeTensor(0x5300, (1, n_q, hd)),
+                n_q_heads=n_q,
+                upload_fn=lambda a: _FakeTensor(0x7000, a.shape),
+            )
+
+        # Dry-run marks Profile 2 ready_for_sm89=False with explicit reason; live runner fails closed
+        dry_row = validate_target_dry_run(
+            f"p2_d{hd}", art_p2, max_seq_len=256, page_size=PAGE_SIZE_V2
+        )
+        assert dry_row["ready_for_sm89"] is False
+        assert dry_row["sm89_unsupported_reason"] == "v_resid_e8q_not_yet_in_sm89_kernel"
+
+        with pytest.raises(ValueError, match="v_resid_e8q_not_yet_in_sm89_kernel"):
+            run_live_sm89_benchmark(
+                [(f"p2_d{hd}", art_p2)],
+                max_seq_len=256,
+                page_size=PAGE_SIZE_V2,
+                seq_len=64,
+                batch_size=1,
+                n_q_heads_override=None,
+                warmup=1,
+                iters=1,
+            )
+
+    # Confirm Profile 1 dry-run reports ready_for_sm89=True without unsupported reason
+    dry_p1 = validate_target_dry_run("p1_d128", art_p1, max_seq_len=256, page_size=PAGE_SIZE_V2)
+    assert dry_p1["ready_for_sm89"] is True
+    assert "sm89_unsupported_reason" not in dry_p1
 
 
 # ---------------------------------------------------------------------------

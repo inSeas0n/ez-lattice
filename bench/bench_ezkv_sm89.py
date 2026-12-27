@@ -160,7 +160,8 @@ def validate_target_dry_run(
     if max_orth_err >= 1e-5:
         raise RuntimeError(f"P_EZ_K orthogonality failed for {label}: err={max_orth_err}")
 
-    return {
+    ready_for_sm89 = spec.v_resid_e8q_blk == 0
+    row: dict[str, Any] = {
         "label": label,
         "profile_id": spec.profile_id,
         "num_layers": artifact.num_layers,
@@ -178,8 +179,11 @@ def validate_target_dry_run(
         "layers_verified": artifact.num_layers,
         "p_ez_k_max_orth_err": round(max_orth_err, 9),
         "sha256_prefix": expected_sha.hex()[:16],
-        "ready_for_sm89": True,
+        "ready_for_sm89": ready_for_sm89,
     }
+    if not ready_for_sm89:
+        row["sm89_unsupported_reason"] = "v_resid_e8q_not_yet_in_sm89_kernel"
+    return row
 
 
 def run_live_sm89_benchmark(
@@ -194,6 +198,19 @@ def run_live_sm89_benchmark(
     iters: int,
 ) -> list[dict[str, Any]]:
     """Run live sm_89 append + Split-K GQA decode parity & latency benchmark."""
+    # Pre-validate schedules at 0 B GPU so unsupported profiles fail closed before CUDA init.
+    for label, artifact in targets:
+        pre_spec = ezkv_to_kv_v2_schedule_spec(
+            artifact, max_seq_len=max_seq_len, page_size=page_size
+        )
+        if pre_spec.v_resid_e8q_blk > 0:
+            raise ValueError(
+                f"Target {label!r} uses profile_id={pre_spec.profile_id} "
+                f"(v_resid_e8q_blk={pre_spec.v_resid_e8q_blk}): v_resid_e8q_not_yet_in_sm89_kernel"
+            )
+        if seq_len > max_seq_len:
+            raise ValueError(f"seq_len={seq_len} exceeds max_seq_len={max_seq_len}")
+
     import torch
 
     from ez_lattice.lattices import get_e8_spherical_256
@@ -219,8 +236,11 @@ def run_live_sm89_benchmark(
             spec = ezkv_to_kv_v2_schedule_spec(
                 artifact, max_seq_len=max_seq_len, page_size=page_size
             )
-            if seq_len > max_seq_len:
-                raise ValueError(f"seq_len={seq_len} exceeds max_seq_len={max_seq_len}")
+            if spec.v_resid_e8q_blk > 0:
+                raise ValueError(
+                    f"Target {label!r} uses profile_id={spec.profile_id} "
+                    f"(v_resid_e8q_blk={spec.v_resid_e8q_blk}): v_resid_e8q_not_yet_in_sm89_kernel"
+                )
             hd = spec.head_dim
             n_kv = artifact.num_kv_heads
             n_q = _select_gqa_q_heads(n_kv, hd, n_q_heads_override)

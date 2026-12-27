@@ -66,15 +66,53 @@ def _require_strict_int(
     return ival
 
 
-def _require_positive_finite_float(name: str, value: Any) -> float:
+def _require_positive_finite_float(
+    name: str,
+    value: Any,
+    *,
+    require_reciprocal_f32: bool = False,
+) -> float:
     if isinstance(value, (bool, np.bool_)) or not isinstance(
         value, (int, float, np.integer, np.floating)
     ):
         raise ValueError(f"{name} must be a positive finite number, got {type(value).__name__}")
-    fval = float(value)
+    try:
+        fval = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"{name} cannot be represented as finite float: {exc}") from exc
     if not math.isfinite(fval) or fval <= 0.0:
         raise ValueError(f"{name}={fval!r} must be finite and > 0")
+    with np.errstate(over="ignore", under="ignore"):
+        f32 = float(np.float32(fval))
+    if not math.isfinite(f32) or f32 <= 0.0:
+        raise ValueError(f"{name}={fval!r} is not representable as a positive finite float32")
+    if require_reciprocal_f32:
+        try:
+            inv = 1.0 / fval
+        except (ZeroDivisionError, OverflowError) as exc:
+            raise ValueError(f"1/{name} overflowed for {name}={fval!r}") from exc
+        if not math.isfinite(inv) or inv <= 0.0:
+            raise ValueError(f"1/{name} is not positive finite for {name}={fval!r}")
+        with np.errstate(over="ignore", under="ignore"):
+            inv32 = float(np.float32(inv))
+        if not math.isfinite(inv32) or inv32 <= 0.0:
+            raise ValueError(
+                f"1/{name} is not representable as a positive finite float32 for {name}={fval!r}"
+            )
     return fval
+
+
+def _validate_page_table_shape(page_table: Any) -> int:
+    pt_shape = getattr(page_table, "shape", None)
+    if pt_shape is None:
+        raise ValueError("page_table must expose a 2D .shape [B >= 1, max_pages >= 1]")
+    try:
+        dims = tuple(pt_shape)
+    except TypeError as exc:
+        raise ValueError(f"page_table.shape must be a 2D sequence, got {pt_shape!r}") from exc
+    if len(dims) != 2 or int(dims[0]) < 1 or int(dims[1]) < 1:
+        raise ValueError(f"page_table must have 2D shape [B >= 1, max_pages >= 1], got {dims}")
+    return int(dims[1])
 
 
 def _coerce_and_validate_ezkv_artifact(
@@ -214,7 +252,7 @@ def ezkv_to_kv_v2_schedule_spec(
     codec_mode_i = _require_strict_int("codec_mode", codec_mode, min_value=0, max_value=1)
     if not isinstance(v_apply_fwht, bool):
         raise ValueError(f"v_apply_fwht must be a bool, got {type(v_apply_fwht).__name__}")
-    beta_f = _require_positive_finite_float("beta", beta)
+    beta_f = _require_positive_finite_float("beta", beta, require_reciprocal_f32=True)
 
     hd = artifact.head_dim
     if hd not in SUPPORTED_NVRTC_HEAD_DIMS:
@@ -320,6 +358,8 @@ def build_p_ez_k_from_dim_perm(dim_perm: np.ndarray, spec: KVv2ScheduleSpec) -> 
     """Build orthogonal whole-pair RoPE-invariant `[Hkv, HD, HD]` `float32` `P_EZ_K` on CPU."""
     perm = np.asarray(dim_perm)
     hd = spec.head_dim
+    if hd < 2 or hd % 2 != 0:
+        raise ValueError(f"spec.head_dim must be even and >= 2 for whole-pair RoPE, got {hd}")
     if perm.ndim != 2 or perm.shape[1] != hd:
         raise ValueError(f"dim_perm must have shape (Hkv, {hd}), got {perm.shape}")
     if perm.dtype.kind not in ("i", "u"):
@@ -328,11 +368,24 @@ def build_p_ez_k_from_dim_perm(dim_perm: np.ndarray, spec: KVv2ScheduleSpec) -> 
     n_kv = int(perm.shape[0])
     if n_kv <= 0:
         raise ValueError(f"dim_perm must have at least 1 KV head, got {n_kv}")
+    half = hd // 2
     ref = np.arange(hd, dtype=np.int64)
+    ref_step = np.full(half, half, dtype=np.int64)
     perm_i64 = perm.astype(np.int64, copy=False)
     for hi in range(n_kv):
-        if not np.array_equal(np.sort(perm_i64[hi]), ref):
+        row = perm_i64[hi]
+        if not np.array_equal(np.sort(row), ref):
             raise ValueError(f"dim_perm[{hi}] is not a strict bijection on 0..{hd - 1}")
+        evens = row[0::2]
+        odds = row[1::2]
+        if int(evens.min()) < 0 or int(evens.max()) >= half:
+            raise ValueError(
+                f"dim_perm[{hi}] splits RoPE half-pairs: even-slot indices must lie in [0, {half - 1}]"
+            )
+        if not np.array_equal(odds - evens, ref_step):
+            raise ValueError(
+                f"dim_perm[{hi}] violates whole-pair RoPE pairing: expected (j, j + {half}) pairs"
+            )
 
     h_k = np.eye(hd, dtype=np.float64)
     o2 = spec.k_top_r
@@ -515,10 +568,7 @@ class QuantAppendLauncherV2:
         page_size_i = _require_strict_int(
             "page_size", page_size, min_value=1, max_value=_UINT32_MAX
         )
-        pt_shape = getattr(page_table, "shape", ())
-        if len(pt_shape) < 2 or int(pt_shape[1]) < 1:
-            raise ValueError(f"page_table must have 2D shape [B, max_pages >= 1], got {pt_shape}")
-        pt_max_pages = int(pt_shape[1])
+        pt_max_pages = _validate_page_table_shape(page_table)
         resolved_max_seq = pt_max_pages * page_size_i if max_seq_len is None else max_seq_len
         spec = ezkv_to_kv_v2_schedule_spec(
             art,
@@ -529,6 +579,11 @@ class QuantAppendLauncherV2:
             v_apply_fwht=v_apply_fwht,
             beta=beta,
         )
+        if spec.v_resid_e8q_blk > 0:
+            raise ValueError(
+                f"Unsupported sm_89 profile_id={spec.profile_id} "
+                f"(v_resid_e8q_blk={spec.v_resid_e8q_blk}): v_resid_e8q_not_yet_in_sm89_kernel"
+            )
         if spec.max_pages is not None and pt_max_pages < spec.max_pages:
             raise ValueError(
                 f"page_table max_pages={pt_max_pages} insufficient for "
@@ -817,10 +872,7 @@ class GqaDecodeLauncherV2:
         page_size_i = _require_strict_int(
             "page_size", page_size, min_value=1, max_value=_UINT32_MAX
         )
-        pt_shape = getattr(page_table, "shape", ())
-        if len(pt_shape) < 2 or int(pt_shape[1]) < 1:
-            raise ValueError(f"page_table must have 2D shape [B, max_pages >= 1], got {pt_shape}")
-        pt_max_pages = int(pt_shape[1])
+        pt_max_pages = _validate_page_table_shape(page_table)
         resolved_max_seq = pt_max_pages * page_size_i if max_seq_len is None else max_seq_len
         spec = ezkv_to_kv_v2_schedule_spec(
             art,
@@ -831,6 +883,11 @@ class GqaDecodeLauncherV2:
             v_apply_fwht=v_apply_fwht,
             beta=beta,
         )
+        if spec.v_resid_e8q_blk > 0:
+            raise ValueError(
+                f"Unsupported sm_89 profile_id={spec.profile_id} "
+                f"(v_resid_e8q_blk={spec.v_resid_e8q_blk}): v_resid_e8q_not_yet_in_sm89_kernel"
+            )
         if spec.max_pages is not None and pt_max_pages < spec.max_pages:
             raise ValueError(
                 f"page_table max_pages={pt_max_pages} insufficient for "
