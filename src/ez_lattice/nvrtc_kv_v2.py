@@ -3,18 +3,128 @@
 from __future__ import annotations
 
 import ctypes
+import math
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from .kv_v2 import DEFAULT_NV_E8_BETA, PAGE_SIZE_V2, ValueFoldBasis, compute_v2_kv_bytes_per_tok
+from .ezkv_codec import (
+    EZKV_SHA256_SIZE,
+    PROFILE_EZLATTICE2_64B,
+    PROFILE_EZLATTICE3_96B,
+    EzKvArtifact,
+    load_ezkv_artifact,
+)
+from .kv_v2 import (
+    DEFAULT_NV_E8_BETA,
+    PAGE_SIZE_V2,
+    KvV2Calibration,
+    ValueFoldBasis,
+    compute_v2_kv_bytes_per_tok,
+)
+from .planner import orthogonal_band_equalizer
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 CU_FUNC_ATTRIBUTE_SHARED_SIZE_BYTES = 1
 CU_FUNC_ATTRIBUTE_LOCAL_SIZE_BYTES = 3
 CU_FUNC_ATTRIBUTE_NUM_REGS = 4
+
+SUPPORTED_NVRTC_HEAD_DIMS: tuple[int, ...] = (64, 128)
+_UINT32_MAX: int = 0xFFFFFFFF
+_FLOAT32_MAX: float = float(np.finfo(np.float32).max)
+
+# Canonical (profile_id, head_dim) -> (k_top_r, k_top_bits, k_2b_blk, k_e8q_blk, k_tail_dim, v_resid_e8q_blk)
+_EZKV_PROFILE_SCHEDULES: dict[tuple[int, int], tuple[int, int, int, int, int, int]] = {
+    (PROFILE_EZLATTICE2_64B, 128): (16, 4, 6, 8, 0, 0),
+    (PROFILE_EZLATTICE3_96B, 128): (16, 8, 14, 0, 0, 16),
+    (PROFILE_EZLATTICE2_64B, 64): (8, 4, 3, 4, 0, 0),
+    (PROFILE_EZLATTICE3_96B, 64): (8, 8, 7, 0, 0, 8),
+}
+
+type EzKvSource = str | Path | bytes | bytearray | memoryview | EzKvArtifact | KvV2Calibration
+
+
+def _require_strict_int(
+    name: str,
+    value: Any,
+    *,
+    min_value: int | None = None,
+    max_value: int | None = None,
+) -> int:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)):
+        raise ValueError(f"{name} must be an int (not bool/float), got {type(value).__name__}")
+    ival = int(value)
+    if min_value is not None and ival < min_value:
+        raise ValueError(f"{name}={ival} must be >= {min_value}")
+    if max_value is not None and ival > max_value:
+        raise ValueError(f"{name}={ival} must be <= {max_value}")
+    return ival
+
+
+def _require_positive_finite_float(name: str, value: Any) -> float:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(
+        value, (int, float, np.integer, np.floating)
+    ):
+        raise ValueError(f"{name} must be a positive finite number, got {type(value).__name__}")
+    fval = float(value)
+    if not math.isfinite(fval) or fval <= 0.0:
+        raise ValueError(f"{name}={fval!r} must be finite and > 0")
+    return fval
+
+
+def _coerce_and_validate_ezkv_artifact(
+    artifact_or_path: EzKvSource,
+    *,
+    expected_model_sha256: str | bytes | None = None,
+) -> EzKvArtifact:
+    """Load/validate an `.ezkv` artifact fail-closed at 0 B GPU."""
+    if isinstance(artifact_or_path, EzKvArtifact):
+        artifact_or_path.validate()
+        if expected_model_sha256 is not None:
+            return load_ezkv_artifact(
+                artifact_or_path.to_bytes(), expected_model_sha256=expected_model_sha256
+            )
+        return artifact_or_path
+    if isinstance(artifact_or_path, KvV2Calibration):
+        art = artifact_or_path.to_ezkv()
+        if expected_model_sha256 is not None:
+            return load_ezkv_artifact(art.to_bytes(), expected_model_sha256=expected_model_sha256)
+        return art
+    if isinstance(artifact_or_path, (str, Path, bytes, bytearray, memoryview)):
+        return load_ezkv_artifact(artifact_or_path, expected_model_sha256=expected_model_sha256)
+    raise ValueError(f"Unsupported .ezkv source type: {type(artifact_or_path).__name__}")
+
+
+def _upload_host_array(
+    arr: np.ndarray,
+    *,
+    upload_fn: Callable[[np.ndarray], Any] | None,
+    device: Any | None,
+    fallback_tensors: tuple[Any, ...],
+) -> Any:
+    """Upload a C-contiguous host numpy array via `upload_fn` or lazy `torch` without top-level CUDA."""
+    contig = np.ascontiguousarray(arr)
+    if upload_fn is not None:
+        return upload_fn(contig)
+    target_device = device
+    if target_device is None:
+        for tensor in fallback_tensors:
+            dev = getattr(tensor, "device", None)
+            if dev is not None:
+                target_device = dev
+                break
+    if target_device is None:
+        raise ValueError(
+            "Cannot upload packed .ezkv host arrays without upload_fn, device, or tensors with .device"
+        )
+    import torch
+
+    return torch.from_numpy(contig.copy()).to(device=target_device).contiguous()
 
 
 @dataclass(frozen=True)
@@ -23,7 +133,8 @@ class KVv2ScheduleSpec:
 
     Keys use mixed-lattice bands (top-r INT4/INT8 + 2-bit algebraic lattice + 1-bit E8Q +
     optional OOD tail guard) with exact closed-form R_m*mu_k separation (0 extra KV bytes).
-    Values use uniform isotropic on-chip FWHT + 2-bit lattice + 1-byte UE5M3 per-token scale.
+    Values use uniform isotropic on-chip FWHT + 2-bit lattice + 1-byte UE5M3 per-token scale
+    (plus optional 1-bit residual E8Q stage in Profile 2 / 96 B).
     """
 
     head_dim: int
@@ -36,6 +147,19 @@ class KVv2ScheduleSpec:
     codec_mode: int = 0  # 0=NV-E8 (256 KiB L2 LUT), 1=E8Q x 2 (9 KiB SMEM)
     v_apply_fwht: bool = True
     beta: float = DEFAULT_NV_E8_BETA
+    v_resid_e8q_blk: int = 0
+    num_kv_heads: int | None = None
+    max_seq_len: int | None = None
+    page_size: int = PAGE_SIZE_V2
+    profile_id: int | None = None
+    sink_tokens: int = 0
+    recency_tokens: int = 0
+
+    @property
+    def max_pages(self) -> int | None:
+        if self.max_seq_len is None:
+            return None
+        return (self.max_seq_len + self.page_size - 1) // self.page_size
 
     def exact_bytes(self, ood_rate: float = 0.005) -> dict[str, float]:
         mode_str = {0: "fp16", 1: "ue5m3", 2: "page16_fp16"}[self.scale_mode]
@@ -52,8 +176,180 @@ class KVv2ScheduleSpec:
             v_e8q_dim=0,
             scale_mode=mode_str,
             ood_trigger_rate=ood_rate if self.k_tail_dim > 0 else 0.0,
-            page_size=PAGE_SIZE_V2,
+            page_size=self.page_size,
+            v_resid_e8q_dim=self.v_resid_e8q_blk * 8,
         )
+
+
+def ezkv_to_kv_v2_schedule_spec(
+    artifact_or_path: EzKvSource,
+    *,
+    max_seq_len: int = 4096,
+    page_size: int = PAGE_SIZE_V2,
+    scale_mode: int = 1,
+    codec_mode: int = 0,
+    v_apply_fwht: bool = True,
+    beta: float = DEFAULT_NV_E8_BETA,
+    expected_model_sha256: str | bytes | None = None,
+) -> KVv2ScheduleSpec:
+    """Validate an `.ezkv` artifact (0 B GPU) and build its exact `KVv2ScheduleSpec`.
+
+    Fails closed with `ValueError` on corrupt artifacts, odd/unsupported `head_dim`,
+    out-of-range `uint8` bounds, non-finite floats, invalid `max_seq_len`/`page_size`,
+    or `bool`/`float` coercion traps.
+    """
+    artifact = _coerce_and_validate_ezkv_artifact(
+        artifact_or_path, expected_model_sha256=expected_model_sha256
+    )
+    max_seq_len_i = _require_strict_int(
+        "max_seq_len", max_seq_len, min_value=1, max_value=_UINT32_MAX
+    )
+    page_size_i = _require_strict_int("page_size", page_size, min_value=1, max_value=_UINT32_MAX)
+    if page_size_i != PAGE_SIZE_V2:
+        raise ValueError(
+            f"Unsupported page_size={page_size_i}: sm_89 v2.1 paged KV kernels require "
+            f"page_size == {PAGE_SIZE_V2}"
+        )
+    scale_mode_i = _require_strict_int("scale_mode", scale_mode, min_value=0, max_value=1)
+    codec_mode_i = _require_strict_int("codec_mode", codec_mode, min_value=0, max_value=1)
+    if not isinstance(v_apply_fwht, bool):
+        raise ValueError(f"v_apply_fwht must be a bool, got {type(v_apply_fwht).__name__}")
+    beta_f = _require_positive_finite_float("beta", beta)
+
+    hd = artifact.head_dim
+    if hd not in SUPPORTED_NVRTC_HEAD_DIMS:
+        raise ValueError(
+            f"Unsupported .ezkv head_dim={hd} for sm_89 NVRTC kernels; "
+            f"supported: {SUPPORTED_NVRTC_HEAD_DIMS}"
+        )
+
+    sched = _EZKV_PROFILE_SCHEDULES.get((artifact.profile_id, hd))
+    if sched is None:
+        raise ValueError(
+            f"Unsupported (.ezkv profile_id={artifact.profile_id}, head_dim={hd}) combination"
+        )
+    k_top_r, k_top_bits, k_2b_blk, k_e8q_blk, k_tail_dim, v_resid_e8q_blk = sched
+
+    spec = KVv2ScheduleSpec(
+        head_dim=hd,
+        k_top_r=k_top_r,
+        k_top_bits=k_top_bits,
+        k_2b_blk=k_2b_blk,
+        k_e8q_blk=k_e8q_blk,
+        k_tail_dim=k_tail_dim,
+        scale_mode=scale_mode_i,
+        codec_mode=codec_mode_i,
+        v_apply_fwht=v_apply_fwht,
+        beta=beta_f,
+        v_resid_e8q_blk=v_resid_e8q_blk,
+        num_kv_heads=artifact.num_kv_heads,
+        max_seq_len=max_seq_len_i,
+        page_size=page_size_i,
+        profile_id=artifact.profile_id,
+        sink_tokens=artifact.sink_tokens,
+        recency_tokens=artifact.recency_tokens,
+    )
+    if hd == 128 and scale_mode_i == 1:
+        expected_total = float(artifact.profile_budget()["total_bytes"])
+        actual_total = float(spec.exact_bytes(ood_rate=0.0)["total_bytes_per_tok_head"])
+        if abs(actual_total - expected_total) > 1e-9:
+            raise ValueError(
+                f"Schedule byte budget mismatch for profile_id={artifact.profile_id}: "
+                f"spec={actual_total} != ezkv={expected_total}"
+            )
+    return spec
+
+
+def pack_ezkv_device_buffers(
+    artifact_or_path: EzKvSource,
+    *,
+    layer_idx: int,
+    expected_model_sha256: str | bytes | None = None,
+) -> dict[str, np.ndarray]:
+    """Pack C-contiguous, dtype-pinned per-layer host numpy buffers from an `.ezkv` artifact.
+
+    Returns a `dict[str, np.ndarray]` strictly at 0 B GPU with:
+      - `mu_k_pre`: `[Hkv, D]` `float32`
+      - `dim_perm`: `[Hkv, D]` `int32` (whole-pair RoPE-safe coordinate bijection)
+      - `top_pair_count`: `[Hkv]` `int32`
+      - `ood_cap_scale`: `[Hkv]` `float32`
+      - `per_head_byte_stride`: `[1]` `int64` (exact KV cache bytes per head-token)
+      - `ezkv_entry_byte_stride`: `[1]` `int64` (exact `.ezkv` binary entry bytes per `(layer, head)`)
+      - `sha256_digest`: `[32]` `uint8` (exact SHA-256 provenance digest of `.ezkv` header+payload)
+    """
+    artifact = _coerce_and_validate_ezkv_artifact(
+        artifact_or_path, expected_model_sha256=expected_model_sha256
+    )
+    if artifact.head_dim not in SUPPORTED_NVRTC_HEAD_DIMS:
+        raise ValueError(
+            f"Unsupported .ezkv head_dim={artifact.head_dim} for sm_89 NVRTC kernels; "
+            f"supported: {SUPPORTED_NVRTC_HEAD_DIMS}"
+        )
+    layer_i = _require_strict_int(
+        "layer_idx", layer_idx, min_value=0, max_value=artifact.num_layers - 1
+    )
+
+    mu_k_pre = np.ascontiguousarray(artifact.mu_k_pre[layer_i], dtype=np.float32)
+    if not np.all(np.isfinite(mu_k_pre)):
+        raise ValueError(f"Non-finite mu_k_pre detected at layer_idx={layer_i}")
+
+    dim_perm = np.ascontiguousarray(artifact.expand_dim_permutation(layer_i), dtype=np.int32)
+    top_pair_count = np.ascontiguousarray(artifact.top_pair_count[layer_i], dtype=np.int32)
+    ood_cap_scale = np.ascontiguousarray(artifact.ood_cap_scale[layer_i], dtype=np.float32)
+    if not np.all(np.isfinite(ood_cap_scale)) or np.any(ood_cap_scale < 0.0):
+        raise ValueError(f"Invalid ood_cap_scale detected at layer_idx={layer_i}")
+
+    spec = ezkv_to_kv_v2_schedule_spec(artifact)
+    per_head_bytes = round(spec.exact_bytes(ood_rate=0.0)["total_bytes_per_tok_head"])
+    digest_bytes = artifact.to_bytes()[-EZKV_SHA256_SIZE:]
+
+    return {
+        "mu_k_pre": mu_k_pre,
+        "dim_perm": dim_perm,
+        "top_pair_count": top_pair_count,
+        "ood_cap_scale": ood_cap_scale,
+        "per_head_byte_stride": np.ascontiguousarray(np.array([per_head_bytes], dtype=np.int64)),
+        "ezkv_entry_byte_stride": np.ascontiguousarray(
+            np.array([artifact.header.entry_size], dtype=np.int64)
+        ),
+        "sha256_digest": np.ascontiguousarray(np.frombuffer(digest_bytes, dtype=np.uint8).copy()),
+    }
+
+
+def build_p_ez_k_from_dim_perm(dim_perm: np.ndarray, spec: KVv2ScheduleSpec) -> np.ndarray:
+    """Build orthogonal whole-pair RoPE-invariant `[Hkv, HD, HD]` `float32` `P_EZ_K` on CPU."""
+    perm = np.asarray(dim_perm)
+    hd = spec.head_dim
+    if perm.ndim != 2 or perm.shape[1] != hd:
+        raise ValueError(f"dim_perm must have shape (Hkv, {hd}), got {perm.shape}")
+    if perm.dtype.kind not in ("i", "u"):
+        raise ValueError(f"dim_perm must have integer dtype, got {perm.dtype}")
+
+    n_kv = int(perm.shape[0])
+    if n_kv <= 0:
+        raise ValueError(f"dim_perm must have at least 1 KV head, got {n_kv}")
+    ref = np.arange(hd, dtype=np.int64)
+    perm_i64 = perm.astype(np.int64, copy=False)
+    for hi in range(n_kv):
+        if not np.array_equal(np.sort(perm_i64[hi]), ref):
+            raise ValueError(f"dim_perm[{hi}] is not a strict bijection on 0..{hd - 1}")
+
+    h_k = np.eye(hd, dtype=np.float64)
+    o2 = spec.k_top_r
+    e2 = o2 + spec.k_2b_blk * 8
+    if spec.k_2b_blk > 0:
+        h_k[o2:e2, o2:e2] = orthogonal_band_equalizer(spec.k_2b_blk * 8)
+    e3 = e2 + spec.k_e8q_blk * 8
+    if spec.k_e8q_blk > 0:
+        h_k[e2:e3, e2:e3] = orthogonal_band_equalizer(spec.k_e8q_blk * 8)
+
+    p_ez_k = np.zeros((n_kv, hd, hd), dtype=np.float32)
+    rows = np.arange(hd)
+    for hi in range(n_kv):
+        pi_mat = np.zeros((hd, hd), dtype=np.float64)
+        pi_mat[rows, perm_i64[hi]] = 1.0
+        p_ez_k[hi] = (h_k @ pi_mat).astype(np.float32)
+    return np.ascontiguousarray(p_ez_k, dtype=np.float32)
 
 
 def _dummy_ptr(t: Any | None) -> int:
@@ -67,9 +363,12 @@ class QuantAppendLauncherV2:
         "_args",
         "_arr",
         "_cu_launch",
+        "_ezkv_packed",
+        "_ezkv_spec",
         "_fn",
         "_k_ptr",
         "_n_kv_heads",
+        "_owned_refs",
         "_s_new",
         "_start_pos",
         "_v_ptr",
@@ -93,6 +392,9 @@ class QuantAppendLauncherV2:
         self._cu_launch = bridge.cuda.cuLaunchKernel
         self._fn = bridge.fn_quant_append
         self._n_kv_heads = int(n_kv_heads)
+        self._ezkv_spec: KVv2ScheduleSpec = spec
+        self._ezkv_packed: dict[str, np.ndarray] | None = None
+        self._owned_refs: tuple[Any, ...] = ()
         max_pages = int(page_table.shape[1])
 
         self._k_ptr = ctypes.c_uint64(0)
@@ -172,6 +474,108 @@ class QuantAppendLauncherV2:
         if rc != 0:
             raise RuntimeError(f"cuLaunchKernel(quant_append_v2) failed rc={rc}")
 
+    @property
+    def schedule_spec(self) -> KVv2ScheduleSpec:
+        return self._ezkv_spec
+
+    @property
+    def ezkv_buffers(self) -> dict[str, np.ndarray] | None:
+        return self._ezkv_packed
+
+    @classmethod
+    def from_ezkv(
+        cls,
+        bridge: NvrtcKVv2Bridge,
+        artifact_or_path: EzKvSource,
+        *,
+        layer_idx: int,
+        e8_cb_f32: Any,
+        page_table: Any,
+        bufs: dict[str, Any],
+        max_seq_len: int | None = None,
+        page_size: int = PAGE_SIZE_V2,
+        scale_mode: int = 1,
+        codec_mode: int = 0,
+        v_apply_fwht: bool = True,
+        beta: float = DEFAULT_NV_E8_BETA,
+        expected_model_sha256: str | bytes | None = None,
+        p_ez_k: Any | None = None,
+        mu_k_pre: Any | None = None,
+        tau_ood_sq: Any | None = None,
+        rope_cos: Any | None = None,
+        rope_sin: Any | None = None,
+        pos_offsets: Any | None = None,
+        upload_fn: Callable[[np.ndarray], Any] | None = None,
+        device: Any | None = None,
+    ) -> QuantAppendLauncherV2:
+        """Build a pre-bound `QuantAppendLauncherV2` directly from a validated `.ezkv` artifact."""
+        art = _coerce_and_validate_ezkv_artifact(
+            artifact_or_path, expected_model_sha256=expected_model_sha256
+        )
+        page_size_i = _require_strict_int(
+            "page_size", page_size, min_value=1, max_value=_UINT32_MAX
+        )
+        pt_shape = getattr(page_table, "shape", ())
+        if len(pt_shape) < 2 or int(pt_shape[1]) < 1:
+            raise ValueError(f"page_table must have 2D shape [B, max_pages >= 1], got {pt_shape}")
+        pt_max_pages = int(pt_shape[1])
+        resolved_max_seq = pt_max_pages * page_size_i if max_seq_len is None else max_seq_len
+        spec = ezkv_to_kv_v2_schedule_spec(
+            art,
+            max_seq_len=resolved_max_seq,
+            page_size=page_size_i,
+            scale_mode=scale_mode,
+            codec_mode=codec_mode,
+            v_apply_fwht=v_apply_fwht,
+            beta=beta,
+        )
+        if spec.max_pages is not None and pt_max_pages < spec.max_pages:
+            raise ValueError(
+                f"page_table max_pages={pt_max_pages} insufficient for "
+                f"max_seq_len={spec.max_seq_len} (requires >= {spec.max_pages})"
+            )
+        packed = pack_ezkv_device_buffers(art, layer_idx=layer_idx)
+
+        owned: list[Any] = []
+        fallbacks = (e8_cb_f32, page_table)
+        if mu_k_pre is None:
+            mu_k_pre = _upload_host_array(
+                packed["mu_k_pre"], upload_fn=upload_fn, device=device, fallback_tensors=fallbacks
+            )
+            owned.append(mu_k_pre)
+        if p_ez_k is None:
+            p_ez_k_np = build_p_ez_k_from_dim_perm(packed["dim_perm"], spec)
+            p_ez_k = _upload_host_array(
+                p_ez_k_np, upload_fn=upload_fn, device=device, fallback_tensors=fallbacks
+            )
+            owned.append(p_ez_k)
+        if tau_ood_sq is None and spec.k_tail_dim > 0:
+            ood_sq = np.minimum(
+                packed["ood_cap_scale"].astype(np.float64) ** 2, _FLOAT32_MAX
+            ).astype(np.float32)
+            tau_ood_sq = _upload_host_array(
+                ood_sq, upload_fn=upload_fn, device=device, fallback_tensors=fallbacks
+            )
+            owned.append(tau_ood_sq)
+
+        launcher = cls(
+            bridge,
+            p_ez_k=p_ez_k,
+            tau_ood_sq=tau_ood_sq,
+            e8_cb_f32=e8_cb_f32,
+            page_table=page_table,
+            bufs=bufs,
+            spec=spec,
+            n_kv_heads=art.num_kv_heads,
+            mu_k_pre=mu_k_pre,
+            rope_cos=rope_cos,
+            rope_sin=rope_sin,
+            pos_offsets=pos_offsets,
+        )
+        launcher._ezkv_packed = packed
+        launcher._owned_refs = tuple(owned)
+        return launcher
+
 
 class GqaDecodeLauncherV2:
     """Pre-bound zero-allocation ctypes launch descriptor for v2 Split-K GQA decode + reduce."""
@@ -182,6 +586,8 @@ class GqaDecodeLauncherV2:
         "_arr1",
         "_arr2",
         "_cu_launch",
+        "_ezkv_packed",
+        "_ezkv_spec",
         "_fn1",
         "_fn2",
         "_head_dim",
@@ -190,6 +596,7 @@ class GqaDecodeLauncherV2:
         "_n_q_heads",
         "_n_splits1",
         "_n_splits2",
+        "_owned_refs",
         "_q_ez_ptr",
         "_q_raw_ptr",
         "_seq_len",
@@ -234,6 +641,9 @@ class GqaDecodeLauncherV2:
         self._n_q_heads = int(n_q_heads)
         self._n_kv_heads = int(n_kv_heads)
         self._head_dim = int(spec.head_dim)
+        self._ezkv_spec: KVv2ScheduleSpec = spec
+        self._ezkv_packed: dict[str, np.ndarray] | None = None
+        self._owned_refs: tuple[Any, ...] = ()
         max_pages = int(page_table.shape[1])
 
         self._q_ez_ptr = ctypes.c_uint64(0)
@@ -358,6 +768,120 @@ class GqaDecodeLauncherV2:
             )
             if rc2 != 0:
                 raise RuntimeError(f"cuLaunchKernel(gqa_reduce_v2) failed rc={rc2}")
+
+    @property
+    def schedule_spec(self) -> KVv2ScheduleSpec:
+        return self._ezkv_spec
+
+    @property
+    def ezkv_buffers(self) -> dict[str, np.ndarray] | None:
+        return self._ezkv_packed
+
+    @classmethod
+    def from_ezkv(
+        cls,
+        bridge: NvrtcKVv2Bridge,
+        artifact_or_path: EzKvSource,
+        *,
+        layer_idx: int,
+        page_table: Any,
+        bufs: dict[str, Any],
+        e8_cb_f32: Any,
+        partial_max: Any,
+        partial_sum: Any,
+        partial_out: Any,
+        out_f32: Any,
+        n_q_heads: int,
+        inv_sqrt_d: float | None = None,
+        max_seq_len: int | None = None,
+        page_size: int = PAGE_SIZE_V2,
+        scale_mode: int = 1,
+        codec_mode: int = 0,
+        v_apply_fwht: bool = True,
+        beta: float = DEFAULT_NV_E8_BETA,
+        expected_model_sha256: str | bytes | None = None,
+        start_offsets: Any | None = None,
+        mu_k_pre: Any | None = None,
+        page_cos: Any | None = None,
+        page_sin: Any | None = None,
+        slot_cos: Any | None = None,
+        slot_sin: Any | None = None,
+        nv_e8_lut_u32: Any | None = None,
+        upload_fn: Callable[[np.ndarray], Any] | None = None,
+        device: Any | None = None,
+    ) -> GqaDecodeLauncherV2:
+        """Build a pre-bound `GqaDecodeLauncherV2` directly from a validated `.ezkv` artifact."""
+        art = _coerce_and_validate_ezkv_artifact(
+            artifact_or_path, expected_model_sha256=expected_model_sha256
+        )
+        page_size_i = _require_strict_int(
+            "page_size", page_size, min_value=1, max_value=_UINT32_MAX
+        )
+        pt_shape = getattr(page_table, "shape", ())
+        if len(pt_shape) < 2 or int(pt_shape[1]) < 1:
+            raise ValueError(f"page_table must have 2D shape [B, max_pages >= 1], got {pt_shape}")
+        pt_max_pages = int(pt_shape[1])
+        resolved_max_seq = pt_max_pages * page_size_i if max_seq_len is None else max_seq_len
+        spec = ezkv_to_kv_v2_schedule_spec(
+            art,
+            max_seq_len=resolved_max_seq,
+            page_size=page_size_i,
+            scale_mode=scale_mode,
+            codec_mode=codec_mode,
+            v_apply_fwht=v_apply_fwht,
+            beta=beta,
+        )
+        if spec.max_pages is not None and pt_max_pages < spec.max_pages:
+            raise ValueError(
+                f"page_table max_pages={pt_max_pages} insufficient for "
+                f"max_seq_len={spec.max_seq_len} (requires >= {spec.max_pages})"
+            )
+        n_q_i = _require_strict_int("n_q_heads", n_q_heads, min_value=1, max_value=_UINT32_MAX)
+        if n_q_i % art.num_kv_heads != 0:
+            raise ValueError(
+                f"n_q_heads={n_q_i} must be an exact multiple of num_kv_heads={art.num_kv_heads}"
+            )
+        resolved_inv_sqrt_d = (
+            1.0 / math.sqrt(float(spec.head_dim))
+            if inv_sqrt_d is None
+            else _require_positive_finite_float("inv_sqrt_d", inv_sqrt_d)
+        )
+        packed = pack_ezkv_device_buffers(art, layer_idx=layer_idx)
+
+        owned: list[Any] = []
+        if mu_k_pre is None:
+            mu_k_pre = _upload_host_array(
+                packed["mu_k_pre"],
+                upload_fn=upload_fn,
+                device=device,
+                fallback_tensors=(e8_cb_f32, page_table, out_f32),
+            )
+            owned.append(mu_k_pre)
+
+        launcher = cls(
+            bridge,
+            page_table=page_table,
+            bufs=bufs,
+            e8_cb_f32=e8_cb_f32,
+            partial_max=partial_max,
+            partial_sum=partial_sum,
+            partial_out=partial_out,
+            out_f32=out_f32,
+            spec=spec,
+            n_q_heads=n_q_i,
+            n_kv_heads=art.num_kv_heads,
+            inv_sqrt_d=resolved_inv_sqrt_d,
+            start_offsets=start_offsets,
+            mu_k_pre=mu_k_pre,
+            page_cos=page_cos,
+            page_sin=page_sin,
+            slot_cos=slot_cos,
+            slot_sin=slot_sin,
+            nv_e8_lut_u32=nv_e8_lut_u32,
+        )
+        launcher._ezkv_packed = packed
+        launcher._owned_refs = tuple(owned)
+        return launcher
 
 
 class NvrtcKVv2Bridge:

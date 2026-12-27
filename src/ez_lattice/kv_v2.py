@@ -380,6 +380,7 @@ def compute_v2_kv_bytes_per_tok(
     scale_mode: str = "fp16",
     ood_trigger_rate: float = 0.005,
     page_size: int = PAGE_SIZE_V2,
+    v_resid_e8q_dim: int = 0,
 ) -> dict[str, float]:
     """Exact end-to-end byte accounting per token per KV head (100% metadata included)."""
     k_tail_dim = head_dim - (k_top_r + k_nve8_dim + k_e8q_dim + k_nr16_dim)
@@ -388,6 +389,8 @@ def compute_v2_kv_bytes_per_tok(
         raise ValueError(
             f"Band widths exceed head_dim={head_dim}: k_tail={k_tail_dim}, v_tail={v_tail_dim}"
         )
+    if v_resid_e8q_dim < 0 or v_resid_e8q_dim > head_dim:
+        raise ValueError(f"v_resid_e8q_dim={v_resid_e8q_dim} out of valid range [0, {head_dim}]")
 
     if scale_mode == "fp16":
         scale_bits = 16.0
@@ -399,10 +402,10 @@ def compute_v2_kv_bytes_per_tok(
         raise ValueError(f"Unknown scale_mode: {scale_mode}")
 
     k_bands = int(k_top_r > 0) + int(k_nve8_dim > 0) + int(k_e8q_dim > 0) + int(k_nr16_dim > 0)
-    v_bands = int(v_top_r > 0) + int(v_nve8_dim > 0) + int(v_e8q_dim > 0)
+    v_bands = int(v_top_r > 0) + int(v_nve8_dim > 0) + int(v_e8q_dim > 0) + int(v_resid_e8q_dim > 0)
 
     k_payload_bits = k_top_r * k_top_bits + k_nve8_dim * 2 + k_e8q_dim * 1 + (k_nr16_dim // 2)
-    v_payload_bits = v_top_r * v_top_bits + v_nve8_dim * 2 + v_e8q_dim * 1
+    v_payload_bits = v_top_r * v_top_bits + v_nve8_dim * 2 + v_e8q_dim * 1 + v_resid_e8q_dim * 1
     k_meta_bits = k_bands * scale_bits + (1.0 if k_tail_dim > 0 else 0.0)  # 1-bit OOD flag
     v_meta_bits = v_bands * scale_bits
     # Amortized INT8 OOD tail fallback bytes when k_tail_dim > 0
@@ -629,8 +632,9 @@ class KvV2Calibration:
                 v_top_r=0,
                 v_top_bits=0,
                 v_nve8_dim=128,
-                v_e8q_dim=128,
+                v_e8q_dim=0,
                 scale_mode="ue5m3",
+                v_resid_e8q_dim=128,
             )
             prof_acc = ezkv_profile_bytes_per_head_token(self.profile_id, self.head_dim)
             return {**prof_acc, "kv_v2_total_bytes": v2_acc["total_bytes_per_tok_head"]}
