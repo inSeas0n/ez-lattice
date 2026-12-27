@@ -468,7 +468,7 @@ static bool test_ezkv_v1_codec_and_hard_negatives() {
         }
     }
 
-    // 4. Max uint8 pair boundary: head_dim=512 (num_pairs=256) succeeds cleanly
+    // 4. Max uint8 pair boundary (head_dim=512) & finite zero ood_cap_scale (0.0f / -0.0f)
     {
         const auto art512 = make_synthetic_ezkv(ezkv::kProfileEzLattice2_64B, 1u, 1u, 512u, 777u);
         std::vector<std::uint8_t> blob512;
@@ -477,6 +477,19 @@ static bool test_ezkv_v1_codec_and_hard_negatives() {
         if (!ezkv::serialize_ezkv_v1(art512, blob512, err) ||
             !ezkv::parse_ezkv_v1(blob512, rt512, err)) {
             std::cerr << "FAIL: head_dim=512 boundary roundtrip failed: " << err << "\n";
+            return false;
+        }
+
+        auto art_zero_cap = make_synthetic_ezkv(ezkv::kProfileEzLattice2_64B, 1u, 2u, 64u, 778u);
+        art_zero_cap.ood_cap_scale[0] = 0.0f;
+        art_zero_cap.ood_cap_scale[1] = -0.0f;
+        std::vector<std::uint8_t> blob_zero;
+        ezkv::EzKvArtifactV1 rt_zero{};
+        if (!ezkv::serialize_ezkv_v1(art_zero_cap, blob_zero, err) ||
+            !ezkv::parse_ezkv_v1(blob_zero, rt_zero, err) ||
+            f32_bits(rt_zero.ood_cap_scale[0]) != f32_bits(0.0f) ||
+            f32_bits(rt_zero.ood_cap_scale[1]) != f32_bits(-0.0f)) {
+            std::cerr << "FAIL: zero/-0.0 ood_cap_scale roundtrip failed: " << err << "\n";
             return false;
         }
     }
@@ -559,7 +572,7 @@ static bool test_ezkv_v1_codec_and_hard_negatives() {
         reseal_ezkv_sha256(b);
         if (!expect_reject("duplicate_perm_pairs", b)) return false;
     }
-    // (i) Non-finite mu_k_pre, non-positive/non-finite ood_cap_scale, nonzero reserved, bad top_pair_count
+    // (i) Non-finite mu_k_pre, negative/non-finite ood_cap_scale, nonzero reserved, bad top_pair_count
     {
         const float bad_mus[3] = {
             std::numeric_limits<float>::quiet_NaN(),
@@ -575,17 +588,18 @@ static bool test_ezkv_v1_codec_and_hard_negatives() {
 
         const std::size_t cap_off =
             ezkv::kHeaderBytes + (2u * 64u * 4u) + (2u * 32u) + 2u;
-        const float bad_caps[4] = {
-            0.0f,
+        const float bad_caps[5] = {
             -1.0f,
+            -0.001f,
             std::numeric_limits<float>::quiet_NaN(),
             std::numeric_limits<float>::infinity(),
+            -std::numeric_limits<float>::infinity(),
         };
         for (float bc : bad_caps) {
             auto b = base_blob;
             ezkv::detail::write_f32_le(b.data() + cap_off, bc);
             reseal_ezkv_sha256(b);
-            if (!expect_reject("nonpositive_or_nonfinite_ood_cap_scale", b)) return false;
+            if (!expect_reject("negative_or_nonfinite_ood_cap_scale", b)) return false;
         }
 
         auto b_res = base_blob;
@@ -598,6 +612,31 @@ static bool test_ezkv_v1_codec_and_hard_negatives() {
         b_top[top_off] = 33u;  // > num_pairs (32)
         reseal_ezkv_sha256(b_top);
         if (!expect_reject("top_pair_count_gt_num_pairs", b_top)) return false;
+    }
+
+    // (j) Unvalidated oversized-header expand_dim_permutation overflow guard
+    {
+        ezkv::EzKvArtifactV1 hostile{};
+        hostile.header.magic = ezkv::kMagic;
+        hostile.header.version = ezkv::kVersion;
+        hostile.header.profile_id = ezkv::kProfileEzLattice2_64B;
+        hostile.header.num_layers = 0xFFFFFFFFu;
+        hostile.header.num_kv_heads = 0xFFFFFFFFu;
+        hostile.header.head_dim = 128u;
+        hostile.perm_pairs.resize(64u);
+        for (std::size_t j = 0u; j < 64u; ++j) hostile.perm_pairs[j] = static_cast<std::uint8_t>(j);
+        std::vector<std::uint16_t> out_dim;
+        std::string err;
+        if (hostile.expand_dim_permutation(0xFFFFFFFEu, 0xFFFFFFFEu, out_dim, err)) {
+            std::cerr << "FAIL: Oversized-header expand_dim_permutation unexpectedly succeeded!\n";
+            return false;
+        }
+        hostile.header.num_layers = 100000u;
+        hostile.header.num_kv_heads = 100000u;
+        if (hostile.expand_dim_permutation(99999u, 99999u, out_dim, err)) {
+            std::cerr << "FAIL: Undersized perm_pairs expand_dim_permutation unexpectedly succeeded!\n";
+            return false;
+        }
     }
 
     std::cout << "[ezkv_v1]     RFC6234 SHA-256 + Profile1/2 roundtrip + 9+ fail-closed controls PASS\n";

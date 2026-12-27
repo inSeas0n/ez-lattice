@@ -343,6 +343,29 @@ def test_ezkv_python_cpp_synthetic_bit_parity(
     _assert_cpp_matches_python(ezkv_cpp_cli, out_path, reloaded)
 
 
+@pytest.mark.parametrize("cap_val", [0.0, -0.0])
+def test_ezkv_python_cpp_zero_ood_cap_scale_parity(
+    ezkv_cpp_cli: Path,
+    tmp_path: Path,
+    cap_val: float,
+) -> None:
+    """Both Python and C++20 MUST accept finite non-negative `ood_cap_scale` (`0.0` / `-0.0`)."""
+    art = _make_sample_artifact(
+        profile_id=PROFILE_EZLATTICE2_64B,
+        head_dim=64,
+        num_layers=1,
+        num_kv_heads=2,
+        seed=20261228,
+    )
+    art.ood_cap_scale = np.full((1, 2), np.float32(cap_val), dtype=np.float32)
+    tag = "neg0" if np.signbit(np.float32(cap_val)) else "pos0"
+    out_path = tmp_path / f"zero_cap_{tag}.ezkv"
+    write_ezkv_artifact(out_path, art)
+    reloaded = load_ezkv_artifact(out_path)
+    assert np.all(reloaded.ood_cap_scale == np.float32(0.0))
+    _assert_cpp_matches_python(ezkv_cpp_cli, out_path, reloaded)
+
+
 @pytest.mark.skipif(
     not SPHERELUT_EZKV_PATH.is_file(),
     reason="Optional sibling SphereLUT qwen3_0p6b.ezkv artifact not present in this environment",
@@ -395,6 +418,18 @@ def test_ezkv_python_cpp_fail_closed_negative_parity(
     neg_cap_body = bytearray(good_body)
     struct.pack_into("<f", neg_cap_body, len(neg_cap_body) - 4, -1.0)
 
+    small_neg_cap_body = bytearray(good_body)
+    struct.pack_into("<f", small_neg_cap_body, len(small_neg_cap_body) - 4, -0.001)
+
+    nan_cap_body = bytearray(good_body)
+    struct.pack_into("<f", nan_cap_body, len(nan_cap_body) - 4, float("nan"))
+
+    inf_cap_body = bytearray(good_body)
+    struct.pack_into("<f", inf_cap_body, len(inf_cap_body) - 4, float("inf"))
+
+    neginf_cap_body = bytearray(good_body)
+    struct.pack_into("<f", neginf_cap_body, len(neginf_cap_body) - 4, float("-inf"))
+
     nonzero_res_body = bytearray(good_body)
     nonzero_res_body[56] = 0x01
 
@@ -407,6 +442,10 @@ def test_ezkv_python_cpp_fail_closed_negative_parity(
         "duplicate_perm.ezkv": (_reseal(bytes(dup_perm_body)), "bijection"),
         "nan_mu.ezkv": (_reseal(bytes(nan_mu_body)), "Non-finite"),
         "neg_cap.ezkv": (_reseal(bytes(neg_cap_body)), "Negative"),
+        "small_neg_cap.ezkv": (_reseal(bytes(small_neg_cap_body)), "Negative"),
+        "nan_cap.ezkv": (_reseal(bytes(nan_cap_body)), "Non-finite"),
+        "inf_cap.ezkv": (_reseal(bytes(inf_cap_body)), "Non-finite"),
+        "neginf_cap.ezkv": (_reseal(bytes(neginf_cap_body)), "Non-finite"),
         "nonzero_reserved.ezkv": (_reseal(bytes(nonzero_res_body)), "reserved"),
     }
 

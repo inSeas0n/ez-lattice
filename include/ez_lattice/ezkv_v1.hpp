@@ -458,7 +458,7 @@ struct EzKvArtifactV1 {
     std::vector<float> mu_k_pre{};             ///< Flattened [L, Hkv, D], finite
     std::vector<std::uint8_t> perm_pairs{};    ///< Flattened [L, Hkv, p], bijection on 0..p-1
     std::vector<std::uint8_t> top_pair_count{}; ///< Flattened [L, Hkv], <= p
-    std::vector<float> ood_cap_scale{};        ///< Flattened [L, Hkv], finite and > 0
+    std::vector<float> ood_cap_scale{};        ///< Flattened [L, Hkv], finite and >= 0
     std::array<std::uint8_t, 32> sha256_digest{};
 
     [[nodiscard]] bool validate(std::string& err) const {
@@ -508,8 +508,8 @@ struct EzKvArtifactV1 {
             }
         }
         for (float s : ood_cap_scale) {
-            if (!std::isfinite(s) || !(s > 0.0f)) {
-                err = "Non-finite or non-positive float detected in ood_cap_scale";
+            if (!std::isfinite(s) || s < 0.0f) {
+                err = "Non-finite or negative float detected in ood_cap_scale";
                 return false;
             }
         }
@@ -541,21 +541,45 @@ struct EzKvArtifactV1 {
         std::uint32_t head_idx,
         std::vector<std::uint16_t>& out_dim_perm,
         std::string& err) const {
+        if (!header.validate(err)) {
+            return false;
+        }
         if (layer_idx >= header.num_layers || head_idx >= header.num_kv_heads) {
             err = "Layer or KV head index out of bounds";
             return false;
         }
-        const std::size_t p = static_cast<std::size_t>(header.num_pairs());
-        const std::size_t flat =
-            static_cast<std::size_t>(layer_idx) * static_cast<std::size_t>(header.num_kv_heads) +
-            static_cast<std::size_t>(head_idx);
-        const std::size_t off = flat * p;
-        if (off + p > perm_pairs.size()) {
+        const std::uint64_t p64 = static_cast<std::uint64_t>(header.num_pairs());
+        std::uint64_t row_base = 0u;
+        if (!detail::checked_mul_u64(
+                static_cast<std::uint64_t>(layer_idx),
+                static_cast<std::uint64_t>(header.num_kv_heads),
+                row_base)) {
+            err = "Overflow computing .ezkv layer/head index";
+            return false;
+        }
+        const std::uint64_t head64 = static_cast<std::uint64_t>(head_idx);
+        if (row_base > (std::numeric_limits<std::uint64_t>::max)() - head64) {
+            err = "Overflow computing .ezkv flat head index";
+            return false;
+        }
+        const std::uint64_t flat64 = row_base + head64;
+        std::uint64_t off64 = 0u;
+        if (!detail::checked_mul_u64(flat64, p64, off64) ||
+            off64 > (std::numeric_limits<std::uint64_t>::max)() - p64) {
+            err = "Overflow computing .ezkv perm_pairs byte offset";
+            return false;
+        }
+        const std::uint64_t end64 = off64 + p64;
+        const std::uint64_t perm_size64 = static_cast<std::uint64_t>(perm_pairs.size());
+        if (end64 > perm_size64 ||
+            off64 > static_cast<std::uint64_t>((std::numeric_limits<std::size_t>::max)())) {
             err = "perm_pairs storage smaller than header geometry";
             return false;
         }
         return expand_rope_pair_permutation(
-            std::span<const std::uint8_t>(perm_pairs.data() + off, p),
+            std::span<const std::uint8_t>(
+                perm_pairs.data() + static_cast<std::size_t>(off64),
+                static_cast<std::size_t>(p64)),
             out_dim_perm,
             err);
     }
