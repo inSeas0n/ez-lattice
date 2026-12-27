@@ -456,3 +456,74 @@ def test_ezkv_python_cpp_fail_closed_negative_parity(
             load_ezkv_artifact(fp)
         proc = _run_cpp_verify(ezkv_cpp_cli, fp)
         assert proc.returncode != 0, f"C++20 accepted hostile artifact {fname}!"
+
+
+def test_ezkv_lean_spec_cpp_reference_parity_and_mutation_negative_control(
+    ezkv_cpp_cli: Path,
+    tmp_path: Path,
+) -> None:
+    """Diffo C3/A end-to-end parity: Lean 4 `EzKvInterop.lean` formal spec vs C++20 reference + mutation control."""
+    import re
+
+    lean_spec_path = REPO_ROOT / "proofs" / "lean" / "EzKvInterop.lean"
+    assert lean_spec_path.is_file(), "Missing Lean formal spec EzKvInterop.lean"
+    lean_spec = lean_spec_path.read_text(encoding="utf-8")
+
+    # Parse formal constants directly from the verified Pure-Init Lean 4 model.
+    m_hdr = re.search(r"def\s+ezkvHeaderBytes\s*:\s*Nat\s*:=\s*(\d+)", lean_spec)
+    m_dig = re.search(r"def\s+ezkvDigestBytes\s*:\s*Nat\s*:=\s*(\d+)", lean_spec)
+    assert m_hdr is not None
+    assert m_dig is not None
+    lean_header_bytes = int(m_hdr.group(1))
+    lean_digest_bytes = int(m_dig.group(1))
+    assert lean_header_bytes == EZKV_HEADER_SIZE == 64
+    assert lean_digest_bytes == EZKV_SHA256_SIZE == 32
+
+    # Accept cases: Lean model size formula (4*D + D/2 + 5) MUST match C++20 reference output.
+    for profile_id, head_dim in (
+        (PROFILE_EZLATTICE2_64B, 128),
+        (PROFILE_EZLATTICE3_96B, 64),
+    ):
+        num_layers, num_kv_heads = 2, 3
+        lean_entry_bytes = 4 * head_dim + (head_dim // 2) + 5
+        lean_total_bytes = lean_header_bytes + (num_layers * num_kv_heads * lean_entry_bytes) + lean_digest_bytes
+
+        art = _make_sample_artifact(
+            profile_id=profile_id,
+            head_dim=head_dim,
+            num_layers=num_layers,
+            num_kv_heads=num_kv_heads,
+            seed=20267100 + profile_id * 10 + head_dim,
+        )
+        valid_path = tmp_path / f"lean_ref_accept_p{profile_id}_d{head_dim}.ezkv"
+        write_ezkv_artifact(valid_path, art)
+
+        c_out = _assert_cpp_matches_python(ezkv_cpp_cli, valid_path, load_ezkv_artifact(valid_path))
+        assert c_out["entry_bytes"] == lean_entry_bytes
+        assert c_out["total_bytes"] == lean_total_bytes
+
+    # Mutation negative control (planted mutant): corrupting resealed top_pair_count > head_dim//2 MUST fail both sides.
+    base_art = _make_sample_artifact(
+        profile_id=PROFILE_EZLATTICE2_64B,
+        head_dim=64,
+        num_layers=1,
+        num_kv_heads=1,
+        seed=20267199,
+    )
+    raw_valid = base_art.to_bytes()
+    body_mutant = bytearray(raw_valid[:-EZKV_SHA256_SIZE])
+    top_pair_offset = EZKV_HEADER_SIZE + (64 * 4) + (64 // 2)
+    body_mutant[top_pair_offset] = (64 // 2) + 1  # Exceeds Lean EzKvHeaderAligned pair bound
+    mutant_bytes = bytes(body_mutant) + hashlib.sha256(bytes(body_mutant)).digest()
+
+    mutant_path = tmp_path / "planted_mutant_top_pair_overflow.ezkv"
+    mutant_path.write_bytes(mutant_bytes)
+
+    drift_detected_py = False
+    with pytest.raises(ValueError, match="top_pair_count"):
+        load_ezkv_artifact(mutant_path)
+    drift_detected_py = True
+    c_mutant_proc = _run_cpp_verify(ezkv_cpp_cli, mutant_path)
+    assert drift_detected_py is True
+    assert c_mutant_proc.returncode != 0, "C++20 reference must_fail on planted top_pair_count mutant!"
+
