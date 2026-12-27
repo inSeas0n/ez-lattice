@@ -766,6 +766,32 @@ def test_hard_negative_rope_pair_splitting_and_profile2_sm89_gate() -> None:
     assert "sm89_unsupported_reason" not in dry_p1
 
 
+def test_bench_ezkv_dry_run_emits_basename_without_path_leaks(tmp_path: Path) -> None:
+    """CLI dry-run emits only relative basenames with zero absolute host path strings."""
+    import json
+
+    from bench.bench_ezkv_sm89 import main as bench_main
+
+    art = _make_sample_artifact(
+        profile_id=PROFILE_EZLATTICE2_64B, num_layers=2, num_kv_heads=4, head_dim=128
+    )
+    ezkv_path = tmp_path / "nested" / "sample_model.ezkv"
+    ezkv_path.parent.mkdir(parents=True, exist_ok=True)
+    write_ezkv_artifact(ezkv_path, art)
+    out_json = tmp_path / "scorecard.json"
+
+    rc = bench_main(["--dry-run", "--ezkv", str(ezkv_path), "--out", str(out_json)])
+    assert rc == 0
+    raw_text = out_json.read_text(encoding="utf-8")
+    assert str(tmp_path) not in raw_text
+    assert str(ezkv_path.parent) not in raw_text
+    payload = json.loads(raw_text)
+    assert payload["ok"] is True
+    assert len(payload["targets"]) == 1
+    assert payload["targets"][0]["label"] == "sample_model.ezkv"
+    assert payload["targets"][0]["ready_for_sm89"] is True
+
+
 # ---------------------------------------------------------------------------
 # 4. GPU-Gated sm_89 Parity Test (Cleanly Skipped when CUDA_VISIBLE_DEVICES='-1')
 # ---------------------------------------------------------------------------

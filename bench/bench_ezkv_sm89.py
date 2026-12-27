@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
 import urllib.request
@@ -27,9 +28,10 @@ from ez_lattice.ezkv_codec import (
     build_identity_ezkv_artifact,
     load_ezkv_artifact,
 )
-from ez_lattice.kv_v2 import PAGE_SIZE_V2
+from ez_lattice.kv_v2 import PAGE_SIZE_V2, decode_nv_e8_u16_np, decode_ue5m3_scale_np
 from ez_lattice.nvrtc_kv_v2 import (
     GqaDecodeLauncherV2,
+    KVv2ScheduleSpec,
     NvrtcKVv2Bridge,
     QuantAppendLauncherV2,
     alloc_paged_kv_buffers_v2,
@@ -37,6 +39,7 @@ from ez_lattice.nvrtc_kv_v2 import (
     ezkv_to_kv_v2_schedule_spec,
     pack_ezkv_device_buffers,
 )
+from ez_lattice.planner import orthogonal_band_equalizer
 
 _DEFAULT_SIBLING_V2_3_DIR = Path(__file__).resolve().parents[2] / "SphereLUT" / "results" / "v2_3"
 _DEFAULT_SIBLING_FILES = ("qwen3_0p6b.ezkv", "qwen25_7b.ezkv", "qwen3_14b.ezkv")
@@ -186,6 +189,151 @@ def validate_target_dry_run(
     return row
 
 
+def _cpu_fp32_decode_reference(
+    torch_mod: Any,
+    bufs: dict[str, Any],
+    page_table: Any,
+    spec: KVv2ScheduleSpec,
+    e8_cb_np: np.ndarray,
+    q_ez_f32: np.ndarray,
+    q_raw_f32: np.ndarray,
+    mu_k_pre_np: np.ndarray,
+    rcos_np: np.ndarray,
+    rsin_np: np.ndarray,
+    seq_len: int,
+) -> np.ndarray:
+    """Exact CPU NumPy FP32 paged-KV dequant + RoPE-mean Split-K GQA attention reference."""
+    pt_np = page_table.cpu().numpy()
+    batch_size, max_pages = pt_np.shape
+    n_q = q_ez_f32.shape[1]
+    n_kv = mu_k_pre_np.shape[0]
+    g = n_q // n_kv
+    hd = spec.head_dim
+    half = hd // 2
+    p = spec.page_size
+    inv_sqrt_d = np.float32(1.0 / math.sqrt(float(hd)))
+
+    def _u16_np(t: Any) -> np.ndarray:
+        return t.view(torch_mod.int16).cpu().numpy().view(np.uint16)
+
+    def _decode_scale(key_prefix: str, pgs: np.ndarray) -> np.ndarray:
+        if spec.scale_mode == 1:
+            raw = bufs[f"{key_prefix}_u8"].cpu().numpy()[pgs]
+            return (
+                decode_ue5m3_scale_np(raw)
+                .transpose(1, 0, 2)
+                .reshape(n_kv, max_pages * p)[:, :seq_len]
+            )
+        raw16 = bufs[f"{key_prefix}_f16"].view(torch_mod.float16).cpu().numpy()[pgs]
+        return raw16.astype(np.float32).transpose(1, 0, 2).reshape(n_kv, max_pages * p)[:, :seq_len]
+
+    h_fwht = orthogonal_band_equalizer(hd).astype(np.float32) if spec.v_apply_fwht else None
+    out_ref = np.zeros((batch_size, n_q, hd), dtype=np.float32)
+
+    k_top_all = bufs["k_top_i8"].view(torch_mod.uint8).cpu().numpy() if spec.k_top_r > 0 else None
+    k_2b_all = _u16_np(bufs["k_2b_u16"]) if spec.k_2b_blk > 0 else None
+    k_e8q_all = bufs["k_e8q_u8"].cpu().numpy() if spec.k_e8q_blk > 0 else None
+    v_2b_all = _u16_np(bufs["v_2b_u16"])
+    k_ood_all = bufs["k_ood_flag"].cpu().numpy() if spec.k_tail_dim > 0 else None
+    k_fb_all = bufs["k_tail_fb_i8"].cpu().numpy() if spec.k_tail_dim > 0 else None
+    k_fsc_all = (
+        bufs["k_tail_sc_f16"].view(torch_mod.float16).cpu().numpy().astype(np.float32)
+        if spec.k_tail_dim > 0
+        else None
+    )
+
+    ca = rcos_np[:seq_len]
+    sa = rsin_np[:seq_len]
+
+    for bi in range(batch_size):
+        pgs = pt_np[bi]
+        k_z = np.zeros((n_kv, seq_len, hd), dtype=np.float32)
+        if k_top_all is not None:
+            pk = k_top_all[pgs].transpose(1, 0, 2, 3).reshape(n_kv, max_pages * p, -1)[:, :seq_len]
+            sc_k1 = _decode_scale("k_top_sc", pgs)
+            if spec.k_top_bits == 4:
+                q4 = np.empty((n_kv, seq_len, spec.k_top_r), dtype=np.float32)
+                q4[..., 0::2] = (pk & 0xF).astype(np.int32) - 8
+                q4[..., 1::2] = ((pk >> 4) & 0xF).astype(np.int32) - 8
+                k_z[..., : spec.k_top_r] = q4 * (sc_k1[..., None] / np.float32(7.0))
+            else:
+                q8 = pk.view(np.int8).astype(np.float32)
+                k_z[..., : spec.k_top_r] = q8 * (sc_k1[..., None] / np.float32(127.0))
+
+        o2 = spec.k_top_r
+        e2 = o2 + spec.k_2b_blk * 8
+        if k_2b_all is not None:
+            c2 = (
+                k_2b_all[pgs]
+                .transpose(1, 0, 2, 3)
+                .reshape(n_kv, max_pages * p, spec.k_2b_blk)[:, :seq_len]
+            )
+            sc_k2 = _decode_scale("k_2b_sc", pgs)
+            if spec.codec_mode == 0:
+                pts = decode_nv_e8_u16_np(c2.reshape(-1)).reshape(n_kv, seq_len, -1)
+            else:
+                c2i = c2.astype(np.int64)
+                pts = (e8_cb_np[c2i & 0xFF] + np.float32(0.55) * e8_cb_np[c2i >> 8]).reshape(
+                    n_kv, seq_len, -1
+                )
+            k_z[..., o2:e2] = pts * sc_k2[..., None]
+
+        e3 = e2 + spec.k_e8q_blk * 8
+        if k_e8q_all is not None:
+            c3 = (
+                k_e8q_all[pgs]
+                .transpose(1, 0, 2, 3)
+                .reshape(n_kv, max_pages * p, spec.k_e8q_blk)[:, :seq_len]
+                .astype(np.int64)
+            )
+            sc_k3 = _decode_scale("k_e8q_sc", pgs)
+            k_z[..., e2:e3] = e8_cb_np[c3].reshape(n_kv, seq_len, -1) * sc_k3[..., None]
+
+        if (
+            spec.k_tail_dim > 0
+            and k_ood_all is not None
+            and k_fb_all is not None
+            and k_fsc_all is not None
+        ):
+            om = (k_ood_all[pgs].transpose(1, 0, 2).reshape(n_kv, max_pages * p)[:, :seq_len]) != 0
+            fb = (
+                k_fb_all[pgs]
+                .transpose(1, 0, 2, 3)
+                .reshape(n_kv, max_pages * p, spec.k_tail_dim)[:, :seq_len]
+                .astype(np.float32)
+            )
+            fsc = k_fsc_all[pgs].transpose(1, 0, 2).reshape(n_kv, max_pages * p)[:, :seq_len]
+            k_z[..., e3:] = np.where(
+                om[..., None], fb * (fsc[..., None] / np.float32(127.0)), np.float32(0.0)
+            )
+
+        vc = v_2b_all[pgs].transpose(1, 0, 2, 3).reshape(n_kv, max_pages * p, hd // 8)[:, :seq_len]
+        vsc = _decode_scale("v_2b_sc", pgs)
+        if spec.codec_mode == 0:
+            v_pts = decode_nv_e8_u16_np(vc.reshape(-1)).reshape(n_kv, seq_len, hd)
+        else:
+            vci = vc.astype(np.int64)
+            v_pts = (e8_cb_np[vci & 0xFF] + np.float32(0.55) * e8_cb_np[vci >> 8]).reshape(
+                n_kv, seq_len, hd
+            )
+        vz = v_pts * vsc[..., None]
+        v_amb = vz @ h_fwht if h_fwht is not None else vz
+
+        for kvh in range(n_kv):
+            ma = mu_k_pre_np[kvh, :half]
+            mb = mu_k_pre_np[kvh, half:]
+            rm_mu = np.concatenate([ma * ca - mb * sa, mb * ca + ma * sa], axis=-1)
+            for gi in range(g):
+                qh = kvh * g + gi
+                dots = (k_z[kvh] @ q_ez_f32[bi, qh]) + (rm_mu @ q_raw_f32[bi, qh])
+                logits = dots * inv_sqrt_d
+                logits = logits - np.max(logits)
+                exps = np.exp(logits).astype(np.float32)
+                w = exps / np.sum(exps, dtype=np.float32)
+                out_ref[bi, qh] = w @ v_amb[kvh]
+    return out_ref
+
+
 def run_live_sm89_benchmark(
     targets: list[tuple[str, EzKvArtifact]],
     *,
@@ -227,7 +375,8 @@ def run_live_sm89_benchmark(
         if max_local != 0:
             raise RuntimeError(f"sm_89 zero-spill gate failed: max local_bytes={max_local}")
         lut_u32 = bridge.get_nv_e8_lut_u32(torch, dev)
-        e8_cb_t = torch.from_numpy(get_e8_spherical_256().astype(np.float32)).to(dev).contiguous()
+        e8_cb_np = get_e8_spherical_256().astype(np.float32)
+        e8_cb_t = torch.from_numpy(e8_cb_np).to(dev).contiguous()
 
         for label, artifact in targets:
             row = validate_target_dry_run(
@@ -241,9 +390,15 @@ def run_live_sm89_benchmark(
                     f"Target {label!r} uses profile_id={spec.profile_id} "
                     f"(v_resid_e8q_blk={spec.v_resid_e8q_blk}): v_resid_e8q_not_yet_in_sm89_kernel"
                 )
+            packed = pack_ezkv_device_buffers(artifact, layer_idx=0)
+            p_ez_k_np = build_p_ez_k_from_dim_perm(packed["dim_perm"], spec)
+            p_ez_k_t = torch.from_numpy(p_ez_k_np).to(dev).contiguous()
+            mu_k_t = torch.from_numpy(packed["mu_k_pre"]).to(dev).contiguous()
+
             hd = spec.head_dim
             n_kv = artifact.num_kv_heads
             n_q = _select_gqa_q_heads(n_kv, hd, n_q_heads_override)
+            g = n_q // n_kv
             max_pages = spec.max_pages or ((max_seq_len + page_size - 1) // page_size)
             num_pages = batch_size * max_pages
             n_splits = max(1, min(16, (seq_len + 63) // 64))
@@ -254,8 +409,10 @@ def run_live_sm89_benchmark(
             bufs = alloc_paged_kv_buffers_v2(torch, num_pages, n_kv, spec, dev)
             inv_freq = 1.0 / (10000.0 ** (np.arange(0, hd, 2, dtype=np.float64) / hd))
             pos = np.arange(max_seq_len + 16, dtype=np.float64)[:, None] * inv_freq[None, :]
-            rcos = torch.from_numpy(np.cos(pos).astype(np.float32)).to(dev).contiguous()
-            rsin = torch.from_numpy(np.sin(pos).astype(np.float32)).to(dev).contiguous()
+            rcos_np = np.cos(pos).astype(np.float32)
+            rsin_np = np.sin(pos).astype(np.float32)
+            rcos = torch.from_numpy(rcos_np).to(dev).contiguous()
+            rsin = torch.from_numpy(rsin_np).to(dev).contiguous()
             p_idx = np.arange(max_pages, dtype=np.float64)[:, None] * page_size * inv_freq[None, :]
             pcos = torch.from_numpy(np.cos(p_idx).astype(np.float32)).to(dev).contiguous()
             psin = torch.from_numpy(np.sin(p_idx).astype(np.float32)).to(dev).contiguous()
@@ -323,7 +480,16 @@ def run_live_sm89_benchmark(
                 .to(dev, dtype=torch.bfloat16)
                 .contiguous()
             )
-            q_ez = q_raw.clone()
+            q_ez = (
+                torch.einsum(
+                    "bhgd,hkd->bhgk",
+                    q_raw.view(batch_size, n_kv, g, hd).float(),
+                    p_ez_k_t,
+                )
+                .reshape(batch_size, n_q, hd)
+                .to(torch.bfloat16)
+                .contiguous()
+            )
 
             stream = int(torch.cuda.current_stream(dev).cuda_stream)
             app.launch(
@@ -334,7 +500,90 @@ def run_live_sm89_benchmark(
                 b_sz=batch_size,
                 stream_ptr=stream,
             )
+            dec.launch(
+                q_ez.data_ptr(),
+                q_raw.data_ptr(),
+                seq_len=seq_len,
+                n_splits=n_splits,
+                b_sz=batch_size,
+                stream_ptr=stream,
+            )
             torch.cuda.synchronize()
+            if not bool(torch.isfinite(out_f32).all().item()):
+                raise RuntimeError(f"Non-finite decode output on sm_89 for {label}")
+
+            # 1. Exact fast-launcher vs slow reference API parity on sm_89
+            bufs_ref = alloc_paged_kv_buffers_v2(torch, num_pages, n_kv, spec, dev)
+            p_max_r = torch.empty_like(p_max)
+            p_sum_r = torch.empty_like(p_sum)
+            p_out_r = torch.empty_like(p_out)
+            out_ref_slow = torch.empty_like(out_f32)
+            bridge.launch_quant_append_v2(
+                k_prefill,
+                v_prefill,
+                p_ez_k_t,
+                None,
+                e8_cb_t,
+                pt,
+                bufs_ref,
+                spec,
+                start_pos=0,
+                stream_ptr=stream,
+                mu_k_pre=mu_k_t,
+                rope_cos=rcos,
+                rope_sin=rsin,
+            )
+            bridge.launch_gqa_decode_v2(
+                q_ez,
+                pt,
+                bufs_ref,
+                e8_cb_t,
+                p_max_r,
+                p_sum_r,
+                p_out_r,
+                out_ref_slow,
+                spec,
+                seq_len=seq_len,
+                n_q_heads=n_q,
+                n_kv_heads=n_kv,
+                n_splits=n_splits,
+                inv_sqrt_d=1.0 / math.sqrt(float(hd)),
+                stream_ptr=stream,
+                q_raw_bf16=q_raw,
+                mu_k_pre=mu_k_t,
+                page_cos=pcos,
+                page_sin=psin,
+                slot_cos=scos_t,
+                slot_sin=ssin_t,
+                nv_e8_lut_u32=lut_u32,
+            )
+            torch.cuda.synchronize()
+            launcher_parity_err = float((out_f32 - out_ref_slow).abs().max().item())
+            if launcher_parity_err > 1e-5:
+                raise RuntimeError(
+                    f"Fast-vs-slow launcher parity failed for {label}: err={launcher_parity_err}"
+                )
+            del bufs_ref, p_max_r, p_sum_r, p_out_r, out_ref_slow
+
+            # 2. Exact CPU NumPy FP32 paged-KV attention parity against sm_89 decode output
+            out_cpu_ref = _cpu_fp32_decode_reference(
+                torch,
+                bufs,
+                pt,
+                spec,
+                e8_cb_np,
+                q_ez.float().cpu().numpy(),
+                q_raw.float().cpu().numpy(),
+                packed["mu_k_pre"],
+                rcos_np,
+                rsin_np,
+                seq_len,
+            )
+            cpu_parity_err = float(np.max(np.abs(out_f32.cpu().numpy() - out_cpu_ref)))
+            if cpu_parity_err > 1e-5:
+                raise RuntimeError(
+                    f"CPU-vs-GPU FP32 attention parity failed for {label}: err={cpu_parity_err}"
+                )
 
             for _ in range(warmup):
                 app.launch(
@@ -401,6 +650,8 @@ def run_live_sm89_benchmark(
                     "batch_size": batch_size,
                     "n_splits": n_splits,
                     "max_local_spill_bytes": max_local,
+                    "launcher_parity_max_abs_err": round(launcher_parity_err, 12),
+                    "cpu_fp32_parity_max_abs_err": round(cpu_parity_err, 12),
                     "quant_append_median_us": round(app_med_us, 3),
                     "gqa_decode_median_us": round(dec_med_us, 3),
                     "effective_kv_bw_gb_s": round(eff_gb_s, 3),
@@ -433,7 +684,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--seq-len", type=int, default=512)
     parser.add_argument("--batch-size", type=int, default=1)
     parser.add_argument("--n-q-heads", type=int, default=None)
-    parser.add_argument("--warmup", type=int, default=10)
+    parser.add_argument("--warmup", type=int, default=20)
     parser.add_argument("--iters", type=int, default=50)
     parser.add_argument("--out", type=Path, default=None, help="Optional JSON output report path.")
     return parser.parse_args(argv)
