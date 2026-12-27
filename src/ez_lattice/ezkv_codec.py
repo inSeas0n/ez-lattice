@@ -289,8 +289,14 @@ class EzKvArtifact:
             )
         if perm_arr.dtype.kind not in ("i", "u"):
             raise ValueError(f"perm_pairs must have integer dtype, got {perm_arr.dtype}")
-        if perm_arr.size > 0 and (int(perm_arr.min()) < 0 or int(perm_arr.max()) >= half):
-            raise ValueError(f"perm_pairs contains index outside [0, {half - 1}]")
+        max_perm = min(half - 1, 255)
+        if perm_arr.size > 0 and (
+            int(perm_arr.min()) < 0 or int(perm_arr.max()) >= half or int(perm_arr.max()) > max_perm
+        ):
+            raise ValueError(
+                f"perm_pairs contains index outside [0, {max_perm}]: "
+                f"min={int(perm_arr.min())}, max={int(perm_arr.max())}"
+            )
         perm_u8 = np.ascontiguousarray(perm_arr, dtype=np.uint8)
         ref = np.arange(half, dtype=np.uint8)
         for li in range(n_layers):
@@ -307,9 +313,11 @@ class EzKvArtifact:
             )
         if top_arr.dtype.kind not in ("i", "u"):
             raise ValueError(f"top_pair_count must have integer dtype, got {top_arr.dtype}")
-        if top_arr.size > 0 and (int(top_arr.min()) < 0 or int(top_arr.max()) > half):
+        max_top = min(half, 255)
+        if top_arr.size > 0 and (int(top_arr.min()) < 0 or int(top_arr.max()) > max_top):
             raise ValueError(
-                f"top_pair_count out of range [0, {half}]: min={int(top_arr.min())}, max={int(top_arr.max())}"
+                f"top_pair_count out of valid uint8 range [0, {max_top}]: "
+                f"min={int(top_arr.min())}, max={int(top_arr.max())}"
             )
 
         cap_arr = np.asarray(self.ood_cap_scale)
@@ -392,7 +400,7 @@ def build_identity_ezkv_artifact(
     recency_tokens: int = DEFAULT_RECENCY_TOKENS,
     flags: int = 0,
     model_sha256_prefix: bytes = b"\x00" * 16,
-    top_pairs: int = 8,
+    top_pairs: int | None = None,
     ood_cap_scale: float = 1e6,
 ) -> EzKvArtifact:
     """Create a validated identity-permutation, zero-mean `.ezkv` v1 artifact."""
@@ -410,13 +418,21 @@ def build_identity_ezkv_artifact(
     )
     header.validate()
     half = header.num_pairs
-    clamped_top = min(int(top_pairs), half)
+    max_top = min(half, 255)
+    if top_pairs is None:
+        resolved_top = min(8, max_top)
+    else:
+        if isinstance(top_pairs, bool) or not isinstance(top_pairs, int):
+            raise ValueError(f"top_pairs must be an int, got {type(top_pairs).__name__}")
+        if top_pairs < 0 or top_pairs > max_top:
+            raise ValueError(f"top_pairs={top_pairs} out of valid uint8 wire range [0, {max_top}]")
+        resolved_top = top_pairs
     perm = np.broadcast_to(np.arange(half, dtype=np.uint8), (num_layers, num_kv_heads, half)).copy()
     artifact = EzKvArtifact(
         header=header,
         mu_k_pre=np.zeros((num_layers, num_kv_heads, head_dim), dtype=np.float32),
         perm_pairs=perm,
-        top_pair_count=np.full((num_layers, num_kv_heads), clamped_top, dtype=np.uint8),
+        top_pair_count=np.full((num_layers, num_kv_heads), resolved_top, dtype=np.uint8),
         ood_cap_scale=np.full((num_layers, num_kv_heads), ood_cap_scale, dtype=np.float32),
     )
     raw = artifact.to_bytes()
@@ -585,13 +601,9 @@ def verify_ezkv_roundtrip(
         raise ValueError("EZKV round-trip header mismatch")
     if not np.array_equal(reloaded.mu_k_pre, np.ascontiguousarray(artifact.mu_k_pre, dtype="<f4")):
         raise ValueError("EZKV round-trip mu_k_pre mismatch")
-    if not np.array_equal(
-        reloaded.perm_pairs, np.ascontiguousarray(artifact.perm_pairs, dtype=np.uint8)
-    ):
+    if not np.array_equal(reloaded.perm_pairs, np.asarray(artifact.perm_pairs)):
         raise ValueError("EZKV round-trip perm_pairs mismatch")
-    if not np.array_equal(
-        reloaded.top_pair_count, np.ascontiguousarray(artifact.top_pair_count, dtype=np.uint8)
-    ):
+    if not np.array_equal(reloaded.top_pair_count, np.asarray(artifact.top_pair_count)):
         raise ValueError("EZKV round-trip top_pair_count mismatch")
     if not np.array_equal(
         reloaded.ood_cap_scale, np.ascontiguousarray(artifact.ood_cap_scale, dtype="<f4")

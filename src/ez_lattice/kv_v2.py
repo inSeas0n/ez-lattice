@@ -529,23 +529,31 @@ class KvV2Calibration:
         header = EzKvHeader(
             magic=EZKV_MAGIC,
             version=EZKV_VERSION,
-            profile_id=int(self.profile_id),
-            num_layers=int(self.num_layers),
-            num_kv_heads=int(self.num_kv_heads),
-            head_dim=int(self.head_dim),
-            sink_tokens=int(self.sink_tokens),
-            recency_tokens=int(self.recency_tokens),
-            flags=int(self.flags),
+            profile_id=self.profile_id,
+            num_layers=self.num_layers,
+            num_kv_heads=self.num_kv_heads,
+            head_dim=self.head_dim,
+            sink_tokens=self.sink_tokens,
+            recency_tokens=self.recency_tokens,
+            flags=self.flags,
             model_sha256_prefix=bytes(self.model_sha256_prefix),
         )
+        # Validate raw uncast arrays BEFORE narrowing to float32/uint8 to prevent mod-256 wraparound.
+        raw_artifact = EzKvArtifact(
+            header=header,
+            mu_k_pre=np.asarray(self.mu_k_pre),
+            perm_pairs=np.asarray(self.perm_pairs),
+            top_pair_count=np.asarray(self.top_pair_count),
+            ood_cap_scale=np.asarray(self.ood_cap_scale),
+        )
+        raw_artifact.validate()
         artifact = EzKvArtifact(
             header=header,
-            mu_k_pre=np.ascontiguousarray(self.mu_k_pre, dtype=np.float32),
-            perm_pairs=np.ascontiguousarray(self.perm_pairs, dtype=np.uint8),
-            top_pair_count=np.ascontiguousarray(self.top_pair_count, dtype=np.uint8),
-            ood_cap_scale=np.ascontiguousarray(self.ood_cap_scale, dtype=np.float32),
+            mu_k_pre=np.ascontiguousarray(raw_artifact.mu_k_pre, dtype=np.float32),
+            perm_pairs=np.ascontiguousarray(raw_artifact.perm_pairs, dtype=np.uint8),
+            top_pair_count=np.ascontiguousarray(raw_artifact.top_pair_count, dtype=np.uint8),
+            ood_cap_scale=np.ascontiguousarray(raw_artifact.ood_cap_scale, dtype=np.float32),
         )
-        artifact.validate()
         if path is not None:
             write_ezkv_artifact(path, artifact)
         else:

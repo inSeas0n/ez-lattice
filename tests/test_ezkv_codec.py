@@ -341,3 +341,74 @@ def test_hard_negative_tampered_sha256_and_model_binding() -> None:
     body[perm_off + 1] = body[perm_off]
     with pytest.raises(ValueError, match="bijection"):
         load_ezkv_artifact(_reseal_blob(bytes(body)))
+
+
+def test_hard_negative_uint8_wraparound_fail_closed(tmp_path: Path) -> None:
+    # 1. head_dim=512 (half=256) with top_pair_count=256 MUST fail closed (never wrap 256 -> 0)
+    hdr_512 = EzKvHeader(
+        magic=EZKV_MAGIC,
+        version=EZKV_VERSION,
+        profile_id=PROFILE_EZLATTICE2_64B,
+        num_layers=1,
+        num_kv_heads=1,
+        head_dim=512,
+        sink_tokens=4,
+        recency_tokens=64,
+        flags=0,
+        model_sha256_prefix=b"\x00" * 16,
+    )
+    art_512_bad = EzKvArtifact(
+        header=hdr_512,
+        mu_k_pre=np.zeros((1, 1, 512), dtype=np.float32),
+        perm_pairs=np.arange(256, dtype=np.uint8).reshape(1, 1, 256),
+        top_pair_count=np.array([[256]], dtype=np.int64),
+        ood_cap_scale=np.array([[100.0]], dtype=np.float32),
+    )
+    with pytest.raises(ValueError, match="top_pair_count"):
+        art_512_bad.validate()
+    with pytest.raises(ValueError, match="top_pair_count"):
+        verify_ezkv_roundtrip(art_512_bad)
+    with pytest.raises(ValueError, match="top_pair_count"):
+        write_ezkv_artifact(tmp_path / "wrap_512.ezkv", art_512_bad)
+    assert not (tmp_path / "wrap_512.ezkv").exists()
+
+    # Valid boundary: head_dim=512 with top_pair_count=255 succeeds bit-exactly
+    art_512_ok = build_identity_ezkv_artifact(
+        num_layers=1, num_kv_heads=1, head_dim=512, top_pairs=255
+    )
+    rt_512 = verify_ezkv_roundtrip(art_512_ok)
+    assert rt_512["ok"]
+    assert rt_512["bit_exact"]
+
+    # 2. build_identity_ezkv_artifact rejects negative and > min(half, 255) top_pairs with ValueError
+    with pytest.raises(ValueError, match="top_pairs"):
+        build_identity_ezkv_artifact(num_layers=1, num_kv_heads=1, head_dim=128, top_pairs=-1)
+    with pytest.raises(ValueError, match="top_pairs"):
+        build_identity_ezkv_artifact(num_layers=1, num_kv_heads=1, head_dim=512, top_pairs=256)
+
+    # 3. KvV2Calibration.to_ezkv() MUST reject mod-256 wraparound in perm_pairs & top_pair_count
+    calib_bad_perm = KvV2Calibration(
+        profile_id=PROFILE_EZLATTICE2_64B,
+        num_layers=1,
+        num_kv_heads=1,
+        head_dim=8,
+        mu_k_pre=np.zeros((1, 1, 8), dtype=np.float32),
+        perm_pairs=np.array([[[0, 1, 2, 259]]], dtype=np.int64),
+        top_pair_count=np.array([[2]], dtype=np.int64),
+        ood_cap_scale=np.array([[10.0]], dtype=np.float32),
+    )
+    with pytest.raises(ValueError, match="perm_pairs"):
+        calib_bad_perm.to_ezkv()
+
+    calib_bad_top = KvV2Calibration(
+        profile_id=PROFILE_EZLATTICE2_64B,
+        num_layers=1,
+        num_kv_heads=1,
+        head_dim=8,
+        mu_k_pre=np.zeros((1, 1, 8), dtype=np.float32),
+        perm_pairs=np.array([[[0, 1, 2, 3]]], dtype=np.int64),
+        top_pair_count=np.array([[257]], dtype=np.int64),
+        ood_cap_scale=np.array([[10.0]], dtype=np.float32),
+    )
+    with pytest.raises(ValueError, match="top_pair_count"):
+        calib_bad_top.to_ezkv()
