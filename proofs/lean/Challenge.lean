@@ -7,12 +7,12 @@ import EzLattice
 convention (Pure `Init`-only Lean 4.37.0, `0` Mathlib):
 - Each definitional `example` shows by `rfl` how every predicate and operator used by the main
   theorems unfolds into primitive Lean `Init` types (`Nat`, `Int`, `List`, `Prod`, `Prop`).
-- Each theorem `example` restates all 28 curated headline theorems across all four core paper
-  theorem families (`T1`–`T4`, spanning `T1a`–`T1c`, `T2a`–`T2d`, `T3a`–`T3c`, and `T4a`–`T4f`)
-  with their full un-abbreviated types.
+- Each theorem `example` restates all 31 curated headline theorems across all five core paper
+  theorem families (`T1`–`T5`, spanning `T1a`–`T1c`, `T2a`–`T2d`, `T3a`–`T3c`, `T4a`–`T4f`, and
+  `T5a`–`T5c`) with their full un-abbreviated types.
 - Every `#guard_msgs` block fails the build unless every audited theorem matches its exact live
-  axiom footprint strictly within `{propext, Classical.choice, Quot.sound}` (`1` zero-axiom,
-  `4` `[propext]`-only, `23` `[propext, Classical.choice, Quot.sound]`; `0` `sorryAx`,
+  axiom footprint strictly within `{propext, Classical.choice, Quot.sound}` (`2` zero-axiom,
+  `5` `[propext]`-only, `24` `[propext, Classical.choice, Quot.sound]`; `0` `sorryAx`,
   `0` `Lean.ofReduceBool`, `0` `Lean.trustCompiler`, `0` custom axioms).
 -/
 
@@ -538,7 +538,90 @@ example {V : Type}
 
 end T4
 
-/-! ## Section 5: Strict `#guard_msgs` Axiom Pins (28/28 Audited Headline Theorems) -/
+/-! ## Section 5: Theorem Family T5 — `.ezkv` v1 Binary Container Alignment, Band Budget & Non-Vacuity -/
+
+section T5
+open EZLattice.EzKvInterop
+
+/-! ### T5 Definitions (Definitional Unfolding Checks) -/
+
+example : ezkvHeaderBytes = 64 := rfl
+example : ezkvDigestBytes = 32 := rfl
+
+example (headDim : Nat) :
+    ezkvEntryBytes headDim = 4 * headDim + headDim / 2 + 1 + 4 := rfl
+
+example (l : EzKvLayout) :
+    ezkvPayloadBytes l = l.numLayers * l.numKvHeads * ezkvEntryBytes l.headDim := rfl
+
+example (l : EzKvLayout) :
+    ezkvTotalFileBytes l = ezkvHeaderBytes + ezkvPayloadBytes l + ezkvDigestBytes := rfl
+
+example (b : EzKvBandBudget) :
+    ezkvKeyBytes b = b.kTopBytes + b.kNvE8Bytes + b.kE8qBytes := rfl
+
+example (b : EzKvBandBudget) :
+    ezkvValBytes b = b.vNvE8Bytes + b.vResidBytes := rfl
+
+example (b : EzKvBandBudget) :
+    ezkvTotalHeadTokBytes b = ezkvKeyBytes b + ezkvValBytes b := rfl
+
+example :
+    profile1Budget =
+      { kTopBytes := 9, kNvE8Bytes := 13, kE8qBytes := 9, vNvE8Bytes := 33, vResidBytes := 0 } := rfl
+
+example :
+    profile2Budget =
+      { kTopBytes := 17, kNvE8Bytes := 29, kE8qBytes := 0, vNvE8Bytes := 33, vResidBytes := 17 } := rfl
+
+example (headDim : Nat) : fp16HeadTokBytes headDim = 4 * headDim := rfl
+
+example (l : EzKvLayout) (numPairs : Nat) :
+    EzKvHeaderAligned l numPairs =
+      (0 < l.numLayers ∧ 0 < l.numKvHeads ∧ 0 < numPairs ∧ numPairs ≤ 256 ∧ l.headDim = 2 * numPairs) := rfl
+
+example :
+    qwen3EzKvLayout = { numLayers := 28, numKvHeads := 8, headDim := 128 } := rfl
+
+/-! ### T5 Headline Theorems -/
+
+example (numTokens : Nat) (b : EzKvBandBudget) :
+    numTokens * ezkvTotalHeadTokBytes b =
+      numTokens * ezkvKeyBytes b + numTokens * ezkvValBytes b ∧
+    ezkvKeyBytes profile1Budget = 31 ∧
+    ezkvValBytes profile1Budget = 33 ∧
+    ezkvTotalHeadTokBytes profile1Budget = 64 ∧
+    8 * (numTokens * ezkvTotalHeadTokBytes profile1Budget) = numTokens * fp16HeadTokBytes 128 ∧
+    ezkvKeyBytes profile2Budget = 46 ∧
+    ezkvValBytes profile2Budget = 50 ∧
+    ezkvTotalHeadTokBytes profile2Budget = 96 ∧
+    16 * (numTokens * ezkvTotalHeadTokBytes profile2Budget) =
+      3 * (numTokens * fp16HeadTokBytes 128) :=
+  ezkv_band_budget_exact numTokens b
+
+example (l : EzKvLayout) (p : Nat)
+    (h : EzKvHeaderAligned l p) :
+    2 * (l.headDim / 2) = l.headDim ∧
+    l.headDim % 2 = 0 ∧
+    ezkvEntryBytes l.headDim = 9 * p + 5 ∧
+    ezkvTotalFileBytes l =
+      ezkvHeaderBytes + ezkvDigestBytes + l.numLayers * l.numKvHeads * (9 * p + 5) ∧
+    ezkvHeaderBytes + ezkvDigestBytes < ezkvTotalFileBytes l ∧
+    (∀ r, r < p → r < l.headDim ∧ r + p < l.headDim ∧ r ≠ r + p) :=
+  ezkv_header_alignment_sound l p h
+
+example :
+    ∃ (l : EzKvLayout) (p : Nat),
+      EzKvHeaderAligned l p ∧
+      ezkvEntryBytes l.headDim = 581 ∧
+      ezkvPayloadBytes l = 130144 ∧
+      ezkvTotalFileBytes l = 130240 ∧
+      ezkvTotalHeadTokBytes profile1Budget = 64 :=
+  ezkv_non_vacuity_witness
+
+end T5
+
+/-! ## Section 6: Strict `#guard_msgs` Axiom Pins (31/31 Audited Headline Theorems) -/
 
 /-- info: 'EZLattice.Allocation.ez_lower_bound_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
@@ -651,5 +734,17 @@ end T4
 /-- info: 'EZLattice.MetricFolding.fused_fwht_value_invariance' does not depend on any axioms -/
 #guard_msgs (whitespace := lax) in
 #print axioms EZLattice.MetricFolding.fused_fwht_value_invariance
+
+/-- info: 'EZLattice.EzKvInterop.ezkv_band_budget_exact' depends on axioms: [propext] -/
+#guard_msgs (whitespace := lax) in
+#print axioms EZLattice.EzKvInterop.ezkv_band_budget_exact
+
+/-- info: 'EZLattice.EzKvInterop.ezkv_header_alignment_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms EZLattice.EzKvInterop.ezkv_header_alignment_sound
+
+/-- info: 'EZLattice.EzKvInterop.ezkv_non_vacuity_witness' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms EZLattice.EzKvInterop.ezkv_non_vacuity_witness
 
 end EZLattice.Challenge

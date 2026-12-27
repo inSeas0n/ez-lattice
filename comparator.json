@@ -30,7 +30,10 @@
     "EZLattice.MetricFolding.paged_token_address_bijection",
     "EZLattice.MetricFolding.rope_whole_pair_tail_norm_invariant",
     "EZLattice.MetricFolding.rope_mean_separation_pair_exact",
-    "EZLattice.MetricFolding.fused_fwht_value_invariance"
+    "EZLattice.MetricFolding.fused_fwht_value_invariance",
+    "EZLattice.EzKvInterop.ezkv_band_budget_exact",
+    "EZLattice.EzKvInterop.ezkv_header_alignment_sound",
+    "EZLattice.EzKvInterop.ezkv_non_vacuity_witness"
   ],
   "permitted_axioms": [
     "propext",
@@ -41,12 +44,13 @@
   "lake_dir": "proofs/lean",
   "lean_toolchain": "leanprover/lean4:v4.37.0",
   "challenge_file": "proofs/lean/Challenge.lean",
-  "comparator_hash": "ab74582b30db44ad33148640dee9ad8ead3190cd93a9f24ac4f8100816e8bae4",
+  "comparator_hash": "9a4d822a8ecb954af3ad3d786f095dea9ae40f58da9a093d0e1ab0e895bcc92b",
   "file_sha256": {
-    "proofs/lean/Challenge.lean": "2d7c83f4a044e04781171fc927ea38810081fc15252b81766b135f0a8f5fe577",
-    "proofs/lean/EzLattice.lean": "0512422010cbb72e544960372555a2f4e5aa885e0abc51260e61a9db0338bf95",
+    "proofs/lean/Challenge.lean": "5a44d911a0032b7332336c86b02e54e2c0b493714375b49aec80b8dd440e4e22",
+    "proofs/lean/EzLattice.lean": "04699a10b98dc0fbe9f9a7933c0759feed255e82074c36d8ab3e410fe10efb2b",
+    "proofs/lean/EzKvInterop.lean": "5713486b07a8520119cfebcf81901fb87d28b1dde3bc4be142a8dcf36c034dc1",
     "proofs/lean/lean-toolchain": "32041a819f6cae66777e74d0192fe085aca70cf6933c88130ce8a5a15166341e",
-    "proofs/lean/lakefile.toml": "a69f5b2dec279e7989b486c43cdc6c67cf691092f19faebaa9a1efa7b1fc7676",
+    "proofs/lean/lakefile.toml": "c8ff4d086a5f22c0e66c946bcd8a4e23e2a3fb30ec68444eba17ad54580781dc",
     "proofs/lean/lake-manifest.json": "33b44f5e79e11a5495090bf424327dc5ec71a2d356c0be368d3c69818767b070"
   },
   "paranoid_kernel_receipt": {
@@ -61,8 +65,8 @@
     "kernels_skipped": [
       "lean4lean:incompatible_olean_header_v4.37.0"
     ],
-    "paranoid_theorems_checked": 28,
-    "note": "100% Pure-Init Lean 4.37.0 (0 Mathlib, 0 sorryAx, 0 native_decide; 1 zero-axiom, 4 propext-only, 23 <= {propext, Classical.choice, Quot.sound}); full NDJSON export of all 28 Challenge.lean theorems replays cleanly across leanchecker-paranoid, nanoda_bin, con-leche, and con-ron.",
+    "paranoid_theorems_checked": 31,
+    "note": "100% Pure-Init Lean 4.37.0 (0 Mathlib, 0 sorryAx, 0 native_decide; 2 zero-axiom, 5 propext-only, 24 <= {propext, Classical.choice, Quot.sound}); full NDJSON export of all 31 Challenge.lean theorems replays cleanly across leanchecker-paranoid, nanoda_bin, con-leche, and con-ron.",
     "verify_command": "agy-verify publish-audit --repo ez-lattice --paranoid --palomar-ready --pretty"
   }
 }

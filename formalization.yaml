@@ -4,10 +4,10 @@ version: "v0.4"
 project:
   name: "EZ-Lattice v2.0.0: Anisotropic Spectral Decomposition, Metadata-Exact Mixed-Lattice Bin-Packing & Native sm_89 Paged KV Compression"
   description: >-
-    Pure Init-only Lean 4 (v4.37.0, 0 Mathlib) formalization proving all four core theorem
-    families (T1-T4; 28 curated headline theorems in proofs/lean/Challenge.lean, 43 audited
-    theorems and 79 total positive theorems across 4 untouched proof modules plus EzLattice.lean
-    and Challenge.lean): metadata-exact Extended-Zador (EZ) Lagrangian lower bounds, anti-free-
+    Pure Init-only Lean 4 (v4.37.0, 0 Mathlib) formalization proving all five core theorem
+    families (T1-T5; 31 curated headline theorems in proofs/lean/Challenge.lean, 46 audited
+    theorems and 82 total positive theorems across 5 proof modules plus EzLattice.lean and
+    Challenge.lean): metadata-exact Extended-Zador (EZ) Lagrangian lower bounds, anti-free-
     metadata budget tightening, Schur-Horn / Chebyshev and AM-GM strict anisotropy dominance over
     isotropic rotation, lower convex hull time-sharing, and 2nd-order KKT bin-packing regret
     ceilings (T1); composite-band unbiased inner-product estimation, orthogonal Pythagorean
@@ -17,15 +17,18 @@ project:
     orthogonal inner-product invariance, zero-matvec Pythagorean tail-energy identity, zero-FLOP
     W_V/W_O Value folding, top-r deterministic L1 error bounds, adaptive OOD tail-energy logit
     ceilings, pre-RoPE centering orthogonal invariance, and exact Split-K online-softmax weighted
-    merge (T3); and v2.0 algebraic KV-cache invariance covering invertible GQA metric folding,
+    merge (T3); v2.0 algebraic KV-cache invariance covering invertible GQA metric folding,
     Tikhonov zero-blowup multi-head residual ceilings, shift-covariant bijective NV-E8 coset
     roundtrip, 2-stage residual Pythagorean contraction, collision-free paged token addressing,
     whole-pair RoPE tail-norm invariance, exact R_m*mu_k bias separation, and zero-weight-mutation
-    on-chip FWHT Value invariance (T4). Restated and axiom-pinned in proofs/lean/Challenge.lean
-    (28 audited theorems strictly <= {propext, Classical.choice, Quot.sound} with 1 zero-axiom and
-    4 propext-only, 0 sorryAx, 0 native_decide), independently replayed end-to-end across 5 kernels
-    (Lean 4.37.0, leanchecker-paranoid, nanoda_bin, con-leche, con-ron) and paired with 16 failing
-    negative controls (proofs/lean/neg/).
+    on-chip FWHT Value invariance (T4); and v2.1.0 .ezkv v1 binary container interoperability
+    covering metadata-exact band budgets (64 B / 96 B), head_dim = 2 * p whole-pair alignment
+    soundness, and a constructive ESC-05 Qwen3-0.6B non-vacuity witness (T5). Restated and
+    axiom-pinned in proofs/lean/Challenge.lean (31 audited theorems strictly <= {propext,
+    Classical.choice, Quot.sound} with 2 zero-axiom and 5 propext-only, 0 sorryAx,
+    0 native_decide), independently replayed end-to-end across 5 kernels (Lean 4.37.0,
+    leanchecker-paranoid, nanoda_bin, con-leche, con-ron) and paired with 17 failing negative
+    controls (proofs/lean/neg/).
   authors:
     - "Jordan D. Endres"
   responsible_maintainers:
@@ -71,7 +74,7 @@ automation:
       models:
         - "Gemini 4 Neon xHigh"
       framework: "Antigravity"
-      tool_setup: "Pure-Init Lean 4.37.0 Lake build, #guard_msgs exact axiom pinning, 16/16 negative controls, and agy-verify 5-kernel replay"
+      tool_setup: "Pure-Init Lean 4.37.0 Lake build, #guard_msgs exact axiom pinning, 17/17 negative controls, and agy-verify 5-kernel replay"
       cost:
         hardware: "CPU-only Lean 4.37.0 verification (0 B GPU)"
   notes: >-
@@ -84,13 +87,13 @@ automation:
 
 status:
   scope: >-
-    Covers 6 positive Pure-Init Lean 4.37.0 files in proofs/lean/ (4 untouched core proof modules:
+    Covers 7 positive Pure-Init Lean 4.37.0 files in proofs/lean/ (5 core proof modules:
     EZLatticeAllocation.lean, CompositeBandBounds.lean, FusedBasisSafety.lean,
-    MetricValueFolding.lean; plus EzLattice.lean umbrella and Challenge.lean; 43 audited theorems
-    and 79 total positive theorems, 0 sorry, 0 Mathlib) and 16 failing negative controls
-    (proofs/lean/neg/). The minimal-import proofs/lean/Challenge.lean audits 28 curated headline
-    theorems across T1-T4 (1 zero-axiom, 4 propext-only, 23 in {propext, Classical.choice,
-    Quot.sound}; 0 sorryAx, 0 native_decide).
+    MetricValueFolding.lean, EzKvInterop.lean; plus EzLattice.lean umbrella and Challenge.lean;
+    46 audited theorems and 82 total positive theorems, 0 sorry, 0 Mathlib) and 17 failing
+    negative controls (proofs/lean/neg/). The minimal-import proofs/lean/Challenge.lean audits
+    31 curated headline theorems across T1-T5 (2 zero-axiom, 5 propext-only, 24 in {propext,
+    Classical.choice, Quot.sound}; 0 sorryAx, 0 native_decide).
   sorry_count: 0
   sorry_in_definitions: 0
   axioms:
@@ -314,14 +317,33 @@ status:
       sorry_count: 0
       axioms: []
       comparator_config: "comparator.json"
+    - declaration: "EZLattice.EzKvInterop.ezkv_band_budget_exact"
+      file: "proofs/lean/EzKvInterop.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.EzKvInterop.ezkv_header_alignment_sound"
+      file: "proofs/lean/EzKvInterop.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+        - "Classical.choice"
+        - "Quot.sound"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.EzKvInterop.ezkv_non_vacuity_witness"
+      file: "proofs/lean/EzKvInterop.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
 
 fidelity:
   divergences: >-
-    All 28 audited headline theorems in proofs/lean/Challenge.lean are 100% Pure-Init Lean 4.37.0
-    (0 Mathlib, 0 Std, 0 sorryAx, 0 native_decide, 0 grind), with 1 zero-axiom theorem
-    (fused_fwht_value_invariance), 4 propext-only theorems, and 23 theorems depending on {propext,
-    Classical.choice, Quot.sound} via standard Init tactics (omega, simp) in the untouched
-    published v2.0.0 proof modules. Real-analytic convexity of phi(R) = (1 + c*exp(aR))^{-1},
+    All 31 audited headline theorems in proofs/lean/Challenge.lean are 100% Pure-Init Lean 4.37.0
+    (0 Mathlib, 0 Std, 0 sorryAx, 0 native_decide, 0 grind), with 2 zero-axiom theorems
+    (fused_fwht_value_invariance, ezkv_non_vacuity_witness), 5 propext-only theorems, and 24
+    theorems depending on {propext, Classical.choice, Quot.sound} via standard Init tactics
+    (omega, simp). Real-analytic convexity of phi(R) = (1 + c*exp(aR))^{-1},
     unimodular det(B_{E_8}) = 1, 4^8 = 65,536 NV-E8 cosets, exact G(E_8) = 929/12960, and Z3
     QF_NRA UNSAT/SAT certificates (11/11) live separately in proofs/symbolic/verify_ez_analytic.py,
     while C++20 3-ISA parity, zero-header sm_89 CUDA NVRTC telemetry, and sealed blind-holdout
@@ -331,10 +353,10 @@ fidelity:
 review:
   status: "author-verified"
   notes: >-
-    Verified end-to-end via Pure-Init Lean 4.37.0 Lake build (25 jobs, 0 sorry), strict
-    proofs/lean/Challenge.lean #guard_msgs exact axiom pinning (28/28 theorems <= {propext,
+    Verified end-to-end via Pure-Init Lean 4.37.0 Lake build (0 sorry), strict
+    proofs/lean/Challenge.lean #guard_msgs exact axiom pinning (31/31 theorems <= {propext,
     Classical.choice, Quot.sound}), isolated out-of-repo T2-HN1 custom-axiom pollution rejection
-    test, 16/16 failing negative controls (proofs/lean/neg/), read-only master verification suite
+    test, 17/17 failing negative controls (proofs/lean/neg/), read-only master verification suite
     (scripts/verify_all.py, 0 B GPU), CPU-only pytest suite, and agy-verify publish-audit
     --paranoid --palomar-ready --check-ux --check-git-hygiene passing all 5 kernels
     (lean-kernel-challenge, leanchecker-paranoid, nanoda_bin, con-leche, con-ron).
@@ -357,4 +379,8 @@ alignment:
     - source: "Paper Theorem 4 / T4 (v2.0 GQA Metric Folding, Bijective NV-E8, Whole-Pair RoPE R_m*mu_k & On-Chip FWHT)"
       lean: "EZLattice.MetricFolding.{gqa_invertible_fold_group_exact,tikhonov_multi_head_sum_bound,shifted_voronoi_coset_roundtrip_exact,residual_two_stage_pythagorean_contraction,paged_token_address_bijection,rope_whole_pair_tail_norm_invariant,rope_mean_separation_pair_exact,fused_fwht_value_invariance}"
       file: "proofs/lean/MetricValueFolding.lean"
+      status: "Proved"
+    - source: "Theorem 5 / T5 (v2.1.0 .ezkv v1 Binary Container Band Budgets, Whole-Pair Alignment & Non-Vacuity)"
+      lean: "EZLattice.EzKvInterop.{ezkv_band_budget_exact,ezkv_header_alignment_sound,ezkv_non_vacuity_witness}"
+      file: "proofs/lean/EzKvInterop.lean"
       status: "Proved"

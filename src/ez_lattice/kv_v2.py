@@ -3,11 +3,29 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from .ezkv_codec import (
+    DEFAULT_RECENCY_TOKENS,
+    DEFAULT_SINK_TOKENS,
+    EZKV_MAGIC,
+    EZKV_VERSION,
+    PROFILE_EZLATTICE2_64B,
+    PROFILE_EZLATTICE3_96B,
+    EzKvArtifact,
+    EzKvHeader,
+    ezkv_profile_bytes_per_head_token,
+    load_ezkv_artifact,
+    load_ezkv_header,
+    verify_ezkv_roundtrip,
+    write_ezkv_artifact,
+)
 from .planner import orthogonal_band_equalizer
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 # Exact unimodular E8 generator matrix B (det(B) = 1, certified in SymPy verify_ez_analytic.py)
 _B_E8 = np.zeros((8, 8), dtype=np.float64)
@@ -482,3 +500,188 @@ def verify_v2_cpu_invariants() -> dict[str, Any]:
         "tikhonov_max_gain_ratio": max_ratio,
         "ue5m3_max_rel_err": max_rel_err,
     }
+
+
+# ============================================================================
+# 4. `.ezkv` v1 Container Interoperability (SphereLUT <-> EZ-Lattice KV v2)
+# ============================================================================
+
+
+@dataclass
+class KvV2Calibration:
+    """Static per-layer, per-KV-head calibration state interchangeable with `.ezkv` v1."""
+
+    profile_id: int
+    num_layers: int
+    num_kv_heads: int
+    head_dim: int
+    mu_k_pre: np.ndarray
+    perm_pairs: np.ndarray
+    top_pair_count: np.ndarray
+    ood_cap_scale: np.ndarray
+    sink_tokens: int = DEFAULT_SINK_TOKENS
+    recency_tokens: int = DEFAULT_RECENCY_TOKENS
+    flags: int = 0
+    model_sha256_prefix: bytes = b"\x00" * 16
+
+    def to_ezkv(self, path: str | Path | None = None) -> EzKvArtifact:
+        """Convert to a validated `EzKvArtifact` and optionally write atomically to `path`."""
+        header = EzKvHeader(
+            magic=EZKV_MAGIC,
+            version=EZKV_VERSION,
+            profile_id=int(self.profile_id),
+            num_layers=int(self.num_layers),
+            num_kv_heads=int(self.num_kv_heads),
+            head_dim=int(self.head_dim),
+            sink_tokens=int(self.sink_tokens),
+            recency_tokens=int(self.recency_tokens),
+            flags=int(self.flags),
+            model_sha256_prefix=bytes(self.model_sha256_prefix),
+        )
+        artifact = EzKvArtifact(
+            header=header,
+            mu_k_pre=np.ascontiguousarray(self.mu_k_pre, dtype=np.float32),
+            perm_pairs=np.ascontiguousarray(self.perm_pairs, dtype=np.uint8),
+            top_pair_count=np.ascontiguousarray(self.top_pair_count, dtype=np.uint8),
+            ood_cap_scale=np.ascontiguousarray(self.ood_cap_scale, dtype=np.float32),
+        )
+        artifact.validate()
+        if path is not None:
+            write_ezkv_artifact(path, artifact)
+        else:
+            artifact.sha256_digest = artifact.to_bytes()[-32:]
+        return artifact
+
+    def to_ezkv_bytes(self) -> bytes:
+        """Serialize this calibration directly to `.ezkv` v1 bytes."""
+        return self.to_ezkv().to_bytes()
+
+    @classmethod
+    def from_ezkv(
+        cls,
+        source: str | Path | bytes | bytearray | memoryview | EzKvArtifact,
+        *,
+        expected_model_sha256: str | bytes | None = None,
+    ) -> KvV2Calibration:
+        """Load a `KvV2Calibration` fail-closed from a `.ezkv` path, byte buffer, or artifact."""
+        if isinstance(source, EzKvArtifact):
+            artifact = source
+            artifact.validate()
+            if expected_model_sha256 is not None:
+                artifact = load_ezkv_artifact(
+                    artifact.to_bytes(), expected_model_sha256=expected_model_sha256
+                )
+        else:
+            artifact = load_ezkv_artifact(source, expected_model_sha256=expected_model_sha256)
+        return cls(
+            profile_id=artifact.profile_id,
+            num_layers=artifact.num_layers,
+            num_kv_heads=artifact.num_kv_heads,
+            head_dim=artifact.head_dim,
+            mu_k_pre=artifact.mu_k_pre.copy(),
+            perm_pairs=artifact.perm_pairs.copy(),
+            top_pair_count=artifact.top_pair_count.copy(),
+            ood_cap_scale=artifact.ood_cap_scale.copy(),
+            sink_tokens=artifact.sink_tokens,
+            recency_tokens=artifact.recency_tokens,
+            flags=artifact.flags,
+            model_sha256_prefix=bytes(artifact.model_sha256_prefix),
+        )
+
+    def expand_dim_permutation(self, layer_idx: int) -> np.ndarray:
+        """Expand whole-pair permutation `[Hkv, D/2]` into RoPE-safe `[Hkv, D]` indices."""
+        return self.to_ezkv().expand_dim_permutation(layer_idx)
+
+    def exact_bytes_per_tok_head(self) -> dict[str, Any]:
+        """Return exact metadata-included byte accounting matching `kv_v2` and `.ezkv` profiles."""
+        if self.head_dim == 128 and self.profile_id == PROFILE_EZLATTICE2_64B:
+            v2_acc = compute_v2_kv_bytes_per_tok(
+                head_dim=128,
+                k_top_r=16,
+                k_top_bits=4,
+                k_nve8_dim=48,
+                k_e8q_dim=64,
+                k_nr16_dim=0,
+                v_top_r=0,
+                v_top_bits=0,
+                v_nve8_dim=128,
+                v_e8q_dim=0,
+                scale_mode="ue5m3",
+            )
+            prof_acc = ezkv_profile_bytes_per_head_token(self.profile_id, self.head_dim)
+            return {**prof_acc, "kv_v2_total_bytes": v2_acc["total_bytes_per_tok_head"]}
+        if self.head_dim == 128 and self.profile_id == PROFILE_EZLATTICE3_96B:
+            v2_acc = compute_v2_kv_bytes_per_tok(
+                head_dim=128,
+                k_top_r=16,
+                k_top_bits=8,
+                k_nve8_dim=112,
+                k_e8q_dim=0,
+                k_nr16_dim=0,
+                v_top_r=0,
+                v_top_bits=0,
+                v_nve8_dim=128,
+                v_e8q_dim=128,
+                scale_mode="ue5m3",
+            )
+            prof_acc = ezkv_profile_bytes_per_head_token(self.profile_id, self.head_dim)
+            return {**prof_acc, "kv_v2_total_bytes": v2_acc["total_bytes_per_tok_head"]}
+        return ezkv_profile_bytes_per_head_token(self.profile_id, self.head_dim)
+
+
+def from_ezkv(
+    source: str | Path | bytes | bytearray | memoryview | EzKvArtifact,
+    *,
+    expected_model_sha256: str | bytes | None = None,
+) -> KvV2Calibration:
+    """Functional helper to load `KvV2Calibration` fail-closed from `.ezkv`."""
+    return KvV2Calibration.from_ezkv(source, expected_model_sha256=expected_model_sha256)
+
+
+def to_ezkv(
+    calib: KvV2Calibration | EzKvArtifact,
+    path: str | Path | None = None,
+) -> EzKvArtifact:
+    """Functional helper to export a `KvV2Calibration` or `EzKvArtifact` to `.ezkv`."""
+    if isinstance(calib, KvV2Calibration):
+        return calib.to_ezkv(path=path)
+    if isinstance(calib, EzKvArtifact):
+        calib.validate()
+        if path is not None:
+            write_ezkv_artifact(path, calib)
+        else:
+            calib.sha256_digest = calib.to_bytes()[-32:]
+        return calib
+    raise ValueError(f"Expected KvV2Calibration or EzKvArtifact, got {type(calib).__name__}")
+
+
+__all__ = [
+    "B_E8_F64",
+    "B_E8_INV_F32",
+    "B_E8_INV_F64",
+    "C0_NV_E8_F32",
+    "DEFAULT_NV_E8_BETA",
+    "PAGE_SIZE_V2",
+    "EzKvArtifact",
+    "EzKvHeader",
+    "KvV2Calibration",
+    "ValueFoldBasis",
+    "compute_gqa_wo_metric",
+    "compute_v2_kv_bytes_per_tok",
+    "decode_nv_e8_u16_np",
+    "decode_ue5m3_scale_np",
+    "encode_nv_e8_u16_np",
+    "encode_ue5m3_scale_np",
+    "fit_value_fold_basis",
+    "from_ezkv",
+    "load_ezkv_artifact",
+    "load_ezkv_header",
+    "q_dn_strict_f32",
+    "q_e8_strict_f32",
+    "quantize_band_nv_e8_np",
+    "quantize_top_scalar_sym_np",
+    "to_ezkv",
+    "verify_ezkv_roundtrip",
+    "verify_v2_cpu_invariants",
+    "write_ezkv_artifact",
+]
