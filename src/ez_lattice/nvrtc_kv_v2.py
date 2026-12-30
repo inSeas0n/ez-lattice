@@ -654,7 +654,9 @@ class GqaDecodeLauncherV2:
         "_owned_refs",
         "_q_ez_ptr",
         "_q_raw_ptr",
+        "_seed_max_ptr",
         "_seq_len",
+        "_skip_tau",
     )
 
     def __init__(
@@ -678,6 +680,8 @@ class GqaDecodeLauncherV2:
         slot_cos: Any | None = None,
         slot_sin: Any | None = None,
         nv_e8_lut_u32: Any | None = None,
+        seed_max: Any | None = None,
+        skip_tau: float = 0.0,
     ) -> None:
         g = n_q_heads // n_kv_heads
         fn1 = bridge.fn_decode_map.get((spec.codec_mode, g, spec.head_dim))
@@ -706,6 +710,8 @@ class GqaDecodeLauncherV2:
         self._seq_len = ctypes.c_uint32(0)
         self._n_splits1 = ctypes.c_uint32(1)
         self._inv_sqrt_d = ctypes.c_float(inv_sqrt_d)
+        self._seed_max_ptr = ctypes.c_uint64(_dummy_ptr(seed_max))
+        self._skip_tau = ctypes.c_float(float(skip_tau))
         self._n_splits2 = ctypes.c_uint32(1)
 
         p_max_ptr = int(partial_max.data_ptr())
@@ -755,6 +761,8 @@ class GqaDecodeLauncherV2:
             ctypes.c_uint32(spec.scale_mode),
             self._n_splits1,
             self._inv_sqrt_d,
+            self._seed_max_ptr,
+            self._skip_tau,
         ]
         self._arr1 = (ctypes.c_void_p * len(self._args1))(
             *[ctypes.addressof(a) for a in self._args1]
@@ -784,6 +792,8 @@ class GqaDecodeLauncherV2:
         stream_ptr: int = 0,
         inv_sqrt_d: float | None = None,
         run_reduce: bool = True,
+        seed_max_ptr: int | None = None,
+        skip_tau: float | None = None,
     ) -> None:
         self._q_ez_ptr.value = q_ez_ptr
         self._q_raw_ptr.value = q_raw_ptr
@@ -791,6 +801,10 @@ class GqaDecodeLauncherV2:
         self._n_splits1.value = n_splits
         if inv_sqrt_d is not None:
             self._inv_sqrt_d.value = inv_sqrt_d
+        if seed_max_ptr is not None:
+            self._seed_max_ptr.value = seed_max_ptr
+        if skip_tau is not None:
+            self._skip_tau.value = float(skip_tau)
         rc = self._cu_launch(
             self._fn1,
             n_splits,
@@ -864,6 +878,8 @@ class GqaDecodeLauncherV2:
         nv_e8_lut_u32: Any | None = None,
         upload_fn: Callable[[np.ndarray], Any] | None = None,
         device: Any | None = None,
+        seed_max: Any | None = None,
+        skip_tau: float = 0.0,
     ) -> GqaDecodeLauncherV2:
         """Build a pre-bound `GqaDecodeLauncherV2` directly from a validated `.ezkv` artifact."""
         art = _coerce_and_validate_ezkv_artifact(
@@ -935,6 +951,8 @@ class GqaDecodeLauncherV2:
             slot_cos=slot_cos,
             slot_sin=slot_sin,
             nv_e8_lut_u32=nv_e8_lut_u32,
+            seed_max=seed_max,
+            skip_tau=skip_tau,
         )
         launcher._ezkv_packed = packed
         launcher._owned_refs = tuple(owned)
@@ -1239,6 +1257,8 @@ class NvrtcKVv2Bridge:
         slot_sin: Any | None = None,
         nv_e8_lut_u32: Any | None = None,
         run_reduce: bool = True,
+        seed_max: Any | None = None,
+        skip_tau: float = 0.0,
     ) -> None:
         b_sz = int(q_ez_bf16.shape[0])
         max_pages = int(page_table.shape[1])
@@ -1295,6 +1315,8 @@ class NvrtcKVv2Bridge:
             ctypes.c_uint32(spec.scale_mode),
             ctypes.c_uint32(n_splits),
             ctypes.c_float(inv_sqrt_d),
+            ctypes.c_uint64(_dummy_ptr(seed_max)),
+            ctypes.c_float(float(skip_tau)),
         ]
         self._launch(fn1, (n_splits, n_kv_heads, b_sz), (128, 1, 1), args1, stream_ptr)
 
@@ -1363,6 +1385,8 @@ class NvrtcKVv2Bridge:
         slot_cos: Any | None = None,
         slot_sin: Any | None = None,
         nv_e8_lut_u32: Any | None = None,
+        seed_max: Any | None = None,
+        skip_tau: float = 0.0,
     ) -> GqaDecodeLauncherV2:
         """Create a pre-bound zero-allocation launcher for v2 Split-K GQA decode + reduce."""
         return GqaDecodeLauncherV2(
@@ -1385,6 +1409,8 @@ class NvrtcKVv2Bridge:
             slot_cos=slot_cos,
             slot_sin=slot_sin,
             nv_e8_lut_u32=nv_e8_lut_u32,
+            seed_max=seed_max,
+            skip_tau=skip_tau,
         )
 
     def close(self) -> None:

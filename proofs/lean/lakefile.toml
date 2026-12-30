@@ -1,6 +1,6 @@
 name = "ez_lattice"
 version = "0.1.0"
-defaultTargets = ["EZLatticeAllocation", "CompositeBandBounds", "FusedBasisSafety", "MetricValueFolding", "EzKvInterop", "MaxSimCertProof", "EzLattice", "Challenge"]
+defaultTargets = ["EZLatticeAllocation", "CompositeBandBounds", "FusedBasisSafety", "MetricValueFolding", "EzKvInterop", "MaxSimCertProof", "CertifiedPageSkipProof", "EzLattice", "Challenge"]
 
 [[lean_lib]]
 name = "EZLatticeAllocation"
@@ -19,6 +19,9 @@ name = "EzKvInterop"
 
 [[lean_lib]]
 name = "MaxSimCertProof"
+
+[[lean_lib]]
+name = "CertifiedPageSkipProof"
 
 [[lean_lib]]
 name = "EzLattice"

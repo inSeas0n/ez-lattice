@@ -278,7 +278,7 @@ def test_prebound_ctypes_launchers_exact_arg_layout() -> None:
         inv_sqrt_d=0.088388,
         mu_k_pre=_FakeTensor(0x4200),
     )
-    assert len(dec._args1) == 41
+    assert len(dec._args1) == 43  # 41 v2.1 args + T7 seed_max & skip_tau
     assert len(dec._args2) == 8
     arr1_id = id(dec._arr1)
     dec.launch(0xCCC1, 0xDDD1, seq_len=512, n_splits=8, b_sz=2, stream_ptr=0)

@@ -52,6 +52,7 @@ def verify_lean_tower() -> dict[str, Any]:
         REPO_ROOT / "proofs" / "lean" / "MetricValueFolding.lean",
         REPO_ROOT / "proofs" / "lean" / "EzKvInterop.lean",
         REPO_ROOT / "proofs" / "lean" / "MaxSimCertProof.lean",
+        REPO_ROOT / "proofs" / "lean" / "CertifiedPageSkipProof.lean",
     ]
     pos_summary: dict[str, Any] = {}
     total_theorems_audited = 0
@@ -102,13 +103,13 @@ def verify_lean_tower() -> dict[str, Any]:
         total_theorems_audited += len(axiom_lines)
         pos_summary[pf.name] = {"rc": 0, "audited_theorems": len(axiom_lines)}
 
-    if total_theorems_audited < 53:
-        raise RuntimeError(f"Expected >= 53 audited Lean theorems, found {total_theorems_audited}")
+    if total_theorems_audited < 61:
+        raise RuntimeError(f"Expected >= 61 audited Lean theorems, found {total_theorems_audited}")
 
     neg_dir = REPO_ROOT / "proofs" / "lean" / "neg"
     neg_files = sorted(neg_dir.glob("*.lean"))
-    if len(neg_files) < 20:
-        raise RuntimeError(f"Expected >= 20 failing negative controls, found {len(neg_files)}")
+    if len(neg_files) < 24:
+        raise RuntimeError(f"Expected >= 24 failing negative controls, found {len(neg_files)}")
     neg_summary: dict[str, int] = {}
     for nf in neg_files:
         proc = subprocess.run(

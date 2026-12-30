@@ -1,0 +1,267 @@
+{
+  "schema_version": "w75.ez_lattice_sparse_pageskip_sm89.v1",
+  "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+  "elapsed_sec": 1.51,
+  "shapes": [
+    {
+      "label": "Qwen-7B B=1 S=32K (8% active)",
+      "B": 1,
+      "S": 32768,
+      "Hq": 28,
+      "Hkv": 4,
+      "HD": 128,
+      "n_splits": 16,
+      "active_frac": 0.08,
+      "rows": [
+        {
+          "tau": 0.0,
+          "est_warp_skip_pct": 0.0,
+          "median_us": 221.18,
+          "speedup_vs_dense": 1.0,
+          "max_abs_err": 0.0,
+          "min_cosine": 1.0
+        },
+        {
+          "tau": 14.0,
+          "est_warp_skip_pct": 11.69,
+          "median_us": 150.53,
+          "speedup_vs_dense": 1.469,
+          "max_abs_err": 0.0016761720180511475,
+          "min_cosine": 0.999999
+        },
+        {
+          "tau": 12.0,
+          "est_warp_skip_pct": 91.89,
+          "median_us": 120.83,
+          "speedup_vs_dense": 1.831,
+          "max_abs_err": 0.0017678886651992798,
+          "min_cosine": 0.999999
+        },
+        {
+          "tau": 10.0,
+          "est_warp_skip_pct": 91.89,
+          "median_us": 120.83,
+          "speedup_vs_dense": 1.831,
+          "max_abs_err": 0.0017678886651992798,
+          "min_cosine": 0.999999
+        },
+        {
+          "tau": 8.0,
+          "est_warp_skip_pct": 91.89,
+          "median_us": 120.83,
+          "speedup_vs_dense": 1.831,
+          "max_abs_err": 0.0017678886651992798,
+          "min_cosine": 0.999999
+        }
+      ]
+    },
+    {
+      "label": "Qwen-7B B=8 S=8K (8% active)",
+      "B": 8,
+      "S": 8192,
+      "Hq": 28,
+      "Hkv": 4,
+      "HD": 128,
+      "n_splits": 8,
+      "active_frac": 0.08,
+      "rows": [
+        {
+          "tau": 0.0,
+          "est_warp_skip_pct": 0.0,
+          "median_us": 177.15,
+          "speedup_vs_dense": 1.0,
+          "max_abs_err": 0.0,
+          "min_cosine": 1.0
+        },
+        {
+          "tau": 14.0,
+          "est_warp_skip_pct": 10.84,
+          "median_us": 108.54,
+          "speedup_vs_dense": 1.632,
+          "max_abs_err": 0.002903759479522705,
+          "min_cosine": 0.999999
+        },
+        {
+          "tau": 12.0,
+          "est_warp_skip_pct": 91.41,
+          "median_us": 84.99,
+          "speedup_vs_dense": 2.084,
+          "max_abs_err": 0.0031349360942840576,
+          "min_cosine": 0.999999
+        },
+        {
+          "tau": 10.0,
+          "est_warp_skip_pct": 91.41,
+          "median_us": 84.99,
+          "speedup_vs_dense": 2.084,
+          "max_abs_err": 0.0031349360942840576,
+          "min_cosine": 0.999999
+        },
+        {
+          "tau": 8.0,
+          "est_warp_skip_pct": 91.41,
+          "median_us": 84.99,
+          "speedup_vs_dense": 2.084,
+          "max_abs_err": 0.0031349360942840576,
+          "min_cosine": 0.999999
+        }
+      ]
+    },
+    {
+      "label": "Qwen-7B B=32 S=32K (8% active)",
+      "B": 32,
+      "S": 32768,
+      "Hq": 28,
+      "Hkv": 4,
+      "HD": 128,
+      "n_splits": 4,
+      "active_frac": 0.08,
+      "rows": [
+        {
+          "tau": 0.0,
+          "est_warp_skip_pct": 0.0,
+          "median_us": 3048.45,
+          "speedup_vs_dense": 1.0,
+          "max_abs_err": 0.0,
+          "min_cosine": 1.0
+        },
+        {
+          "tau": 14.0,
+          "est_warp_skip_pct": 11.69,
+          "median_us": 1481.73,
+          "speedup_vs_dense": 2.057,
+          "max_abs_err": 0.003175213932991028,
+          "min_cosine": 0.999994
+        },
+        {
+          "tau": 12.0,
+          "est_warp_skip_pct": 91.89,
+          "median_us": 1264.64,
+          "speedup_vs_dense": 2.411,
+          "max_abs_err": 0.003385409712791443,
+          "min_cosine": 0.999994
+        },
+        {
+          "tau": 10.0,
+          "est_warp_skip_pct": 91.89,
+          "median_us": 1457.15,
+          "speedup_vs_dense": 2.092,
+          "max_abs_err": 0.003385409712791443,
+          "min_cosine": 0.999994
+        },
+        {
+          "tau": 8.0,
+          "est_warp_skip_pct": 91.89,
+          "median_us": 1259.52,
+          "speedup_vs_dense": 2.42,
+          "max_abs_err": 0.003385409712791443,
+          "min_cosine": 0.999994
+        }
+      ]
+    },
+    {
+      "label": "Qwen-7B B=8 S=8K (dense 100% control)",
+      "B": 8,
+      "S": 8192,
+      "Hq": 28,
+      "Hkv": 4,
+      "HD": 128,
+      "n_splits": 8,
+      "active_frac": 1.0,
+      "rows": [
+        {
+          "tau": 0.0,
+          "est_warp_skip_pct": 0.0,
+          "median_us": 162.82,
+          "speedup_vs_dense": 1.0,
+          "max_abs_err": 0.0,
+          "min_cosine": 1.0
+        },
+        {
+          "tau": 14.0,
+          "est_warp_skip_pct": 0.0,
+          "median_us": 163.84,
+          "speedup_vs_dense": 0.994,
+          "max_abs_err": 0.0,
+          "min_cosine": 1.0
+        },
+        {
+          "tau": 12.0,
+          "est_warp_skip_pct": 0.0,
+          "median_us": 162.82,
+          "speedup_vs_dense": 1.0,
+          "max_abs_err": 0.0,
+          "min_cosine": 1.0
+        },
+        {
+          "tau": 10.0,
+          "est_warp_skip_pct": 0.0,
+          "median_us": 162.82,
+          "speedup_vs_dense": 1.0,
+          "max_abs_err": 0.0,
+          "min_cosine": 1.0
+        },
+        {
+          "tau": 8.0,
+          "est_warp_skip_pct": 0.0,
+          "median_us": 163.84,
+          "speedup_vs_dense": 0.994,
+          "max_abs_err": 0.0,
+          "min_cosine": 1.0
+        }
+      ]
+    },
+    {
+      "label": "SmolLM2 B=8 S=4K (8% active)",
+      "B": 8,
+      "S": 4096,
+      "Hq": 32,
+      "Hkv": 32,
+      "HD": 64,
+      "n_splits": 4,
+      "active_frac": 0.08,
+      "rows": [
+        {
+          "tau": 0.0,
+          "est_warp_skip_pct": 0.0,
+          "median_us": 276.48,
+          "speedup_vs_dense": 1.0,
+          "max_abs_err": 0.0,
+          "min_cosine": 1.0
+        },
+        {
+          "tau": 14.0,
+          "est_warp_skip_pct": 59.11,
+          "median_us": 123.9,
+          "speedup_vs_dense": 2.231,
+          "max_abs_err": 0.0023767054080963135,
+          "min_cosine": 1.0
+        },
+        {
+          "tau": 12.0,
+          "est_warp_skip_pct": 90.62,
+          "median_us": 118.78,
+          "speedup_vs_dense": 2.328,
+          "max_abs_err": 0.0024290084838867188,
+          "min_cosine": 1.0
+        },
+        {
+          "tau": 10.0,
+          "est_warp_skip_pct": 90.62,
+          "median_us": 118.78,
+          "speedup_vs_dense": 2.328,
+          "max_abs_err": 0.0024290084838867188,
+          "min_cosine": 1.0
+        },
+        {
+          "tau": 8.0,
+          "est_warp_skip_pct": 90.62,
+          "median_us": 118.78,
+          "speedup_vs_dense": 2.328,
+          "max_abs_err": 0.0024290084838867188,
+          "min_cosine": 1.0
+        }
+      ]
+    }
+  ]
+}

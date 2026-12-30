@@ -330,7 +330,7 @@ def test_launcher_from_ezkv_cpu_mock_zero_gpu(tmp_path: Path) -> None:
     assert dec.ezkv_buffers is not None
     assert len(dec._owned_refs) == 1  # mu_k_pre kept strongly referenced
     assert uploaded == [((4, 128), "float32")]
-    assert len(dec._args1) == 41
+    assert len(dec._args1) == 43  # 41 v2.1 args + T7 seed_max & skip_tau
     assert len(dec._args2) == 8
 
     dec.launch(0xCCC1, 0xDDD1, seq_len=64, n_splits=4, b_sz=2)

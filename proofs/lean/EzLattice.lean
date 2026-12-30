@@ -4,6 +4,7 @@ import FusedBasisSafety
 import MetricValueFolding
 import EzKvInterop
 import MaxSimCertProof
+import CertifiedPageSkipProof
 
 /-!
 # EZ-Lattice Umbrella Library (`EzLattice.lean`)

@@ -901,4 +901,102 @@ end T6
 #guard_msgs (whitespace := lax) in
 #print axioms EZLattice.MaxSimCert.maxsim_concrete_non_vacuity_witness
 
+/-! ## Section 7: Theorem Family T7 — Certified Split-K Sink+Recency-Seeded Sparse-Page EZ-KV Decode -/
+
+example (init tau s : Int) (seedScores allScores : List Int)
+    (hsub : ∀ x, x ∈ seedScores → x ∈ allScores)
+    (hskip : s ≤ EZLattice.CertifiedPageSkip.listMax init seedScores - tau) :
+    EZLattice.CertifiedPageSkip.listMax init seedScores ≤ EZLattice.CertifiedPageSkip.listMax init allScores ∧
+    s ≤ EZLattice.CertifiedPageSkip.listMax init allScores - tau :=
+  EZLattice.CertifiedPageSkip.splitk_seed_monotonicity init tau s seedScores allScores hsub hskip
+
+example (epsW : Int) (xs : List (Int × Int))
+    (hcap : EZLattice.CertifiedPageSkip.AllWeightCapped epsW xs) :
+    0 ≤ EZLattice.CertifiedPageSkip.weightTotal xs ∧
+    EZLattice.CertifiedPageSkip.weightTotal xs ≤ (xs.length : Int) * epsW :=
+  EZLattice.CertifiedPageSkip.omitted_mass_cardinality_bound epsW xs hcap
+
+example (epsW vMax : Int) (kept omitted : List (Int × Int))
+    (hv : 0 ≤ vMax)
+    (hkept_b : EZLattice.CertifiedPageSkip.AllBounded vMax kept)
+    (homit_b : EZLattice.CertifiedPageSkip.AllBounded vMax omitted)
+    (homit_c : EZLattice.CertifiedPageSkip.AllWeightCapped epsW omitted)
+    (hz_pos : 0 < EZLattice.CertifiedPageSkip.weightTotal kept) :
+    let nKeep := EZLattice.CertifiedPageSkip.weightedSum kept
+    let nSkip := EZLattice.CertifiedPageSkip.weightedSum omitted
+    let zKeep := EZLattice.CertifiedPageSkip.weightTotal kept
+    let wSkip := EZLattice.CertifiedPageSkip.weightTotal omitted
+    EZLattice.CertifiedPageSkip.absInt (nKeep * (zKeep + wSkip) - (nKeep + nSkip) * zKeep)
+      ≤ 2 * ((omitted.length : Int) * epsW) * zKeep * vMax :=
+  EZLattice.CertifiedPageSkip.omitted_mass_and_output_perturbation_exact epsW vMax kept omitted hv hkept_b homit_b homit_c hz_pos
+
+example (G : Nat) (tau : Int) (blockMax mSeed mTrue : Nat → Int)
+    (hseed : ∀ g, g < G → mSeed g ≤ mTrue g)
+    (hgate : ∀ g, g < G → blockMax g ≤ mSeed g - tau) :
+    ∀ g, g < G → ∀ s, s ≤ blockMax g → s ≤ mTrue g - tau :=
+  EZLattice.CertifiedPageSkip.gqa_union_page_skip_sound G tau blockMax mSeed mTrue hseed hgate
+
+example (epsW : Int) (w0 w1 : List (Int × Int))
+    (hc0 : EZLattice.CertifiedPageSkip.AllWeightCapped epsW w0)
+    (hc1 : EZLattice.CertifiedPageSkip.AllWeightCapped epsW w1) :
+    EZLattice.CertifiedPageSkip.AllWeightCapped epsW (w0 ++ w1) ∧
+    EZLattice.CertifiedPageSkip.weightTotal (w0 ++ w1) ≤ ((w0.length + w1.length : Nat) : Int) * epsW :=
+  EZLattice.CertifiedPageSkip.warp_partition_skip_sound epsW w0 w1 hc0 hc1
+
+example (n : Nat) (a b : Nat → Int) :
+    EZLattice.CertifiedPageSkip.dotN n a b * EZLattice.CertifiedPageSkip.dotN n a b
+      ≤ EZLattice.CertifiedPageSkip.sqNormN n a * EZLattice.CertifiedPageSkip.sqNormN n b :=
+  EZLattice.CertifiedPageSkip.cauchy_schwarz_sq_int n a b
+
+example (d : Nat) (q k c : Nat → Int) (rSq : Int)
+    (hr : EZLattice.CertifiedPageSkip.sqNormN d (EZLattice.CertifiedPageSkip.vecSub k c) ≤ rSq) :
+    EZLattice.CertifiedPageSkip.dotN d q (EZLattice.CertifiedPageSkip.vecSub k c)
+      * EZLattice.CertifiedPageSkip.dotN d q (EZLattice.CertifiedPageSkip.vecSub k c)
+      ≤ EZLattice.CertifiedPageSkip.sqNormN d q * rSq :=
+  EZLattice.CertifiedPageSkip.page_envelope_cs_sq_sound d q k c rSq hr
+
+example :
+    let seedScores : List Int := [20, 18]
+    let allScores : List Int := [20, 18, 4, 2, 19]
+    let kept : List (Int × Int) := [(1000, 5), (500, -3)]
+    let omitted : List (Int × Int) := [(1, 8), (1, -6)]
+    EZLattice.CertifiedPageSkip.listMax (-100) seedScores ≤ EZLattice.CertifiedPageSkip.listMax (-100) allScores ∧
+    EZLattice.CertifiedPageSkip.absInt
+      (EZLattice.CertifiedPageSkip.weightedSum kept * (EZLattice.CertifiedPageSkip.weightTotal kept + EZLattice.CertifiedPageSkip.weightTotal omitted)
+       - (EZLattice.CertifiedPageSkip.weightedSum kept + EZLattice.CertifiedPageSkip.weightedSum omitted) * EZLattice.CertifiedPageSkip.weightTotal kept)
+      ≤ 2 * ((omitted.length : Int) * 1) * EZLattice.CertifiedPageSkip.weightTotal kept * 10 :=
+  EZLattice.CertifiedPageSkip.pageskip_concrete_non_vacuity_witness
+
+/-- info: 'EZLattice.CertifiedPageSkip.splitk_seed_monotonicity' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms EZLattice.CertifiedPageSkip.splitk_seed_monotonicity
+
+/-- info: 'EZLattice.CertifiedPageSkip.omitted_mass_cardinality_bound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms EZLattice.CertifiedPageSkip.omitted_mass_cardinality_bound
+
+/-- info: 'EZLattice.CertifiedPageSkip.omitted_mass_and_output_perturbation_exact' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms EZLattice.CertifiedPageSkip.omitted_mass_and_output_perturbation_exact
+
+/-- info: 'EZLattice.CertifiedPageSkip.gqa_union_page_skip_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms EZLattice.CertifiedPageSkip.gqa_union_page_skip_sound
+
+/-- info: 'EZLattice.CertifiedPageSkip.warp_partition_skip_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms EZLattice.CertifiedPageSkip.warp_partition_skip_sound
+
+/-- info: 'EZLattice.CertifiedPageSkip.cauchy_schwarz_sq_int' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms EZLattice.CertifiedPageSkip.cauchy_schwarz_sq_int
+
+/-- info: 'EZLattice.CertifiedPageSkip.page_envelope_cs_sq_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms EZLattice.CertifiedPageSkip.page_envelope_cs_sq_sound
+
+/-- info: 'EZLattice.CertifiedPageSkip.pageskip_concrete_non_vacuity_witness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms EZLattice.CertifiedPageSkip.pageskip_concrete_non_vacuity_witness
+
 end EZLattice.Challenge
