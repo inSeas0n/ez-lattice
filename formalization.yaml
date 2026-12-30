@@ -2,11 +2,11 @@
 version: "v0.4"
 
 project:
-  name: "EZ-Lattice v2.0.0: Anisotropic Spectral Decomposition, Metadata-Exact Mixed-Lattice Bin-Packing & Native sm_89 Paged KV Compression"
+  name: "EZ-Lattice v2.2.0: Anisotropic Spectral Decomposition, Certified MaxSim+LITHE+KeyWi Pruning & 4-Language .ezkv v1 Paged KV Compression"
   description: >-
-    Pure Init-only Lean 4 (v4.37.0, 0 Mathlib) formalization proving all five core theorem
-    families (T1-T5; 31 curated headline theorems in proofs/lean/Challenge.lean, 46 audited
-    theorems and 82 total positive theorems across 5 proof modules plus EzLattice.lean and
+    Pure Init-only Lean 4 (v4.37.0, 0 Mathlib) formalization proving all six core theorem
+    families (T1-T6; 38 curated headline theorems in proofs/lean/Challenge.lean, 53 audited
+    theorems and 97 total positive theorems across 6 proof modules plus EzLattice.lean and
     Challenge.lean): metadata-exact Extended-Zador (EZ) Lagrangian lower bounds, anti-free-
     metadata budget tightening, Schur-Horn / Chebyshev and AM-GM strict anisotropy dominance over
     isotropic rotation, lower convex hull time-sharing, and 2nd-order KKT bin-packing regret
@@ -21,14 +21,16 @@ project:
     Tikhonov zero-blowup multi-head residual ceilings, shift-covariant bijective NV-E8 coset
     roundtrip, 2-stage residual Pythagorean contraction, collision-free paged token addressing,
     whole-pair RoPE tail-norm invariance, exact R_m*mu_k bias separation, and zero-weight-mutation
-    on-chip FWHT Value invariance (T4); and v2.1.0 .ezkv v1 binary container interoperability
+    on-chip FWHT Value invariance (T4); v2.1.0 .ezkv v1 binary container interoperability
     covering metadata-exact band budgets (64 B / 96 B), head_dim = 2 * p whole-pair alignment
-    soundness, and a constructive ESC-05 Qwen3-0.6B non-vacuity witness (T5). Restated and
-    axiom-pinned in proofs/lean/Challenge.lean (31 audited theorems strictly <= {propext,
-    Classical.choice, Quot.sound} with 2 zero-axiom and 5 propext-only, 0 sorryAx,
-    0 native_decide), independently replayed end-to-end across 5 kernels (Lean 4.37.0,
-    leanchecker-paranoid, nanoda_bin, con-leche, con-ron) and paired with 17 failing negative
-    controls (proofs/lean/neg/).
+    soundness, and a constructive ESC-05 Qwen3-0.6B non-vacuity witness (T5); and v2.2.0
+    certified MaxSim+LITHE+KeyWi late-interaction token pruning, progressive mid-document early
+    exit, Twin-Hadamard scaled-orthogonal Top-k ranking invariance, and zero-axiom non-vacuity
+    (T6, 0 Classical.choice). Restated and axiom-pinned in proofs/lean/Challenge.lean (38 audited
+    theorems strictly <= {propext, Classical.choice, Quot.sound} with 3 zero-axiom and 11
+    propext-only, 0 sorryAx, 0 native_decide), independently replayed end-to-end across 8 Palomar
+    kernels (Lean 4.37.0, leanchecker-paranoid, nanoda_bin, con-leche, con-ron, K6, K7, K8) and
+    paired with 20 failing negative controls (proofs/lean/neg/).
   authors:
     - "Jordan D. Endres"
   responsible_maintainers:
@@ -74,7 +76,7 @@ automation:
       models:
         - "Gemini 4 Neon xHigh"
       framework: "Antigravity"
-      tool_setup: "Pure-Init Lean 4.37.0 Lake build, #guard_msgs exact axiom pinning, 17/17 negative controls, and agy-verify 5-kernel replay"
+      tool_setup: "Pure-Init Lean 4.37.0 Lake build, #guard_msgs exact axiom pinning, 20/20 negative controls, and Palomar 8-kernel replay"
       cost:
         hardware: "CPU-only Lean 4.37.0 verification (0 B GPU)"
   notes: >-
@@ -87,13 +89,13 @@ automation:
 
 status:
   scope: >-
-    Covers 7 positive Pure-Init Lean 4.37.0 files in proofs/lean/ (5 core proof modules:
+    Covers 8 positive Pure-Init Lean 4.37.0 files in proofs/lean/ (6 core proof modules:
     EZLatticeAllocation.lean, CompositeBandBounds.lean, FusedBasisSafety.lean,
-    MetricValueFolding.lean, EzKvInterop.lean; plus EzLattice.lean umbrella and Challenge.lean;
-    46 audited theorems and 82 total positive theorems, 0 sorry, 0 Mathlib) and 17 failing
-    negative controls (proofs/lean/neg/). The minimal-import proofs/lean/Challenge.lean audits
-    31 curated headline theorems across T1-T5 (2 zero-axiom, 5 propext-only, 24 in {propext,
-    Classical.choice, Quot.sound}; 0 sorryAx, 0 native_decide).
+    MetricValueFolding.lean, EzKvInterop.lean, MaxSimCertProof.lean; plus EzLattice.lean umbrella
+    and Challenge.lean; 53 audited theorems and 97 total positive theorems, 0 sorry, 0 Mathlib)
+    and 20 failing negative controls (proofs/lean/neg/). The minimal-import proofs/lean/Challenge.lean
+    audits 38 curated headline theorems across T1-T6 (3 zero-axiom, 11 propext-only, 24 in
+    {propext, Classical.choice, Quot.sound}; 0 sorryAx, 0 native_decide, 0 Classical.choice in T6).
   sorry_count: 0
   sorry_in_definitions: 0
   axioms:
@@ -336,14 +338,56 @@ status:
       sorry_count: 0
       axioms: []
       comparator_config: "comparator.json"
+    - declaration: "EZLattice.MaxSimCert.maxsim_token_prune_sound"
+      file: "proofs/lean/MaxSimCertProof.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.MaxSimCert.maxsim_token_list_prune_sound"
+      file: "proofs/lean/MaxSimCertProof.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.MaxSimCert.maxsim_doc_early_exit_sound"
+      file: "proofs/lean/MaxSimCertProof.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.MaxSimCert.maxsim_doc_progressive_early_exit_sound"
+      file: "proofs/lean/MaxSimCertProof.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.MaxSimCert.maxsim_lithe_invariance_exact"
+      file: "proofs/lean/MaxSimCertProof.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.MaxSimCert.twinHadamard4_is_scaled_orth"
+      file: "proofs/lean/MaxSimCertProof.lean"
+      sorry_count: 0
+      axioms:
+        - "propext"
+      comparator_config: "comparator.json"
+    - declaration: "EZLattice.MaxSimCert.maxsim_concrete_non_vacuity_witness"
+      file: "proofs/lean/MaxSimCertProof.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
 
 fidelity:
   divergences: >-
-    All 31 audited headline theorems in proofs/lean/Challenge.lean are 100% Pure-Init Lean 4.37.0
-    (0 Mathlib, 0 Std, 0 sorryAx, 0 native_decide, 0 grind), with 2 zero-axiom theorems
-    (fused_fwht_value_invariance, ezkv_non_vacuity_witness), 5 propext-only theorems, and 24
-    theorems depending on {propext, Classical.choice, Quot.sound} via standard Init tactics
-    (omega, simp). Real-analytic convexity of phi(R) = (1 + c*exp(aR))^{-1},
+    All 38 audited headline theorems in proofs/lean/Challenge.lean are 100% Pure-Init Lean 4.37.0
+    (0 Mathlib, 0 Std, 0 sorryAx, 0 native_decide, 0 grind), with 3 zero-axiom theorems
+    (fused_fwht_value_invariance, ezkv_non_vacuity_witness, maxsim_concrete_non_vacuity_witness),
+    11 propext-only theorems (incl. 6 constructive T6 MaxSimCertProof theorems with 0
+    Classical.choice), and 24 theorems depending on {propext, Classical.choice, Quot.sound} via
+    standard Init tactics (omega, simp). Real-analytic convexity of phi(R) = (1 + c*exp(aR))^{-1},
     unimodular det(B_{E_8}) = 1, 4^8 = 65,536 NV-E8 cosets, exact G(E_8) = 929/12960, and Z3
     QF_NRA UNSAT/SAT certificates (11/11) live separately in proofs/symbolic/verify_ez_analytic.py,
     while C++20 3-ISA parity, zero-header sm_89 CUDA NVRTC telemetry, and sealed blind-holdout
@@ -354,12 +398,11 @@ review:
   status: "author-verified"
   notes: >-
     Verified end-to-end via Pure-Init Lean 4.37.0 Lake build (0 sorry), strict
-    proofs/lean/Challenge.lean #guard_msgs exact axiom pinning (31/31 theorems <= {propext,
+    proofs/lean/Challenge.lean #guard_msgs exact axiom pinning (38/38 theorems <= {propext,
     Classical.choice, Quot.sound}), isolated out-of-repo T2-HN1 custom-axiom pollution rejection
-    test, 17/17 failing negative controls (proofs/lean/neg/), read-only master verification suite
-    (scripts/verify_all.py, 0 B GPU), CPU-only pytest suite, and agy-verify publish-audit
-    --paranoid --palomar-ready --check-ux --check-git-hygiene passing all 5 kernels
-    (lean-kernel-challenge, leanchecker-paranoid, nanoda_bin, con-leche, con-ron).
+    test, 20/20 failing negative controls (proofs/lean/neg/), read-only master verification suite
+    (scripts/verify_all.py, 0 B GPU), CPU-only pytest suite (64/64 PASS), and Palomar 8-kernel /
+    agy-verify publish-audit --paranoid --palomar-ready --qed-leaf --check-ux --check-git-hygiene.
 
 alignment:
   namespace: "EZLattice"
@@ -383,4 +426,8 @@ alignment:
     - source: "Theorem 5 / T5 (v2.1.0 .ezkv v1 Binary Container Band Budgets, Whole-Pair Alignment & Non-Vacuity)"
       lean: "EZLattice.EzKvInterop.{ezkv_band_budget_exact,ezkv_header_alignment_sound,ezkv_non_vacuity_witness}"
       file: "proofs/lean/EzKvInterop.lean"
+      status: "Proved"
+    - source: "Theorem 6 / T6 (v2.2.0 Certified MaxSim+LITHE+KeyWi Pruning, Progressive Doc Exit & Twin-Hadamard Invariance)"
+      lean: "EZLattice.MaxSimCert.{maxsim_token_prune_sound,maxsim_token_list_prune_sound,maxsim_doc_early_exit_sound,maxsim_doc_progressive_early_exit_sound,maxsim_lithe_invariance_exact,twinHadamard4_is_scaled_orth,maxsim_concrete_non_vacuity_witness}"
+      file: "proofs/lean/MaxSimCertProof.lean"
       status: "Proved"

@@ -1,28 +1,24 @@
-# ez-lattice (v2.1.0) — Machine Discovery Card (llms.txt)
+# ez-lattice (v2.2.0) — Machine Discovery Card (llms.txt)
 # Author: Jordan D. Endres (ORCID: https://orcid.org/0009-0007-1081-324X) | Hub: https://github.com/inSeas0n
 # Repo: https://github.com/inSeas0n/ez-lattice | Showcase: https://jordanendres.com/ez-lattice
-# DOI: https://doi.org/10.5281/zenodo.25270857 | Concept DOI: https://doi.org/10.5281/zenodo.25270857 | Prior v2.0.0: https://doi.org/10.5281/zenodo.25325788 | v1.0.0: https://doi.org/10.5281/zenodo.25270858
+# Concept DOI: https://doi.org/10.5281/zenodo.25270857 | v2.0.0: https://doi.org/10.5281/zenodo.25325788 | v1.0.0: https://doi.org/10.5281/zenodo.25270858
 # Pillar: Pillar II (Bare-Metal SIMD/CUDA, LLM Runtime & Neural Packing) | Licenses: MIT, CC0-1.0, CC-BY-4.0
 # Epistemic Tiers: LEAN_KERNEL, Z3_SMT, EMPIRICAL_BENCH
 # Affiliation Disclaimer: Independent research by Jordan D. Endres; not affiliated with or endorsed by Google LLC, Google DeepMind, Alphabet Inc., or Springer Nature / Nature Portfolio.
 
 ## Summary
-- Pitch: Anisotropic SVD + metadata-exact mixed-lattice quantization, 4-language .ezkv v1 zero-spill sm_89 paged KV caches (8.00x, zero weight mutation), and covering-bound retrieval
-- Verified Headline: 4-Language .ezkv v1 (Py/C++20/CUDA/Lean) · 3,081 QPS CPU · 8.00× sm_89 KV (837 tok/s) · 46 Lean 4.37 (+17 Neg, 5-Kernel Palomar)
-- External Status: 46 audited pure-Init Lean 4.37.0 thms (82 pos, +17 neg, 5-kernel Palomar) · Zero-dep C++20 ezkv_v1.hpp (RFC 6234 SHA-256, 3-ISA + Python parity) · 16 zero-spill 0-#include sm_89 kernels (0.0 launcher err, <=6.56e-6 CPU err on Qwen3-0.6B/Qwen2.5-7B/Qwen3-14B, 6/6 live wins) · Beats centered TQ & E8-KV on 10/10 sink=0 WT2 splits
+- Pitch: Anisotropic SVD + mixed-lattice quantization, certified MaxSim+LITHE+KeyWi AVX-512 C-API, and 4-language .ezkv v1 zero-spill sm_89 paged KV (8.00x)
+- Verified Headline: Certified MaxSim+LITHE C-API (98.94% skip, 2.76x-4.63x, 0.0 diff) · 4-Language .ezkv v1 + ggml RFC · 8.00x sm_89 KV · 53 Lean 4.37 (+20 Neg, 8/8 Palomar C3/A)
+- External Status: 53 audited pure-Init Lean 4.37.0 thms (38 Challenge, 97 pos, +20 neg, 8/8 Palomar C3/A) · AVX-512 8-query tiled MaxSim+LITHE C-API (22/22 ABI probes) · Zero-dep C++20 ezkv_v1.hpp + ggml RFC · 16 zero-spill sm_89 kernels (6/6 live wins)
 
 ## Commands
-- Primary Verify: `CUDA_VISIBLE_DEVICES=-1 uv run --no-sync python scripts/verify_all.py --check-clean-git`
-- Lean Kernel Check (v4.37.0): `lean -D warningAsError=true -D warn.sorry=true proofs/lean/EZLatticeAllocation.lean proofs/lean/CompositeBandBounds.lean proofs/lean/FusedBasisSafety.lean proofs/lean/MetricValueFolding.lean proofs/lean/EzKvInterop.lean`
+- Verify: `CUDA_VISIBLE_DEVICES=-1 uv run --no-sync python scripts/verify_all.py --check-clean-git`
+- Lean 4.37.0: `cd proofs/lean && lake build && lake env lean -D warningAsError=true -D warn.sorry=true Challenge.lean`
 
 ## Key Paths
-- `scripts/verify_all.py`
-- `include/ez_lattice/ezkv_v1.hpp`
-- `src/ez_lattice/ezkv_codec.py`
-- `src/ez_lattice/nvrtc_kv_v2.py`
-- `cuda/ez_lattice_sm89.cu`
-- `results/v2_1_ezkv_sm89_scorecard.json`
-- `proofs/lean/`
+- `scripts/verify_all.py`, `include/ez_lattice/maxsim_capcover_v2.hpp`, `src/ez_lattice_maxsim_capi.cpp`, `src/ez_lattice/maxsim_v2_bridge.py`
+- `include/ez_lattice/ezkv_v1.hpp`, `docs/UPSTREAM_LLAMACPP_RFC.md`, `examples/ggml_kv_adapter_smoke.cpp`
+- `src/ez_lattice/ezkv_codec.py`, `cuda/ez_lattice_sm89.cu`, `results/v2_1_ezkv_sm89_scorecard.json`, `proofs/lean/`
 - `paper/ez_lattice_frontier.tex` · PDF: https://jordanendres.com/papers/ez-lattice.pdf
 
 ## Constellation Links

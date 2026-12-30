@@ -7,13 +7,14 @@ import EzLattice
 convention (Pure `Init`-only Lean 4.37.0, `0` Mathlib):
 - Each definitional `example` shows by `rfl` how every predicate and operator used by the main
   theorems unfolds into primitive Lean `Init` types (`Nat`, `Int`, `List`, `Prod`, `Prop`).
-- Each theorem `example` restates all 31 curated headline theorems across all five core paper
-  theorem families (`T1`–`T5`, spanning `T1a`–`T1c`, `T2a`–`T2d`, `T3a`–`T3c`, `T4a`–`T4f`, and
-  `T5a`–`T5c`) with their full un-abbreviated types.
+- Each theorem `example` restates all 38 curated headline theorems across all six core paper
+  theorem families (`T1`–`T6`, spanning `T1a`–`T1c`, `T2a`–`T2d`, `T3a`–`T3c`, `T4a`–`T4f`,
+  `T5a`–`T5c`, and `T6a`–`T6e`) with their full un-abbreviated types.
 - Every `#guard_msgs` block fails the build unless every audited theorem matches its exact live
-  axiom footprint strictly within `{propext, Classical.choice, Quot.sound}` (`2` zero-axiom,
-  `5` `[propext]`-only, `24` `[propext, Classical.choice, Quot.sound]`; `0` `sorryAx`,
-  `0` `Lean.ofReduceBool`, `0` `Lean.trustCompiler`, `0` custom axioms).
+  axiom footprint strictly within `{propext, Classical.choice, Quot.sound}` (`3` zero-axiom,
+  `11` `[propext]`-only, `24` `[propext, Classical.choice, Quot.sound]`; `0` `sorryAx`,
+  `0` `Lean.ofReduceBool`, `0` `Lean.trustCompiler`, `0` custom axioms; `0` `Classical.choice`
+  across all `T6` `MaxSimCert` theorems).
 -/
 
 namespace EZLattice.Challenge
@@ -621,7 +622,132 @@ example :
 
 end T5
 
-/-! ## Section 6: Strict `#guard_msgs` Axiom Pins (31/31 Audited Headline Theorems) -/
+/-! ## Section 6: Theorem Family T6 — v2.2 Certified `MaxSim + LITHE + KeyWi` Pruning Soundness -/
+
+section T6
+open EZLattice.MaxSimCert
+
+/-! ### T6 Definitions (Definitional Unfolding Checks) -/
+
+example (z : Int) : absInt z = (z.natAbs : Int) := rfl
+
+example : TokensBoundValid [] = True := rfl
+example (t : TokenEval) (ts : List TokenEval) :
+    TokensBoundValid (t :: ts) =
+      (0 ≤ t.errBound ∧ absInt (t.exactDot - t.approxDot) ≤ t.errBound ∧ TokensBoundValid ts) := rfl
+
+example (best : Int) : maxSimRowExact best [] = best := rfl
+example (best : Int) (t : TokenEval) (ts : List TokenEval) :
+    maxSimRowExact best (t :: ts) = maxSimRowExact (max best t.exactDot) ts := rfl
+
+example (best : Int) : maxSimRowPruned best [] = best := rfl
+example (best : Int) (t : TokenEval) (ts : List TokenEval) :
+    maxSimRowPruned best (t :: ts) =
+      (if t.approxDot + t.errBound ≤ best then
+         maxSimRowPruned best ts
+       else
+         maxSimRowPruned (max best t.exactDot) ts) := rfl
+
+example : docMaxSim [] = 0 := rfl
+example (r : QueryRowSummary) (rs : List QueryRowSummary) :
+    docMaxSim (r :: rs) = r.rowMax + docMaxSim rs := rfl
+
+example : docUpperSum [] = 0 := rfl
+example (r : QueryRowSummary) (rs : List QueryRowSummary) :
+    docUpperSum (r :: rs) = r.rowUpper + docUpperSum rs := rfl
+
+example : AllRowsBounded [] = True := rfl
+example (r : QueryRowSummary) (rs : List QueryRowSummary) :
+    AllRowsBounded (r :: rs) = (r.rowMax ≤ r.rowUpper ∧ AllRowsBounded rs) := rfl
+
+example {V : Type} (ip : V → V → Int) (d : Int) (T : V → V) :
+    IsScaledOrth ip d T = (∀ x y, ip (T x) (T y) = d * ip x y) := rfl
+
+example {V : Type} (ip : V → V → Int) (q d0 : V) :
+    rowMaxIp ip q d0 [] = ip q d0 := rfl
+example {V : Type} (ip : V → V → Int) (q d0 d1 : V) (ds : List V) :
+    rowMaxIp ip q d0 (d1 :: ds) = max (ip q d0) (rowMaxIp ip q d1 ds) := rfl
+
+example {V : Type} (ip : V → V → Int) (d0 : V) (ds : List V) :
+    docMaxSimIp ip [] d0 ds = 0 := rfl
+example {V : Type} (ip : V → V → Int) (q : V) (qs : List V) (d0 : V) (ds : List V) :
+    docMaxSimIp ip (q :: qs) d0 ds = rowMaxIp ip q d0 ds + docMaxSimIp ip qs d0 ds := rfl
+
+example (a b : Vec4) :
+    dot4 a b = a.x0 * b.x0 + a.x1 * b.x1 + a.x2 * b.x2 + a.x3 * b.x3 := rfl
+
+example (si0 si1 so0 so1 : Int) (v : Vec4) :
+    twinHadamard4 si0 si1 so0 so1 v =
+      { x0 := so0 * (si0 * v.x0 + si1 * v.x1)
+        x1 := so1 * (si0 * v.x0 - si1 * v.x1)
+        x2 := so0 * (si0 * v.x2 + si1 * v.x3)
+        x3 := so1 * (si0 * v.x2 - si1 * v.x3) } := rfl
+
+/-! ### T6 Headline Theorems -/
+
+example (s s_hat eps best : Int)
+    (heps : 0 ≤ eps)
+    (herr : absInt (s - s_hat) ≤ eps)
+    (hprune : s_hat + eps ≤ best) :
+    max best s = best :=
+  maxsim_token_prune_sound s s_hat eps best heps herr hprune
+
+example (best : Int) (toks : List TokenEval)
+    (hvalid : TokensBoundValid toks) :
+    maxSimRowPruned best toks = maxSimRowExact best toks :=
+  maxsim_token_list_prune_sound best toks hvalid
+
+example (rows : List QueryRowSummary) (tau_k : Int)
+    (hrows : AllRowsBounded rows)
+    (hexit : docUpperSum rows ≤ tau_k) :
+    docMaxSim rows ≤ tau_k :=
+  maxsim_doc_early_exit_sound rows tau_k hrows hexit
+
+example (scored remaining : List QueryRowSummary) (tau_k : Int)
+    (hrem : AllRowsBounded remaining)
+    (hexit : docMaxSim scored + docUpperSum remaining ≤ tau_k) :
+    docMaxSim (scored ++ remaining) ≤ tau_k :=
+  maxsim_doc_progressive_early_exit_sound scored remaining tau_k hrem hexit
+
+example {V : Type} (ip : V → V → Int) (d : Int) (T : V → V)
+    (hd : 0 < d)
+    (hT : IsScaledOrth ip d T) :
+    (∀ q x, ip (T q) (T x) = d * ip q x) ∧
+    (∀ q x y, (ip (T q) (T x) ≤ ip (T q) (T y) ↔ ip q x ≤ ip q y) ∧
+              (ip (T q) (T x) < ip (T q) (T y) ↔ ip q x < ip q y)) ∧
+    (∀ qs d0 ds, docMaxSimIp ip (qs.map T) (T d0) (ds.map T) = d * docMaxSimIp ip qs d0 ds) ∧
+    (∀ qs a0 as_ b0 bs,
+      (docMaxSimIp ip (qs.map T) (T a0) (as_.map T) ≤ docMaxSimIp ip (qs.map T) (T b0) (bs.map T) ↔
+        docMaxSimIp ip qs a0 as_ ≤ docMaxSimIp ip qs b0 bs) ∧
+      (docMaxSimIp ip (qs.map T) (T a0) (as_.map T) < docMaxSimIp ip (qs.map T) (T b0) (bs.map T) ↔
+        docMaxSimIp ip qs a0 as_ < docMaxSimIp ip qs b0 bs)) :=
+  maxsim_lithe_invariance_exact ip d T hd hT
+
+example (si0 si1 so0 so1 : Int)
+    (hsi0 : si0 * si0 = 1) (hsi1 : si1 * si1 = 1)
+    (hso0 : so0 * so0 = 1) (hso1 : so1 * so1 = 1) :
+    IsScaledOrth dot4 2 (twinHadamard4 si0 si1 so0 so1) :=
+  twinHadamard4_is_scaled_orth si0 si1 so0 so1 hsi0 hsi1 hso0 hso1
+
+example :
+    let T := twinHadamard4 1 (-1) (-1) 1
+    TokensBoundValid witnessToks ∧
+    maxSimRowPruned 0 witnessToks = 15 ∧
+    maxSimRowExact 0 witnessToks = 15 ∧
+    AllRowsBounded witnessRows ∧
+    docUpperSum witnessRows ≤ 11 ∧
+    docMaxSim witnessRows ≤ 11 ∧
+    dot4 (T { x0 := 2, x1 := 1, x2 := 0, x3 := 1 }) (T witnessDocA0) =
+      2 * dot4 { x0 := 2, x1 := 1, x2 := 0, x3 := 1 } witnessDocA0 ∧
+    docMaxSimIp dot4 witnessQ witnessDocA0 witnessDocAs = 3 ∧
+    docMaxSimIp dot4 witnessQ witnessDocB0 witnessDocBs = 8 ∧
+    docMaxSimIp dot4 (witnessQ.map T) (T witnessDocA0) (witnessDocAs.map T) = 6 ∧
+    docMaxSimIp dot4 (witnessQ.map T) (T witnessDocB0) (witnessDocBs.map T) = 16 :=
+  maxsim_concrete_non_vacuity_witness
+
+end T6
+
+/-! ## Section 7: Strict `#guard_msgs` Axiom Pins (38/38 Audited Headline Theorems) -/
 
 /-- info: 'EZLattice.Allocation.ez_lower_bound_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
@@ -746,5 +872,33 @@ end T5
 /-- info: 'EZLattice.EzKvInterop.ezkv_non_vacuity_witness' does not depend on any axioms -/
 #guard_msgs (whitespace := lax) in
 #print axioms EZLattice.EzKvInterop.ezkv_non_vacuity_witness
+
+/-- info: 'EZLattice.MaxSimCert.maxsim_token_prune_sound' depends on axioms: [propext] -/
+#guard_msgs (whitespace := lax) in
+#print axioms EZLattice.MaxSimCert.maxsim_token_prune_sound
+
+/-- info: 'EZLattice.MaxSimCert.maxsim_token_list_prune_sound' depends on axioms: [propext] -/
+#guard_msgs (whitespace := lax) in
+#print axioms EZLattice.MaxSimCert.maxsim_token_list_prune_sound
+
+/-- info: 'EZLattice.MaxSimCert.maxsim_doc_early_exit_sound' depends on axioms: [propext] -/
+#guard_msgs (whitespace := lax) in
+#print axioms EZLattice.MaxSimCert.maxsim_doc_early_exit_sound
+
+/-- info: 'EZLattice.MaxSimCert.maxsim_doc_progressive_early_exit_sound' depends on axioms: [propext] -/
+#guard_msgs (whitespace := lax) in
+#print axioms EZLattice.MaxSimCert.maxsim_doc_progressive_early_exit_sound
+
+/-- info: 'EZLattice.MaxSimCert.maxsim_lithe_invariance_exact' depends on axioms: [propext] -/
+#guard_msgs (whitespace := lax) in
+#print axioms EZLattice.MaxSimCert.maxsim_lithe_invariance_exact
+
+/-- info: 'EZLattice.MaxSimCert.twinHadamard4_is_scaled_orth' depends on axioms: [propext] -/
+#guard_msgs (whitespace := lax) in
+#print axioms EZLattice.MaxSimCert.twinHadamard4_is_scaled_orth
+
+/-- info: 'EZLattice.MaxSimCert.maxsim_concrete_non_vacuity_witness' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms EZLattice.MaxSimCert.maxsim_concrete_non_vacuity_witness
 
 end EZLattice.Challenge

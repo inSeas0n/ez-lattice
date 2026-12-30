@@ -4,7 +4,7 @@
 Audits every formal, empirical, numerical, parity, and hygiene gate WITHOUT mutating
 the repository working tree (`dirty = 0`):
   1. Pure Init-only Lean 4.37.0 positive proofs (0 Mathlib, 0 sorryAx, 0 native_decide, 0 grind)
-  2. >= 17 mandatory failing Lean negative controls (every file MUST exit rc=1)
+  2. >= 20 mandatory failing Lean negative controls (every file MUST exit rc=1)
   3. Z3 QF_NRA + SymPy real-analytic certificates (--no-write)
   4. Zero-#include wall on cuda/ez_lattice_sm89.cu
   5. Sealed blind holdout manifest SHA-256 integrity
@@ -51,6 +51,7 @@ def verify_lean_tower() -> dict[str, Any]:
         REPO_ROOT / "proofs" / "lean" / "FusedBasisSafety.lean",
         REPO_ROOT / "proofs" / "lean" / "MetricValueFolding.lean",
         REPO_ROOT / "proofs" / "lean" / "EzKvInterop.lean",
+        REPO_ROOT / "proofs" / "lean" / "MaxSimCertProof.lean",
     ]
     pos_summary: dict[str, Any] = {}
     total_theorems_audited = 0
@@ -101,13 +102,13 @@ def verify_lean_tower() -> dict[str, Any]:
         total_theorems_audited += len(axiom_lines)
         pos_summary[pf.name] = {"rc": 0, "audited_theorems": len(axiom_lines)}
 
-    if total_theorems_audited < 46:
-        raise RuntimeError(f"Expected >= 46 audited Lean theorems, found {total_theorems_audited}")
+    if total_theorems_audited < 53:
+        raise RuntimeError(f"Expected >= 53 audited Lean theorems, found {total_theorems_audited}")
 
     neg_dir = REPO_ROOT / "proofs" / "lean" / "neg"
     neg_files = sorted(neg_dir.glob("*.lean"))
-    if len(neg_files) < 17:
-        raise RuntimeError(f"Expected >= 17 failing negative controls, found {len(neg_files)}")
+    if len(neg_files) < 20:
+        raise RuntimeError(f"Expected >= 20 failing negative controls, found {len(neg_files)}")
     neg_summary: dict[str, int] = {}
     for nf in neg_files:
         proc = subprocess.run(

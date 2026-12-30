@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ez-lattice"
-version = "2.1.0"
-description = "Anisotropic SVD + Metadata-Exact Mixed-Lattice Quantization, 4-Language .ezkv v1 Native Zero-Spill sm_89 Paged KV Compression (8.00x), and Covering-Bound Progressive Retrieval"
+version = "2.2.0"
+description = "Anisotropic SVD + Metadata-Exact Mixed-Lattice Quantization, Certified MaxSim+LITHE+KeyWi AVX-512 Late-Interaction Retrieval, and 4-Language .ezkv v1 Native Zero-Spill sm_89 Paged KV Compression (8.00x)"
 readme = "README.md"
 license = "MIT"
 authors = [
