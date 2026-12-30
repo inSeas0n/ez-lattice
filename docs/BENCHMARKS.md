@@ -1,4 +1,4 @@
-# EZ-Lattice (`v2.1.0`) Empirical Benchmarks & Honest Regime Boundaries
+# EZ-Lattice (`v2.3.0`) Empirical Benchmarks & Honest Regime Boundaries
 
 All measurements below are backed directly by tracked JSON artifacts in [`results/`](../results/) and audited against sealed blind holdout manifests (`results/holdout_manifests/INDEX.json`) by `scripts/verify_all.py`. Hardware: AMD Ryzen 7 9800X3D (AVX-512+GFNI+VBMI, cold-L3) and NVIDIA RTX 4070 Ti SUPER (`sm_89`, peak VRAM strictly `<= 11.44 GiB < 12 GiB` cap).
 
@@ -138,10 +138,38 @@ Authoritative artifact: [`results/v2_1_ezkv_sm89_scorecard.json`](../results/v2_
 | **`qwen25_7b.ezkv`** | `28 / 4 / 28 / 128` | `581 B` | `1c63ea1e75af3930` | `0 B` | `0.0` | `6.56e-6` | `40.72 us` | `25.54 us` (`5.13 GB/s`) |
 | **`qwen3_14b.ezkv`** | `40 / 8 / 32 / 128` | `581 B` | `a18843f96b7da46f` | `0 B` | `0.0` | `9.00e-7` | `52.19 us` | `23.55 us` (`11.13 GB/s`) |
 
-## 7. Honest Regime Boundaries (Where EZ-Lattice Does Not Beat Isotropic or Learned PQ)
+## 7. `v2.3.0` Certified Split-K 4×-ILP Sparse-Page `sm_89` KV Decode (`T7`) & Real-Weight `Qwen2.5-7B-Instruct` `.ezkv` Audit
+
+Authoritative artifacts: [`results/w75_sparse_pageskip_sm89_receipt.json`](../results/w75_sparse_pageskip_sm89_receipt.json) (Cold-L2 `sm_89` serving sweep across `Qwen-7B` & `SmolLM2`, `0 B` PTX spills, `0.0%` dense fallback penalty) and [`results/w76_real_qwen25_7b_pageskip_sm89_receipt.json`](../results/w76_real_qwen25_7b_pageskip_sm89_receipt.json) (genuine post-RoPE activations extracted from cached `Qwen/Qwen2.5-7B-Instruct` on non-repeating `HANDBOOK.md` prose, `S = 4096`, `224` real Q heads across 8 layers `[0,4,8,12,16,20,24,27]`, routed through calibrated `qwen25_7b.ezkv` with exact `R_m·μ_k` bias separation and same-domain quantized `seed_max`, `peak_vram = 149.85 MiB`).
+
+### A. Cold-L2 `sm_89` Sparse-Value Decode Scaling (`64 MiB` L2 Flush, `0 B` Extra KV Metadata)
+
+| Shape / Workload (`skip_tau = 12.0` vs. Dense `0.0`) | Warp Skip | Dense `τ=0` | **Sparse `τ=12`** | **Speedup** | `max_abs_err` | `min_cosine` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`Qwen-7B` `B=1, S=32K` (8% active)** | `91.89%` | `221.18 us` | **`120.83 us`** | **`1.831×`** | `1.77e-3` | `0.999999` |
+| **`Qwen-7B` `B=8, S=8K` (8% active)** | `91.41%` | `177.15 us` | **`84.99 us`** | **`2.084×`** | `3.13e-3` | `0.999999` |
+| **`Qwen-7B` `B=32, S=32K` (8% active)** | `91.89%` | `3,048.45 us` | **`1,264.64 us`** | **`2.411×`** | `3.39e-3` | `0.999994` |
+| **`SmolLM2` `B=8, S=4K` (8% active)** | `90.62%` | `276.48 us` | **`118.78 us`** | **`2.328×`** | `2.43e-3` | `1.000000` |
+| **`Qwen-7B` `B=8, S=8K` (100% dense control)** | `0.00%` | `162.82 us` | **`162.82 us`** | **`1.000×`** | `0.0` | `1.000000` |
+
+### B. Genuine `Qwen/Qwen2.5-7B-Instruct` `.ezkv` 8-Layer (`224` Real Heads) `S = 4096` Cold-L2 Audit + Live `T7a` Negative Control
+
+| Threshold `τ` (`qwen25_7b.ezkv`, `R_m·μ_k` ON) | Mean Tok Skip | Mean Warp Skip | `B=1` 8-Layer Sum | `B=8` 8-Layer Sum | Worst `max_abs_err` (`224` h) | Worst `min_cosine` (`224` h) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `0.0` *(dense baseline)* | `0.00%` | `0.00%` | `1,089.6 us` (`1.00×`) | `1,205.3 us` (`1.00×`) | `0.00e+00` | `1.000000` |
+| **`14.0`** *(T7a-exact quantized seed)* | `4.52%` | `0.03%` | `1,069.3 us` (`1.02×`) | `1,198.1 us` (`1.01×`) | **`3.75e-04`** | **`1.000000`** |
+| **`12.0`** *(recommended)* | `12.65%` | `0.39%` | `1,102.9 us` (`0.99×`) | `1,219.6 us` (`0.99×`) | **`6.11e-03`** | **`0.999981`** |
+| `10.0` | `31.48%` | `2.30%` | `1,109.2 us` (`0.98×`) | `1,213.5 us` (`0.99×`) | `7.00e-02` | `0.998725` |
+| `8.0` *(Layer 16: `35.35%` warp skip)* | `59.00%` | `11.04%` | `1,037.3 us` (`1.05×`) | **`1,130.9 us` (`1.07×`)** | `3.40e-01` | `0.968757` |
+| *Live `T7a` Negative Control (`seed + 20`, `τ=14`)* | — | — | — | — | `7.25e+00` | **`0.000000` (`8/8` layers)** |
+
+- **Empirical Confirmation of `T7a` Precondition (`seedScores ⊆ allScores`):** An uncentered v1 run without `.ezkv` `mu_k_pre` (`|k_bias| = 171..414`) using cross-domain FP16 `seed_max` violated `T7a`, dropping `min_cosine` to `-0.033447` at `τ = 14.0`; switching to calibrated `qwen25_7b.ezkv` + same-domain quantized `seed_max` restored **`worst_min_cosine = 1.000000`** at `τ = 14.0` and **`0.999981`** at `τ = 12.0` across all `224` real heads, while deliberately violating `T7a` (`+20.0`) collapses cosine to `0.0` across `8/8` layers.
+
+## 8. Honest Regime Boundaries (Where EZ-Lattice Does Not Beat Isotropic or Learned PQ)
 
 1. **Isotropic Null Regime (`N(0, I)`):** Spectral splitting provides zero theoretical advantage; Ledoit-Wolf shrinkage (`α_LW = 1.0000`) plus CV collapses cleanly to a uniform lattice (`<= 0.0047 dB` drift).
 2. **Honest Kill of `W_O`-Metric Value Splitting & Page-16 Shared Scales (`v2_phase0_value_shootout.json`):** Splitting flat Value channels regresses `W_O`-SQNR by `-1.00 dB` (`10.43 -> 9.43 dB`) and Page-16 shared scales fail under token-norm spikes (`SmolLM2` WT2-8K `10.32 -> 61.88`); uniform on-chip FWHT + bijective `NV-E8` + per-token `UE5M3` wins across all 3 models with zero weight mutation.
+3. **Honest Kill of `M2-ZeroByte` K1-Only Early Exit & `M2-PageBall` Cauchy-Schwarz Envelope + Short-Context `G = 7` Union Scaling (`v2.3.0`):** Exact K1-only residual ceiling (`B_K2 = 28.68`) and Page-16 key dispersion radii produce `0.00%` real-model warp/page skip at `τ = 12..14` and were killed before CUDA shipping. On short `S = 4096` `Qwen2.5-7B` (`G = 7` union over 32-token warps), real warp skip stays `0.4%–2.3%` at `τ = 10..12` (so short-context latency stays ~parity `0.99×–1.01×` with `0.0%` dense fallback penalty, while `1.83×–2.41×` Cold-L2 speedups realize at high-sparsity long contexts `S = 8K–32K`).
 3. **Near-Isotropic Cross-Modal Embeddings (`Text2Image-200K`, `r_eff = 121–160`):** Centered biorthogonal recall (`0.369` vs. `0.361` isotropic, `p = 0.588`) is statistically tied; uncentered biorthogonal whitening actually *hurts* Top-10 ranking by `-9.6 pp` by amplifying the cross-modal mean offset before centering restores `+10.4 pp`.
 4. **High-RAM Learned Centroids (`OPQ` on Hippo-768d / OpenAI-1536d `1.00b`):** When `786 KB–1.57 MB` of learned k-means codebook RAM and multi-second training are acceptable without deterministic covering bounds, `OPQ` retains `+2.35 pp` (OpenAI) to `+18.9 pp` (Hippo) higher direct Recall@10 (though on highly skewed GIST-1M `1.00b`, `OPQ` collapses to `0.478` vs. EZ-Lattice `0.982`).
 5. **Small-Dimension Metadata Floor (`D = 64..128` flat Value layers):** Splitting a band adds a `16`-bit scale (`16/D` bpd), requiring `>= 0.75 dB` (`D=128`) or `1.50 dB` (`D=64`) spectral gain to pay back metadata; our CV gate prevents regressions on flat Value layers.

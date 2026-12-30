@@ -1,4 +1,4 @@
-# ez-lattice (v2.2.0) — Machine Discovery Card (llms.txt)
+# ez-lattice (v2.3.0) — Machine Discovery Card (llms.txt)
 # Author: Jordan D. Endres (ORCID: https://orcid.org/0009-0007-1081-324X) | Hub: https://github.com/inSeas0n
 # Repo: https://github.com/inSeas0n/ez-lattice | Showcase: https://jordanendres.com/ez-lattice
 # Concept DOI: https://doi.org/10.5281/zenodo.25270857 | v2.0.0: https://doi.org/10.5281/zenodo.25325788 | v1.0.0: https://doi.org/10.5281/zenodo.25270858
@@ -7,9 +7,9 @@
 # Affiliation Disclaimer: Independent research by Jordan D. Endres; not affiliated with or endorsed by Google LLC, Google DeepMind, Alphabet Inc., or Springer Nature / Nature Portfolio.
 
 ## Summary
-- Pitch: Anisotropic SVD + mixed-lattice quantization, certified MaxSim+LITHE+KeyWi AVX-512 C-API, and 4-language .ezkv v1 zero-spill sm_89 paged KV (8.00x)
-- Verified Headline: Certified MaxSim+LITHE C-API (98.94% skip, 2.76x-4.63x, 0.0 diff) · 4-Language .ezkv v1 + ggml RFC · 8.00x sm_89 KV · 53 Lean 4.37 (+20 Neg, 8/8 Palomar C3/A)
-- External Status: 53 audited pure-Init Lean 4.37.0 thms (38 Challenge, 97 pos, +20 neg, 8/8 Palomar C3/A) · AVX-512 8-query tiled MaxSim+LITHE C-API (22/22 ABI probes) · Zero-dep C++20 ezkv_v1.hpp + ggml RFC · 16 zero-spill sm_89 kernels (6/6 live wins)
+- Pitch: Anisotropic SVD + mixed-lattice quantization, certified sparse-page sm_89 KV (T7, 2.41x), MaxSim+LITHE AVX-512 C-API, and 4-lang .ezkv v1 (8x)
+- Verified Headline: Sparse-Page sm_89 KV (1.83x-2.41x Cold-L2, 0% dense pen., real Qwen2.5-7B cos=1.000000@14) · MaxSim+LITHE (98.94% skip, 0.0 diff) · 61 Lean 4.37 (+24 Neg, 8/8 Palomar)
+- External Status: 61 pure-Init Lean 4.37.0 thms (46 Challenge, 121 pos, +24 neg, 8/8 Palomar C3/A) · 4x-ILP sparse sm_89 KV (0 B spills) · MaxSim+LITHE C-API (22/22 ABI) · 4-lang .ezkv v1
 
 ## Commands
 - Verify: `CUDA_VISIBLE_DEVICES=-1 uv run --no-sync python scripts/verify_all.py --check-clean-git`
@@ -18,7 +18,7 @@
 ## Key Paths
 - `scripts/verify_all.py`, `include/ez_lattice/maxsim_capcover_v2.hpp`, `src/ez_lattice_maxsim_capi.cpp`, `src/ez_lattice/maxsim_v2_bridge.py`
 - `include/ez_lattice/ezkv_v1.hpp`, `docs/UPSTREAM_LLAMACPP_RFC.md`, `examples/ggml_kv_adapter_smoke.cpp`
-- `src/ez_lattice/ezkv_codec.py`, `cuda/ez_lattice_sm89.cu`, `results/v2_1_ezkv_sm89_scorecard.json`, `proofs/lean/`
+- `src/ez_lattice/ezkv_codec.py`, `cuda/ez_lattice_sm89.cu`, `results/w75_sparse_pageskip_sm89_receipt.json`, `results/w76_real_qwen25_7b_pageskip_sm89_receipt.json`, `results/v2_1_ezkv_sm89_scorecard.json`, `proofs/lean/`
 - `paper/ez_lattice_frontier.tex` · PDF: https://jordanendres.com/papers/ez-lattice.pdf
 
 ## Constellation Links

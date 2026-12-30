@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use EZ-Lattice, its formal Lean 4 proofs, or its AVX-512/CUDA kernels in your research or software, please cite it as below."
-title: "EZ-Lattice v2.2.0: Anisotropic Spectral Decomposition, Certified MaxSim+LITHE+KeyWi Retrieval & 4-Language .ezkv v1 Paged KV Compression"
+title: "EZ-Lattice v2.3.0: Anisotropic Spectral Decomposition, Certified Sparse-Page sm_89 KV Decode (T7), MaxSim+LITHE+KeyWi & 4-Language .ezkv v1"
 type: software
 authors:
   - family-names: "Endres"
@@ -8,7 +8,7 @@ authors:
     email: "jdendres93@gmail.com"
     website: "https://jordanendres.com"
     orcid: "https://orcid.org/0009-0007-1081-324X"
-version: "2.2.0"
+version: "2.3.0"
 date-released: "2026-12-30"
 doi: "10.5281/zenodo.25270857"
 identifiers:

@@ -1,0 +1,304 @@
+{
+  "schema_version": "w76.ez_lattice_real_qwen25_7b_pageskip_sm89.v2",
+  "model_id": "Qwen/Qwen2.5-7B-Instruct",
+  "ezkv_artifact": "qwen25_7b.ezkv",
+  "ezkv_profile_id": 1,
+  "prose_source": "HANDBOOK.md (non-repeating)",
+  "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+  "ptx_max_local_bytes": 0,
+  "peak_vram_mib": 149.85,
+  "num_real_layers": 8,
+  "total_real_q_heads": 224,
+  "layer_indices": [
+    0,
+    4,
+    8,
+    12,
+    16,
+    20,
+    24,
+    27
+  ],
+  "S": 4096,
+  "Hq": 28,
+  "Hkv": 4,
+  "HD": 128,
+  "rope_theta": 1000000.0,
+  "n_splits": 4,
+  "batch_bench": 8,
+  "sink_tokens": 4,
+  "recency_tokens": 64,
+  "t7a_exact_quantized_seed": true,
+  "extract_sec": 108.76,
+  "total_sec": 111.77,
+  "rows": [
+    {
+      "tau": 0.0,
+      "mean_tok_skip_pct": 0.0,
+      "mean_warp_skip_pct": 0.0,
+      "per_layer_warp_skip_pct": {
+        "0": 0.0,
+        "4": 0.0,
+        "8": 0.0,
+        "12": 0.0,
+        "16": 0.0,
+        "20": 0.0,
+        "24": 0.0,
+        "27": 0.0
+      },
+      "per_layer_min_cosine": {
+        "0": 1.0,
+        "4": 1.0,
+        "8": 1.0,
+        "12": 1.0,
+        "16": 1.0,
+        "20": 1.0,
+        "24": 1.0,
+        "27": 1.0
+      },
+      "per_layer_max_abs_err": {
+        "0": 0.0,
+        "4": 0.0,
+        "8": 0.0,
+        "12": 0.0,
+        "16": 0.0,
+        "20": 0.0,
+        "24": 0.0,
+        "27": 0.0
+      },
+      "b1_8layer_sum_us": 1089.63,
+      "b1_speedup_vs_dense": 1.0,
+      "b8_8layer_sum_us": 1205.34,
+      "b8_speedup_vs_dense": 1.0,
+      "worst_max_abs_err_224heads": 0.0,
+      "worst_min_cosine_224heads": 1.0,
+      "mean_layer_min_cosine": 1.0
+    },
+    {
+      "tau": 14.0,
+      "mean_tok_skip_pct": 4.52,
+      "mean_warp_skip_pct": 0.03,
+      "per_layer_warp_skip_pct": {
+        "0": 0.0,
+        "4": 0.0,
+        "8": 0.0,
+        "12": 0.0,
+        "16": 0.2,
+        "20": 0.0,
+        "24": 0.0,
+        "27": 0.0
+      },
+      "per_layer_min_cosine": {
+        "0": 1.0,
+        "4": 1.0,
+        "8": 1.0,
+        "12": 1.0,
+        "16": 1.0,
+        "20": 1.0,
+        "24": 1.0,
+        "27": 1.0
+      },
+      "per_layer_max_abs_err": {
+        "0": 1.565e-07,
+        "4": 0.0002919,
+        "8": 5.484e-06,
+        "12": 2.885e-05,
+        "16": 0.0001042,
+        "20": 0.0001528,
+        "24": 0.000236,
+        "27": 0.000375
+      },
+      "b1_8layer_sum_us": 1069.25,
+      "b1_speedup_vs_dense": 1.019,
+      "b8_8layer_sum_us": 1198.08,
+      "b8_speedup_vs_dense": 1.006,
+      "worst_max_abs_err_224heads": 0.000375,
+      "worst_min_cosine_224heads": 1.0,
+      "mean_layer_min_cosine": 1.0
+    },
+    {
+      "tau": 12.0,
+      "mean_tok_skip_pct": 12.65,
+      "mean_warp_skip_pct": 0.39,
+      "per_layer_warp_skip_pct": {
+        "0": 0.0,
+        "4": 0.0,
+        "8": 0.0,
+        "12": 0.0,
+        "16": 3.12,
+        "20": 0.0,
+        "24": 0.0,
+        "27": 0.0
+      },
+      "per_layer_min_cosine": {
+        "0": 1.0,
+        "4": 0.999981,
+        "8": 1.0,
+        "12": 0.999996,
+        "16": 1.0,
+        "20": 1.0,
+        "24": 0.999991,
+        "27": 0.999998
+      },
+      "per_layer_max_abs_err": {
+        "0": 1.281e-05,
+        "4": 0.002877,
+        "8": 0.0001663,
+        "12": 0.001231,
+        "16": 0.001406,
+        "20": 0.002588,
+        "24": 0.006108,
+        "27": 0.005257
+      },
+      "b1_8layer_sum_us": 1102.91,
+      "b1_speedup_vs_dense": 0.988,
+      "b8_8layer_sum_us": 1219.58,
+      "b8_speedup_vs_dense": 0.988,
+      "worst_max_abs_err_224heads": 0.006108,
+      "worst_min_cosine_224heads": 0.999981,
+      "mean_layer_min_cosine": 0.999996
+    },
+    {
+      "tau": 10.0,
+      "mean_tok_skip_pct": 31.48,
+      "mean_warp_skip_pct": 2.3,
+      "per_layer_warp_skip_pct": {
+        "0": 0.0,
+        "4": 0.2,
+        "8": 0.2,
+        "12": 0.0,
+        "16": 10.16,
+        "20": 2.15,
+        "24": 0.78,
+        "27": 4.88
+      },
+      "per_layer_min_cosine": {
+        "0": 0.999999,
+        "4": 0.998975,
+        "8": 0.999996,
+        "12": 0.999394,
+        "16": 0.999992,
+        "20": 0.99998,
+        "24": 0.998725,
+        "27": 0.999477
+      },
+      "per_layer_max_abs_err": {
+        "0": 0.0005324,
+        "4": 0.01844,
+        "8": 0.003592,
+        "12": 0.01773,
+        "16": 0.0103,
+        "20": 0.0207,
+        "24": 0.06999,
+        "27": 0.04561
+      },
+      "b1_8layer_sum_us": 1109.18,
+      "b1_speedup_vs_dense": 0.982,
+      "b8_8layer_sum_us": 1213.47,
+      "b8_speedup_vs_dense": 0.993,
+      "worst_max_abs_err_224heads": 0.06999,
+      "worst_min_cosine_224heads": 0.998725,
+      "mean_layer_min_cosine": 0.999567
+    },
+    {
+      "tau": 8.0,
+      "mean_tok_skip_pct": 59.0,
+      "mean_warp_skip_pct": 11.04,
+      "per_layer_warp_skip_pct": {
+        "0": 0.0,
+        "4": 3.32,
+        "8": 1.95,
+        "12": 6.25,
+        "16": 35.35,
+        "20": 15.62,
+        "24": 9.38,
+        "27": 16.41
+      },
+      "per_layer_min_cosine": {
+        "0": 0.999565,
+        "4": 0.977878,
+        "8": 0.999496,
+        "12": 0.981309,
+        "16": 0.999741,
+        "20": 0.99914,
+        "24": 0.968757,
+        "27": 0.980346
+      },
+      "per_layer_max_abs_err": {
+        "0": 0.005715,
+        "4": 0.0746,
+        "8": 0.03264,
+        "12": 0.1021,
+        "16": 0.04357,
+        "20": 0.09143,
+        "24": 0.3397,
+        "27": 0.2911
+      },
+      "b1_8layer_sum_us": 1037.31,
+      "b1_speedup_vs_dense": 1.05,
+      "b8_8layer_sum_us": 1130.94,
+      "b8_speedup_vs_dense": 1.066,
+      "worst_max_abs_err_224heads": 0.3397,
+      "worst_min_cosine_224heads": 0.968757,
+      "mean_layer_min_cosine": 0.988279
+    }
+  ],
+  "live_t7a_negative_control": {
+    "description": "Deliberately violate Lean Theorem T7a (seed_max = quantized_seed + 20.0) at tau=14.0",
+    "worst_min_cosine": 0.0,
+    "worst_max_abs_err": 7.252025,
+    "per_layer": [
+      {
+        "layer": 0,
+        "t7a_violation_delta": 20.0,
+        "max_abs_err": 1.791877,
+        "min_cosine": 0.0
+      },
+      {
+        "layer": 4,
+        "t7a_violation_delta": 20.0,
+        "max_abs_err": 3.745617,
+        "min_cosine": 0.0
+      },
+      {
+        "layer": 8,
+        "t7a_violation_delta": 20.0,
+        "max_abs_err": 3.28142,
+        "min_cosine": 0.0
+      },
+      {
+        "layer": 12,
+        "t7a_violation_delta": 20.0,
+        "max_abs_err": 3.962455,
+        "min_cosine": 0.0
+      },
+      {
+        "layer": 16,
+        "t7a_violation_delta": 20.0,
+        "max_abs_err": 2.626331,
+        "min_cosine": 0.0
+      },
+      {
+        "layer": 20,
+        "t7a_violation_delta": 20.0,
+        "max_abs_err": 2.557298,
+        "min_cosine": 0.0
+      },
+      {
+        "layer": 24,
+        "t7a_violation_delta": 20.0,
+        "max_abs_err": 4.281442,
+        "min_cosine": 0.0
+      },
+      {
+        "layer": 27,
+        "t7a_violation_delta": 20.0,
+        "max_abs_err": 7.252025,
+        "min_cosine": 0.0
+      }
+    ]
+  },
+  "v1_uncentered_fp16_seed_discovery": {
+    "note": "Earlier v1 run without .ezkv mu_k_pre centering (|k_bias|=171..414) + cross-domain FP16 seed_max empirically violated T7a, dropping min_cos to -0.033447 at tau=14.0; switching to calibrated .ezkv + same-domain quantized seed_max restores exact T7a soundness."
+  }
+}

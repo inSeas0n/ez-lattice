@@ -40,7 +40,15 @@
     "EZLattice.MaxSimCert.maxsim_doc_progressive_early_exit_sound",
     "EZLattice.MaxSimCert.maxsim_lithe_invariance_exact",
     "EZLattice.MaxSimCert.twinHadamard4_is_scaled_orth",
-    "EZLattice.MaxSimCert.maxsim_concrete_non_vacuity_witness"
+    "EZLattice.MaxSimCert.maxsim_concrete_non_vacuity_witness",
+    "EZLattice.CertifiedPageSkip.splitk_seed_monotonicity",
+    "EZLattice.CertifiedPageSkip.omitted_mass_cardinality_bound",
+    "EZLattice.CertifiedPageSkip.omitted_mass_and_output_perturbation_exact",
+    "EZLattice.CertifiedPageSkip.gqa_union_page_skip_sound",
+    "EZLattice.CertifiedPageSkip.warp_partition_skip_sound",
+    "EZLattice.CertifiedPageSkip.cauchy_schwarz_sq_int",
+    "EZLattice.CertifiedPageSkip.page_envelope_cs_sq_sound",
+    "EZLattice.CertifiedPageSkip.pageskip_concrete_non_vacuity_witness"
   ],
   "permitted_axioms": [
     "propext",
@@ -51,15 +59,16 @@
   "lake_dir": "proofs/lean",
   "lean_toolchain": "leanprover/lean4:v4.37.0",
   "challenge_file": "proofs/lean/Challenge.lean",
-  "comparator_hash": "f20ac428e55dff8163796d46d307e5bfb2ff13b9b652a170f9018686b7b1cd88",
+  "comparator_hash": "80d7da1698f100da501056160da049bcab73feb61f04f6f13c3dbdac5a8379b8",
   "file_sha256": {
-    "proofs/lean/Challenge.lean": "b1a732aba3e25f43d312bf1367889ea69d9fa4d29497fa04d3f4f5ae85549925",
-    "proofs/lean/EzLattice.lean": "6f9ddb7d8b9a85c7f2b705a6eb31c28f65a770a34383945823f50bf749c18dac",
+    "proofs/lean/Challenge.lean": "99541f7ad48f8859e2990d3d872ffb7fb1e870448bc617c1317aed038370b858",
+    "proofs/lean/EzLattice.lean": "f72170ea9d9fae653faddb2733fc8e12eb14cdd01322491f170fc1af1c866816",
     "proofs/lean/EzKvInterop.lean": "5713486b07a8520119cfebcf81901fb87d28b1dde3bc4be142a8dcf36c034dc1",
     "proofs/lean/MaxSimCertProof.lean": "eedf40cde16d2ee56b86897144e2e768b70f39d7ac06e926c221a4f006052458",
     "proofs/lean/lean-toolchain": "32041a819f6cae66777e74d0192fe085aca70cf6933c88130ce8a5a15166341e",
-    "proofs/lean/lakefile.toml": "b82b9f66135e2335cbde329393d6fa06a9024867ff80a3c0da011b3c114c16d3",
-    "proofs/lean/lake-manifest.json": "33b44f5e79e11a5495090bf424327dc5ec71a2d356c0be368d3c69818767b070"
+    "proofs/lean/lakefile.toml": "393399e808148ae694ea08b17654baaa534586fa3a090f37a1f99cdf39180009",
+    "proofs/lean/lake-manifest.json": "33b44f5e79e11a5495090bf424327dc5ec71a2d356c0be368d3c69818767b070",
+    "proofs/lean/CertifiedPageSkipProof.lean": "379d9cc92f0315a5c1c8139cb67f0d5afa1cec303f30ca1b54cd4cd311552449"
   },
   "paranoid_kernel_receipt": {
     "lean_check_level": "KERNEL_PARANOID",
@@ -73,8 +82,8 @@
     "kernels_skipped": [
       "lean4lean:incompatible_olean_header_v4.37.0"
     ],
-    "paranoid_theorems_checked": 38,
-    "note": "100% Pure-Init Lean 4.37.0 (0 Mathlib, 0 sorryAx, 0 native_decide; 3 zero-axiom, 11 propext-only, 24 <= {propext, Classical.choice, Quot.sound}; 0 Classical.choice across all T6 MaxSimCertProof theorems); full NDJSON export of all 38 Challenge.lean theorems replays cleanly across leanchecker-paranoid, nanoda_bin, con-leche, and con-ron (and 8/8 via palomar-verify v1.2.0).",
+    "paranoid_theorems_checked": 46,
+    "note": "100% Pure-Init Lean 4.37.0 (0 Mathlib, 0 sorryAx, 0 native_decide; 3 zero-axiom, 11 propext-only, 32 <= {propext, Classical.choice, Quot.sound}; 0 Classical.choice across all T6 MaxSimCertProof theorems); full NDJSON export of all 46 Challenge.lean theorems (T1-T7) replays cleanly across leanchecker-paranoid, nanoda_bin, con-leche, and con-ron (and 8/8 via palomar-verify v1.2.0).",
     "verify_command": "agy-verify publish-audit --repo ez-lattice --paranoid --palomar-ready --qed-leaf --pretty"
   }
 }
