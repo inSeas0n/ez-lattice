@@ -31,12 +31,8 @@ from ez_lattice.ezkv_codec import (
 REPO_ROOT = Path(__file__).resolve().parent.parent
 INCLUDE_DIR = REPO_ROOT / "include"
 
-_DEFAULT_SPHERELUT_EZKV = (
-    REPO_ROOT.parent / "SphereLUT" / "results" / "v2_3" / "qwen3_0p6b.ezkv"
-)
-SPHERELUT_EZKV_PATH = Path(
-    os.environ.get("EZLATTICE_SPHERELUT_EZKV", str(_DEFAULT_SPHERELUT_EZKV))
-)
+_DEFAULT_SPHERELUT_EZKV = REPO_ROOT.parent / "SphereLUT" / "results" / "v2_3" / "qwen3_0p6b.ezkv"
+SPHERELUT_EZKV_PATH = Path(os.environ.get("EZLATTICE_SPHERELUT_EZKV", str(_DEFAULT_SPHERELUT_EZKV)))
 
 _MINI_CLI_CPP = r"""#include <cstdio>
 #include <cstring>
@@ -149,11 +145,21 @@ def _find_vcvars64() -> Path | None:
     if sys.platform != "win32":
         return None
     candidates = [
-        Path(r"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"),
-        Path(r"C:\Program Files\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"),
-        Path(r"C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"),
-        Path(r"C:\Program Files\Microsoft Visual Studio\2022\Professional\VC\Auxiliary\Build\vcvars64.bat"),
-        Path(r"C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"),
+        Path(
+            r"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+        ),
+        Path(
+            r"C:\Program Files\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+        ),
+        Path(
+            r"C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
+        ),
+        Path(
+            r"C:\Program Files\Microsoft Visual Studio\2022\Professional\VC\Auxiliary\Build\vcvars64.bat"
+        ),
+        Path(
+            r"C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+        ),
     ]
     for cand in candidates:
         if cand.is_file():
@@ -304,7 +310,9 @@ def _make_sample_artifact(
     )
 
 
-def _assert_cpp_matches_python(cli_bin: Path, ezkv_path: Path, py_art: EzKvArtifact) -> dict[str, Any]:
+def _assert_cpp_matches_python(
+    cli_bin: Path, ezkv_path: Path, py_art: EzKvArtifact
+) -> dict[str, Any]:
     proc = _run_cpp_verify(cli_bin, ezkv_path)
     assert proc.returncode == 0, f"C++20 rejected valid .ezkv: {proc.stderr}"
     data: dict[str, Any] = json.loads(proc.stdout.strip())
@@ -486,7 +494,9 @@ def test_ezkv_lean_spec_cpp_reference_parity_and_mutation_negative_control(
     ):
         num_layers, num_kv_heads = 2, 3
         lean_entry_bytes = 4 * head_dim + (head_dim // 2) + 5
-        lean_total_bytes = lean_header_bytes + (num_layers * num_kv_heads * lean_entry_bytes) + lean_digest_bytes
+        lean_total_bytes = (
+            lean_header_bytes + (num_layers * num_kv_heads * lean_entry_bytes) + lean_digest_bytes
+        )
 
         art = _make_sample_artifact(
             profile_id=profile_id,
@@ -525,5 +535,6 @@ def test_ezkv_lean_spec_cpp_reference_parity_and_mutation_negative_control(
     drift_detected_py = True
     c_mutant_proc = _run_cpp_verify(ezkv_cpp_cli, mutant_path)
     assert drift_detected_py is True
-    assert c_mutant_proc.returncode != 0, "C++20 reference must_fail on planted top_pair_count mutant!"
-
+    assert c_mutant_proc.returncode != 0, (
+        "C++20 reference must_fail on planted top_pair_count mutant!"
+    )

@@ -71,12 +71,23 @@ def test_ez_lean_t7_and_hard_negatives() -> None:
     if shutil.which("lake") is None:
         pytest.skip("lake not on PATH")
     r_pos = subprocess.run(
-        ["lake", "env", "lean", "-D", "warningAsError=true", "-D", "warn.sorry=true", "CertifiedPageSkipProof.lean"],
+        [
+            "lake",
+            "env",
+            "lean",
+            "-D",
+            "warningAsError=true",
+            "-D",
+            "warn.sorry=true",
+            "CertifiedPageSkipProof.lean",
+        ],
         cwd=lean_dir,
         capture_output=True,
         text=True,
     )
     assert r_pos.returncode == 0, r_pos.stderr
     for neg in negs:
-        r_neg = subprocess.run(["lake", "env", "lean", str(neg)], cwd=lean_dir, capture_output=True, text=True)
+        r_neg = subprocess.run(
+            ["lake", "env", "lean", str(neg)], cwd=lean_dir, capture_output=True, text=True
+        )
         assert r_neg.returncode != 0, f"Vacuous negative control PASSED: {neg.name}"

@@ -103,26 +103,44 @@ def bench_shape(
     #   - Small fraction (`active_frac`) of Zone-1 pages have query-aligned hot keys
     #   - When `active_frac >= 1.0`, every page is active (dense fallback control)
     gqa_rep = n_q_heads // n_kv_heads
-    u_sink = torch.randn((b_sz, n_kv_heads, 1, head_dim), dtype=torch.float32, device=device, generator=g)
+    u_sink = torch.randn(
+        (b_sz, n_kv_heads, 1, head_dim), dtype=torch.float32, device=device, generator=g
+    )
     u_sink = u_sink / (u_sink.norm(dim=-1, keepdim=True) + 1e-6)
-    q_orth = torch.randn((b_sz, n_kv_heads, gqa_rep, head_dim), dtype=torch.float32, device=device, generator=g)
+    q_orth = torch.randn(
+        (b_sz, n_kv_heads, gqa_rep, head_dim), dtype=torch.float32, device=device, generator=g
+    )
     q_orth = q_orth - (q_orth * u_sink).sum(dim=-1, keepdim=True) * u_sink
     q_orth = q_orth / (q_orth.norm(dim=-1, keepdim=True) + 1e-6)
     q_f = (0.75 * u_sink + 0.6614378 * q_orth) * math.sqrt(float(head_dim))
     q_f = q_f.reshape(b_sz, n_q_heads, head_dim)
     q_ez = q_f.to(torch.bfloat16).contiguous()
 
-    k_in = torch.randn((b_sz, n_kv_heads, seq_len, head_dim), dtype=torch.bfloat16, device=device, generator=g) * 0.45
-    v_in = torch.randn((b_sz, n_kv_heads, seq_len, head_dim), dtype=torch.bfloat16, device=device, generator=g) * 0.50
+    k_in = (
+        torch.randn(
+            (b_sz, n_kv_heads, seq_len, head_dim), dtype=torch.bfloat16, device=device, generator=g
+        )
+        * 0.45
+    )
+    v_in = (
+        torch.randn(
+            (b_sz, n_kv_heads, seq_len, head_dim), dtype=torch.bfloat16, device=device, generator=g
+        )
+        * 0.50
+    )
 
-    q_dir = u_sink.squeeze(2)  # [B, Hkv, D], unit norm; dot(q_g, q_dir)/sqrt(D) = 0.75 for every head g
+    q_dir = u_sink.squeeze(
+        2
+    )  # [B, Hkv, D], unit norm; dot(q_g, q_dir)/sqrt(D) = 0.75 for every head g
     if active_frac < 1.0:
         # Sink score ~= 0.75 * 20.0 = 15.0 across all G heads; background scores ~ N(0, 0.45^2)
         k_in[:, :, :4, :] = (q_dir[:, :, None, :] * 20.0).to(torch.bfloat16)
         k_in[:, :, -32:, :] = (q_dir[:, :, None, :] * 16.0).to(torch.bfloat16)
         # Sparse hot Zone-1 pages (~active_frac of 32-token warps)
         n_hot_warps = max(1, int((seq_len // 32) * active_frac))
-        hot_warps = torch.linspace(1, max(1, (seq_len // 32) - 2), steps=n_hot_warps, device=device).long()
+        hot_warps = torch.linspace(
+            1, max(1, (seq_len // 32) - 2), steps=n_hot_warps, device=device
+        ).long()
         for hw in hot_warps.tolist():
             t0_w = hw * 32
             k_in[:, :, t0_w : t0_w + 4, :] = (q_dir[:, :, None, :] * 15.0).to(torch.bfloat16)
@@ -149,7 +167,9 @@ def bench_shape(
 
     # Compute exact T7a seed_max = max over Zone-0 Sinks (0..3) U Zone-2 Recency (last 32)
     q_g = q_f.view(b_sz, n_kv_heads, gqa_rep, head_dim)
-    k_seed = torch.cat([k_in[:, :, :4, :].float(), k_in[:, :, -32:, :].float()], dim=2)  # [B, Hkv, 36, D]
+    k_seed = torch.cat(
+        [k_in[:, :, :4, :].float(), k_in[:, :, -32:, :].float()], dim=2
+    )  # [B, Hkv, 36, D]
     seed_dots = torch.einsum("bhgd,bhsd->bhgs", q_g, k_seed) * inv_sqrt_d
     seed_max = seed_dots.max(dim=-1).values.reshape(b_sz, n_q_heads).contiguous()
 
@@ -262,7 +282,9 @@ def main() -> int:
     assert torch.cuda.is_available(), "CUDA required for sm_89 bench"
     device = torch.device("cuda:0")
     torch.cuda.set_device(device)
-    l2_flush = torch.empty(16 * 1024 * 1024, dtype=torch.int32, device=device)  # 64 MiB Cold-L2 flush
+    l2_flush = torch.empty(
+        16 * 1024 * 1024, dtype=torch.int32, device=device
+    )  # 64 MiB Cold-L2 flush
     bridge = NvrtcKVv2Bridge()
     e8_cb = _build_e8_256_cb_torch(device)
     nv_lut = bridge.get_nv_e8_lut_u32(torch, device)

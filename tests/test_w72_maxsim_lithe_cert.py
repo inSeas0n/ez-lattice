@@ -1147,11 +1147,21 @@ def _find_vcvars64() -> Path | None:
     if sys.platform != "win32":
         return None
     candidates = [
-        Path(r"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"),
-        Path(r"C:\Program Files\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"),
-        Path(r"C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"),
-        Path(r"C:\Program Files\Microsoft Visual Studio\2022\Professional\VC\Auxiliary\Build\vcvars64.bat"),
-        Path(r"C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"),
+        Path(
+            r"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+        ),
+        Path(
+            r"C:\Program Files\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+        ),
+        Path(
+            r"C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
+        ),
+        Path(
+            r"C:\Program Files\Microsoft Visual Studio\2022\Professional\VC\Auxiliary\Build\vcvars64.bat"
+        ),
+        Path(
+            r"C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+        ),
     ]
     for cand in candidates:
         if cand.is_file():
@@ -1162,7 +1172,9 @@ def _find_vcvars64() -> Path | None:
 def _compile_avx512_harness(work_dir: Path) -> tuple[Path, str]:
     src_path = work_dir / "w72_maxsim_lithe_harness.cpp"
     src_path.write_text(_HARNESS_CPP, encoding="utf-8", newline="\n")
-    out_bin = work_dir / ("w72_maxsim_lithe_harness.exe" if sys.platform == "win32" else "w72_maxsim_lithe_harness")
+    out_bin = work_dir / (
+        "w72_maxsim_lithe_harness.exe" if sys.platform == "win32" else "w72_maxsim_lithe_harness"
+    )
     env = _cpu_only_env()
 
     if sys.platform == "win32":
@@ -1266,8 +1278,16 @@ def lean_verification_report() -> dict[str, Any]:
         st = line.strip()
         assert not st.startswith("import "), f"Non-Init import in MaxSimCertProof.lean: {st}"
         if not st.startswith(("--", "/-", "*")):
-            for bad in ("sorry", "admit", "native_decide", "Lean.ofReduceBool", "Lean.trustCompiler"):
-                assert not re.search(rf"\b{bad}\b", st), f"Forbidden token {bad} in MaxSimCertProof.lean: {st}"
+            for bad in (
+                "sorry",
+                "admit",
+                "native_decide",
+                "Lean.ofReduceBool",
+                "Lean.trustCompiler",
+            ):
+                assert not re.search(rf"\b{bad}\b", st), (
+                    f"Forbidden token {bad} in MaxSimCertProof.lean: {st}"
+                )
 
     env = _cpu_only_env()
     build_proc = subprocess.run(
@@ -1286,7 +1306,16 @@ def lean_verification_report() -> dict[str, Any]:
 
     # Check MaxSimCertProof directly with warningAsError + warn.sorry and verify zero Classical.choice
     direct_proc = subprocess.run(
-        ["lake", "env", "lean", "-D", "warningAsError=true", "-D", "warn.sorry=true", "MaxSimCertProof.lean"],
+        [
+            "lake",
+            "env",
+            "lean",
+            "-D",
+            "warningAsError=true",
+            "-D",
+            "warn.sorry=true",
+            "MaxSimCertProof.lean",
+        ],
         cwd=LEAN_DIR,
         env=env,
         capture_output=True,
@@ -1317,7 +1346,9 @@ def lean_verification_report() -> dict[str, Any]:
     # Check Challenge.lean pins all T6 theorems with #guard_msgs
     chal_src = (LEAN_DIR / "Challenge.lean").read_text(encoding="utf-8")
     for thm in T6_THEOREMS:
-        assert f"#print axioms {thm}" in chal_src, f"Challenge.lean missing #print axioms pin for {thm}"
+        assert f"#print axioms {thm}" in chal_src, (
+            f"Challenge.lean missing #print axioms pin for {thm}"
+        )
 
     # Verify all 3/3 `by decide` negative controls exit rc=1 with `decide` falsity
     neg_results: dict[str, dict[str, Any]] = {}
@@ -1335,7 +1366,9 @@ def lean_verification_report() -> dict[str, Any]:
             check=False,
         )
         out_txt = f"{nproc.stdout}\n{nproc.stderr}"
-        assert nproc.returncode == 1, f"Neg control {fname} MUST exit rc=1, got {nproc.returncode}\n{out_txt}"
+        assert nproc.returncode == 1, (
+            f"Neg control {fname} MUST exit rc=1, got {nproc.returncode}\n{out_txt}"
+        )
         assert "decide" in out_txt.lower(), (
             f"Neg control {fname} did not report `decide` tactic:\n{out_txt}"
         )
@@ -1369,7 +1402,9 @@ def cpp_harness_report(tmp_path_factory: pytest.TempPathFactory) -> dict[str, An
         errors="replace",
         check=False,
     )
-    assert proc.returncode == 0, f"C++20 harness failed (rc={proc.returncode}):\n{proc.stderr}\n{proc.stdout}"
+    assert proc.returncode == 0, (
+        f"C++20 harness failed (rc={proc.returncode}):\n{proc.stderr}\n{proc.stdout}"
+    )
     data: dict[str, Any] = json.loads(proc.stdout.strip())
     data["compiler_flags"] = compiler_flags
     return data
@@ -1420,7 +1455,9 @@ def test_w72_cpp_avx512_parity_exact_topk_and_skip_rate(cpp_harness_report: dict
     assert float(r["bench_skip_rate"]) >= 0.40
 
 
-def test_w72_cpp_edge_regressions_and_four_hard_negative_mutants(cpp_harness_report: dict[str, Any]) -> None:
+def test_w72_cpp_edge_regressions_and_four_hard_negative_mutants(
+    cpp_harness_report: dict[str, Any],
+) -> None:
     r = cpp_harness_report
     assert r["edge_ue5m3_pass"] is True
     assert r["edge_overflow_pass"] is True

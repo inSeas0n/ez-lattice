@@ -136,7 +136,9 @@ def _validate_pair_idx12(pair_idx12: np.ndarray) -> np.ndarray:
     if arr.shape != (PAIRS12,):
         raise ValueError(f"pair_idx12 must have shape ({PAIRS12},), got {arr.shape}")
     if np.any(arr >= HALF_DIM):
-        raise ValueError(f"pair_idx12 entries must be in 0..{HALF_DIM - 1}, got max={int(arr.max())}")
+        raise ValueError(
+            f"pair_idx12 entries must be in 0..{HALF_DIM - 1}, got max={int(arr.max())}"
+        )
     if np.unique(arr).size != PAIRS12:
         raise ValueError("pair_idx12 entries must be 12 unique indices")
     return arr
@@ -464,7 +466,9 @@ class MaxSimV2Bridge:
         s_out = _check_u64_mask(sign_out_mask, "sign_out_mask")
 
         if (centroids is None) != (doc_centroid_ids is None):
-            raise ValueError("centroids and doc_centroid_ids must either both be provided or both be None")
+            raise ValueError(
+                "centroids and doc_centroid_ids must either both be provided or both be None"
+            )
 
         cen_arr: np.ndarray | None = None
         cid_arr: np.ndarray | None = None
@@ -474,7 +478,9 @@ class MaxSimV2Bridge:
             )
             n_centroids = int(cen_arr.shape[0])
             if n_centroids <= 0 or n_centroids > NO_CENTROID:
-                raise ValueError(f"centroids.shape[0] must be in 1..{NO_CENTROID}, got {n_centroids}")
+                raise ValueError(
+                    f"centroids.shape[0] must be in 1..{NO_CENTROID}, got {n_centroids}"
+                )
             cid_arr = _require_array(
                 doc_centroid_ids, name="doc_centroid_ids", dtype=np.dtype(np.uint16), ndim=1
             )

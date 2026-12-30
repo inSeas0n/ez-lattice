@@ -34,12 +34,18 @@ def _find_vcvars64() -> Path | None:
         Path(
             r"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
         ),
-        Path(r"C:\Program Files\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"),
-        Path(r"C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"),
+        Path(
+            r"C:\Program Files\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+        ),
+        Path(
+            r"C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
+        ),
         Path(
             r"C:\Program Files\Microsoft Visual Studio\2022\Professional\VC\Auxiliary\Build\vcvars64.bat"
         ),
-        Path(r"C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"),
+        Path(
+            r"C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+        ),
     ]
     for cand in candidates:
         if cand.is_file():
@@ -48,7 +54,9 @@ def _find_vcvars64() -> Path | None:
 
 
 def _compile_adapter_smoke(work_dir: Path) -> Path | None:
-    out_bin = work_dir / ("ggml_kv_adapter_smoke.exe" if sys.platform == "win32" else "ggml_kv_adapter_smoke")
+    out_bin = work_dir / (
+        "ggml_kv_adapter_smoke.exe" if sys.platform == "win32" else "ggml_kv_adapter_smoke"
+    )
     env = os.environ.copy()
     env["CUDA_VISIBLE_DEVICES"] = "-1"
 
@@ -143,7 +151,9 @@ def adapter_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return binary
 
 
-def _make_sample_artifact(profile_id: int, head_dim: int = 128, ood_cap: float = 1.0) -> EzKvArtifact:
+def _make_sample_artifact(
+    profile_id: int, head_dim: int = 128, ood_cap: float = 1.0
+) -> EzKvArtifact:
     num_layers = 2
     num_kv_heads = 2
     p = head_dim // 2
@@ -176,7 +186,9 @@ def _make_sample_artifact(profile_id: int, head_dim: int = 128, ood_cap: float =
     )
 
 
-def _python_reference_step(art: EzKvArtifact, layer_idx: int, head_idx: int) -> dict[str, float | bool]:
+def _python_reference_step(
+    art: EzKvArtifact, layer_idx: int, head_idx: int
+) -> dict[str, float | bool]:
     d = art.header.head_dim
     p = d // 2
     k_raw = np.array([0.03125 * (i - (d // 2)) for i in range(d)], dtype=np.float32)
@@ -253,7 +265,9 @@ def test_ggml_adapter_parity_both_profiles(
         "last_permuted",
         "checksum",
     ):
-        assert abs(float(got[key]) - float(ref[key])) <= 1e-6, f"Mismatch on {key}: {got[key]} vs {ref[key]}"
+        assert abs(float(got[key]) - float(ref[key])) <= 1e-6, (
+            f"Mismatch on {key}: {got[key]} vs {ref[key]}"
+        )
 
 
 def test_ggml_adapter_fail_closed_negative_controls(adapter_binary: Path, tmp_path: Path) -> None:

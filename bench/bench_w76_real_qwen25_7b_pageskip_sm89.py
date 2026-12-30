@@ -82,7 +82,9 @@ def _load_nonrepeating_prose_ids(tokenizer: Any, seq_len: int) -> tuple[torch.Te
             text = path.read_text(encoding="utf-8", errors="ignore")
             ids = tokenizer.encode(text, add_special_tokens=False)
             if len(ids) >= seq_len:
-                return torch.tensor([ids[:seq_len]], dtype=torch.long), f"{path.name} (non-repeating)"
+                return torch.tensor(
+                    [ids[:seq_len]], dtype=torch.long
+                ), f"{path.name} (non-repeating)"
     raise FileNotFoundError(f"Non-repeating prose source with >= {seq_len} tokens not found")
 
 
@@ -192,11 +194,20 @@ def _median_cold_l2_us(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Wave 76 real-weight Qwen2.5-7B .ezkv Cold-L2 sparse-page audit.")
+    parser = argparse.ArgumentParser(
+        description="Wave 76 real-weight Qwen2.5-7B .ezkv Cold-L2 sparse-page audit."
+    )
     parser.add_argument("--ezkv", type=Path, default=DEFAULT_EZKV, help="Path to qwen25_7b.ezkv")
     parser.add_argument("--seq-len", type=int, default=SEQ_LEN)
-    parser.add_argument("--batch-bench", type=int, default=8, help="Concurrent serving batch size for Cold-L2 sweep")
-    parser.add_argument("--cache-qkv", type=Path, default=None, help="Optional scratch cache path for extracted CPU Q/K/V")
+    parser.add_argument(
+        "--batch-bench", type=int, default=8, help="Concurrent serving batch size for Cold-L2 sweep"
+    )
+    parser.add_argument(
+        "--cache-qkv",
+        type=Path,
+        default=None,
+        help="Optional scratch cache path for extracted CPU Q/K/V",
+    )
     parser.add_argument("--out", type=Path, default=RECEIPT_PATH)
     args = parser.parse_args()
 
@@ -211,7 +222,10 @@ def main() -> int:
 
     if args.cache_qkv is not None and args.cache_qkv.exists():
         ext = torch.load(args.cache_qkv, map_location="cpu", weights_only=False)
-        print(f"Loaded cached {MODEL_ID} Q/K/V from {args.cache_qkv.name} (S={ext['seq_len']})", flush=True)
+        print(
+            f"Loaded cached {MODEL_ID} Q/K/V from {args.cache_qkv.name} (S={ext['seq_len']})",
+            flush=True,
+        )
     else:
         print(
             f"Extracting real {MODEL_ID} post-RoPE Q/K/V on CPU (S={seq_len}, layers={list(LAYER_INDICES)})...",
@@ -228,7 +242,9 @@ def main() -> int:
 
     device = torch.device("cuda:0")
     torch.cuda.set_device(device)
-    l2_flush = torch.empty(16 * 1024 * 1024, dtype=torch.int32, device=device)  # 64 MiB Cold-L2 flush
+    l2_flush = torch.empty(
+        16 * 1024 * 1024, dtype=torch.int32, device=device
+    )  # 64 MiB Cold-L2 flush
     bridge = NvrtcKVv2Bridge()
     max_local_bytes = max(int(a.get("local_bytes", -1)) for a in bridge.kernel_attrs.values())
     assert max_local_bytes == 0, f"Expected 0 B PTX local spills, got {max_local_bytes}"
@@ -289,9 +305,15 @@ def main() -> int:
         v_in = ext["v_by_layer"][li].unsqueeze(0).to(device).contiguous()  # [1, 4, S, 128]
 
         packed = pack_ezkv_device_buffers(art, layer_idx=li)
-        p_ez_k_t = torch.from_numpy(build_p_ez_k_from_dim_perm(packed["dim_perm"], spec)).to(device).contiguous()
+        p_ez_k_t = (
+            torch.from_numpy(build_p_ez_k_from_dim_perm(packed["dim_perm"], spec))
+            .to(device)
+            .contiguous()
+        )
         q_ez = (
-            torch.einsum("bhgd,hkd->bhgk", q_raw.view(1, n_kv_heads, gqa_rep, head_dim).float(), p_ez_k_t)
+            torch.einsum(
+                "bhgd,hkd->bhgk", q_raw.view(1, n_kv_heads, gqa_rep, head_dim).float(), p_ez_k_t
+            )
             .reshape(1, n_q_heads, head_dim)
             .to(torch.bfloat16)
             .contiguous()
@@ -312,11 +334,15 @@ def main() -> int:
             rope_cos=rcos,
             rope_sin=rsin,
         )
-        app_1.launch(k_in.data_ptr(), v_in.data_ptr(), s_new=seq_len, start_pos=0, b_sz=1, stream_ptr=stream)
+        app_1.launch(
+            k_in.data_ptr(), v_in.data_ptr(), s_new=seq_len, start_pos=0, b_sz=1, stream_ptr=stream
+        )
 
         p_max_1 = torch.empty((1, n_q_heads, n_splits), dtype=torch.float32, device=device)
         p_sum_1 = torch.empty((1, n_q_heads, n_splits), dtype=torch.float32, device=device)
-        p_out_1 = torch.empty((1, n_q_heads, n_splits, head_dim), dtype=torch.float32, device=device)
+        p_out_1 = torch.empty(
+            (1, n_q_heads, n_splits, head_dim), dtype=torch.float32, device=device
+        )
         out_1 = torch.empty((1, n_q_heads, head_dim), dtype=torch.float32, device=device)
 
         # Dedicated n_splits=1 partial buffers so flat [B*Hq, 1] indexing matches kernel stride!
@@ -345,7 +371,14 @@ def main() -> int:
             slot_sin=ssin_t,
             nv_e8_lut_u32=nv_lut,
         )
-        dec_sink.launch(q_ez.data_ptr(), q_raw.data_ptr(), seq_len=PAGE_SIZE, n_splits=1, b_sz=1, stream_ptr=stream)
+        dec_sink.launch(
+            q_ez.data_ptr(),
+            q_raw.data_ptr(),
+            seq_len=PAGE_SIZE,
+            n_splits=1,
+            b_sz=1,
+            stream_ptr=stream,
+        )
         torch.cuda.synchronize()
         sink_max = p_max_s1[0, :, 0].clone()
 
@@ -371,7 +404,14 @@ def main() -> int:
             slot_sin=ssin_t,
             nv_e8_lut_u32=nv_lut,
         )
-        dec_rec.launch(q_ez.data_ptr(), q_raw.data_ptr(), seq_len=seq_len, n_splits=1, b_sz=1, stream_ptr=stream)
+        dec_rec.launch(
+            q_ez.data_ptr(),
+            q_raw.data_ptr(),
+            seq_len=seq_len,
+            n_splits=1,
+            b_sz=1,
+            stream_ptr=stream,
+        )
         torch.cuda.synchronize()
         rec_max = p_max_s1[0, :, 0].clone()
         seed_max_q = torch.maximum(sink_max, rec_max).view(1, n_q_heads).contiguous()
@@ -403,13 +443,22 @@ def main() -> int:
             slot_sin=ssin_t,
             nv_e8_lut_u32=nv_lut,
         )
-        dec_dense.launch(q_ez.data_ptr(), q_raw.data_ptr(), seq_len=seq_len, n_splits=n_splits, b_sz=1, stream_ptr=stream)
+        dec_dense.launch(
+            q_ez.data_ptr(),
+            q_raw.data_ptr(),
+            seq_len=seq_len,
+            n_splits=n_splits,
+            b_sz=1,
+            stream_ptr=stream,
+        )
         torch.cuda.synchronize()
         out_ref = out_1.clone()
         # Verify exact T7a inequality: seed_max_q <= full-sequence quantized max per head
         true_q_max = p_max_1[0].max(dim=-1).values
         t7a_violation = float((seed_max_q[0] - true_q_max).max().item())
-        assert t7a_violation <= 1e-6, f"T7a violated on layer {li}: max(seed - true)={t7a_violation}"
+        assert t7a_violation <= 1e-6, (
+            f"T7a violated on layer {li}: max(seed - true)={t7a_violation}"
+        )
 
         # Live negative control: deliberately inflate seed_max by +20.0 (violating T7a!) at tau=14.0
         bad_seed = (seed_max_q + 20.0).contiguous()
@@ -435,19 +484,37 @@ def main() -> int:
             seed_max=bad_seed,
             skip_tau=14.0,
         )
-        dec_bad.launch(q_ez.data_ptr(), q_raw.data_ptr(), seq_len=seq_len, n_splits=n_splits, b_sz=1, stream_ptr=stream)
+        dec_bad.launch(
+            q_ez.data_ptr(),
+            q_raw.data_ptr(),
+            seq_len=seq_len,
+            n_splits=n_splits,
+            b_sz=1,
+            stream_ptr=stream,
+        )
         torch.cuda.synchronize()
         bad_err = float((out_1 - out_ref).abs().max().item())
         bad_cos = float(
-            torch.nn.functional.cosine_similarity(out_1.reshape(-1, head_dim), out_ref.reshape(-1, head_dim), dim=-1)
+            torch.nn.functional.cosine_similarity(
+                out_1.reshape(-1, head_dim), out_ref.reshape(-1, head_dim), dim=-1
+            )
             .min()
             .item()
         )
-        neg_ctrl_rows.append({"layer": li, "t7a_violation_delta": 20.0, "max_abs_err": round(bad_err, 6), "min_cosine": round(bad_cos, 6)})
+        neg_ctrl_rows.append(
+            {
+                "layer": li,
+                "t7a_violation_delta": 20.0,
+                "max_abs_err": round(bad_err, 6),
+                "min_cosine": round(bad_cos, 6),
+            }
+        )
 
         # Prepare B=b_bench concurrent serving Cold-L2 buffers (distinct physical pages per batch slot)
         bufs_b = alloc_paged_kv_buffers_v2(torch, b_bench * max_pages, n_kv_heads, spec, device)
-        pt_b = torch.arange(b_bench * max_pages, dtype=torch.int32, device=device).view(b_bench, max_pages)
+        pt_b = torch.arange(b_bench * max_pages, dtype=torch.int32, device=device).view(
+            b_bench, max_pages
+        )
         app_b = QuantAppendLauncherV2.from_ezkv(
             bridge,
             art,
@@ -465,11 +532,20 @@ def main() -> int:
         q_raw_b = q_raw.expand(b_bench, -1, -1).contiguous()
         q_ez_b = q_ez.expand(b_bench, -1, -1).contiguous()
         seed_b = seed_max_q.expand(b_bench, -1).contiguous()
-        app_b.launch(k_b.data_ptr(), v_b.data_ptr(), s_new=seq_len, start_pos=0, b_sz=b_bench, stream_ptr=stream)
+        app_b.launch(
+            k_b.data_ptr(),
+            v_b.data_ptr(),
+            s_new=seq_len,
+            start_pos=0,
+            b_sz=b_bench,
+            stream_ptr=stream,
+        )
 
         p_max_b = torch.empty((b_bench, n_q_heads, n_splits), dtype=torch.float32, device=device)
         p_sum_b = torch.empty((b_bench, n_q_heads, n_splits), dtype=torch.float32, device=device)
-        p_out_b = torch.empty((b_bench, n_q_heads, n_splits, head_dim), dtype=torch.float32, device=device)
+        p_out_b = torch.empty(
+            (b_bench, n_q_heads, n_splits, head_dim), dtype=torch.float32, device=device
+        )
         out_b = torch.empty((b_bench, n_q_heads, head_dim), dtype=torch.float32, device=device)
 
         for tau in taus:
@@ -504,18 +580,29 @@ def main() -> int:
                 seed_max=seed_max_q if tau > 0.0 else None,
                 skip_tau=tau,
             )
-            dec_1.launch(q_ez.data_ptr(), q_raw.data_ptr(), seq_len=seq_len, n_splits=n_splits, b_sz=1, stream_ptr=stream)
+            dec_1.launch(
+                q_ez.data_ptr(),
+                q_raw.data_ptr(),
+                seq_len=seq_len,
+                n_splits=n_splits,
+                b_sz=1,
+                stream_ptr=stream,
+            )
             torch.cuda.synchronize()
             max_err = float((out_1 - out_ref).abs().max().item())
             min_cos = float(
-                torch.nn.functional.cosine_similarity(out_1.reshape(-1, head_dim), out_ref.reshape(-1, head_dim), dim=-1)
+                torch.nn.functional.cosine_similarity(
+                    out_1.reshape(-1, head_dim), out_ref.reshape(-1, head_dim), dim=-1
+                )
                 .min()
                 .item()
             )
             q_ez_ptr = q_ez.data_ptr()
             q_raw_ptr = q_raw.data_ptr()
             b1_us = _median_cold_l2_us(
-                lambda d=dec_1, qe=q_ez_ptr, qr=q_raw_ptr: d.launch(qe, qr, seq_len=seq_len, n_splits=n_splits, b_sz=1, stream_ptr=stream),
+                lambda d=dec_1, qe=q_ez_ptr, qr=q_raw_ptr: d.launch(
+                    qe, qr, seq_len=seq_len, n_splits=n_splits, b_sz=1, stream_ptr=stream
+                ),
                 l2_flush,
             )
 
@@ -544,7 +631,9 @@ def main() -> int:
             q_ez_b_ptr = q_ez_b.data_ptr()
             q_raw_b_ptr = q_raw_b.data_ptr()
             b8_us = _median_cold_l2_us(
-                lambda d=dec_b, qe=q_ez_b_ptr, qr=q_raw_b_ptr: d.launch(qe, qr, seq_len=seq_len, n_splits=n_splits, b_sz=b_bench, stream_ptr=stream),
+                lambda d=dec_b, qe=q_ez_b_ptr, qr=q_raw_b_ptr: d.launch(
+                    qe, qr, seq_len=seq_len, n_splits=n_splits, b_sz=b_bench, stream_ptr=stream
+                ),
                 l2_flush,
             )
 
@@ -588,7 +677,9 @@ def main() -> int:
                 "b8_speedup_vs_dense": b8_sp,
                 "worst_max_abs_err_224heads": float(f"{r['worst_max_abs_err']:.3e}"),
                 "worst_min_cosine_224heads": round(r["worst_min_cosine"], 6),
-                "mean_layer_min_cosine": round(sum(r["mean_min_cosine_list"]) / len(LAYER_INDICES), 6),
+                "mean_layer_min_cosine": round(
+                    sum(r["mean_min_cosine_list"]) / len(LAYER_INDICES), 6
+                ),
             }
         )
         print(
@@ -637,7 +728,10 @@ def main() -> int:
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8", newline="\n")
-    print(f"Wrote {args.out} (peak_vram={peak_vram_mib} MiB, total={receipt['total_sec']}s)", flush=True)
+    print(
+        f"Wrote {args.out} (peak_vram={peak_vram_mib} MiB, total={receipt['total_sec']}s)",
+        flush=True,
+    )
     return 0
 
 

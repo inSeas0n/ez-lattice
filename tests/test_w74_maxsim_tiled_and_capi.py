@@ -268,11 +268,21 @@ def _find_vcvars64() -> Path | None:
     if sys.platform != "win32":
         return None
     candidates = [
-        Path(r"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"),
-        Path(r"C:\Program Files\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"),
-        Path(r"C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"),
-        Path(r"C:\Program Files\Microsoft Visual Studio\2022\Professional\VC\Auxiliary\Build\vcvars64.bat"),
-        Path(r"C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"),
+        Path(
+            r"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+        ),
+        Path(
+            r"C:\Program Files\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+        ),
+        Path(
+            r"C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
+        ),
+        Path(
+            r"C:\Program Files\Microsoft Visual Studio\2022\Professional\VC\Auxiliary\Build\vcvars64.bat"
+        ),
+        Path(
+            r"C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+        ),
     ]
     for cand in candidates:
         if cand.is_file():
@@ -307,7 +317,9 @@ def _run_msvc_compile(cmd_body: str, cwd: Path, label: str) -> str:
         bat_path.unlink(missing_ok=True)
     combined = f"{proc.stdout}\n{proc.stderr}"
     assert proc.returncode == 0, f"MSVC {label} build failed (rc={proc.returncode}):\n{combined}"
-    assert "warning " not in combined.lower(), f"MSVC {label} emitted warning under /W4 /WX:\n{combined}"
+    assert "warning " not in combined.lower(), (
+        f"MSVC {label} emitted warning under /W4 /WX:\n{combined}"
+    )
     return combined
 
 
@@ -327,7 +339,7 @@ def _ensure_dlls_built() -> dict[str, Any]:
 
     if not AVX512_DLL_PATH.is_file() or AVX512_DLL_PATH.stat().st_mtime < src_mtime:
         cmd = (
-            f'cl /nologo /std:c++20 /O2 /arch:AVX512 /W4 /WX /EHsc /LD '
+            f"cl /nologo /std:c++20 /O2 /arch:AVX512 /W4 /WX /EHsc /LD "
             f'/I"{INCLUDE_DIR}" "{CAPI_SRC_PATH}" '
             f'/Fo"{BUILD_DIR / "ez_lattice_maxsim_v2_avx512.obj"}" '
             f'/Fe"{AVX512_DLL_PATH}" '
@@ -338,7 +350,7 @@ def _ensure_dlls_built() -> dict[str, Any]:
 
     if not SCALAR_DLL_PATH.is_file() or SCALAR_DLL_PATH.stat().st_mtime < src_mtime:
         cmd = (
-            f'cl /nologo /std:c++20 /O2 /W4 /WX /EHsc /LD '
+            f"cl /nologo /std:c++20 /O2 /W4 /WX /EHsc /LD "
             f'/I"{INCLUDE_DIR}" "{CAPI_SRC_PATH}" '
             f'/Fo"{BUILD_DIR / "ez_lattice_maxsim_v2_scalar.obj"}" '
             f'/Fe"{SCALAR_DLL_PATH}" '
@@ -437,7 +449,9 @@ def _make_colbert_corpus(
         for qi in range(n_q_max):
             src_tok = target_doc * n_doc_tokens + ((qi * 2) % n_doc_tokens)
             noise = 0.035 if qi < 8 else 0.095
-            q_mat[qi] = doc_tokens[src_tok].astype(np.float64) + rng.standard_normal(HEAD_DIM) * noise
+            q_mat[qi] = (
+                doc_tokens[src_tok].astype(np.float64) + rng.standard_normal(HEAD_DIM) * noise
+            )
         queries.append(_normalize_rows(q_mat))
 
     return {
@@ -621,7 +635,9 @@ def test_w74_nq_sweep_exact_zero_diff_and_topk_identity(
         )
 
         # Exact 100.0% Top-k identity and 0.0 float64 numeric diff across all 4 engines!
-        assert np.array_equal(avx_ids, exh_ids), f"Top-k mismatch at n_q={n_q}, cen={with_centroids}"
+        assert np.array_equal(avx_ids, exh_ids), (
+            f"Top-k mismatch at n_q={n_q}, cen={with_centroids}"
+        )
         assert np.array_equal(avx_ids, ref_sc_ids)
         assert np.array_equal(avx_ids, dll_sc_ids)
         assert float(np.max(np.abs(avx_scores - exh_scores))) == 0.0
@@ -714,19 +730,58 @@ def test_w74_adversarial_abi_and_numerical_probes(w74_runtime: dict[str, Any]) -
     assert raw_rank(pair_ptr=p_u8()) == EZ_MAXSIM_ERR_NULL_PTR
     assert raw_rank(ids_ptr=p_u32()) == EZ_MAXSIM_ERR_NULL_PTR
     assert raw_rank(scores_ptr=p_f64()) == EZ_MAXSIM_ERR_NULL_PTR
-    assert int(avx.lib.ez_maxsim_v2_fwht128_lithe_f32(p_f32(), q_valid.ctypes.data_as(p_f32), 1, 0, 0, 0)) == EZ_MAXSIM_ERR_NULL_PTR
-    assert int(avx.lib.ez_maxsim_v2_quantize_corpus_lithe_keywi24(p_f32(), p_f32(), 1, pairs.ctypes.data_as(p_u8), 0, 0, metas.ctypes.data_as(p_u8), ctypes.byref(ctypes.c_float()), 0)) == EZ_MAXSIM_ERR_NULL_PTR
+    assert (
+        int(
+            avx.lib.ez_maxsim_v2_fwht128_lithe_f32(
+                p_f32(), q_valid.ctypes.data_as(p_f32), 1, 0, 0, 0
+            )
+        )
+        == EZ_MAXSIM_ERR_NULL_PTR
+    )
+    assert (
+        int(
+            avx.lib.ez_maxsim_v2_quantize_corpus_lithe_keywi24(
+                p_f32(),
+                p_f32(),
+                1,
+                pairs.ctypes.data_as(p_u8),
+                0,
+                0,
+                metas.ctypes.data_as(p_u8),
+                ctypes.byref(ctypes.c_float()),
+                0,
+            )
+        )
+        == EZ_MAXSIM_ERR_NULL_PTR
+    )
     probes_passed += 1
 
     # Probe 2: n_q == 0 (raw C ABI & Python bridge)
     assert raw_rank(n_q=0) == EZ_MAXSIM_ERR_INVALID_DIM
     with pytest.raises(ValueError, match="shape"):
-        avx.rank_topk_lithe(np.empty((0, HEAD_DIM), dtype=np.float32), toks, metas, offs, pairs, top_k=TOP_K)
+        avx.rank_topk_lithe(
+            np.empty((0, HEAD_DIM), dtype=np.float32), toks, metas, offs, pairs, top_k=TOP_K
+        )
     probes_passed += 1
 
     # Probe 3: n_docs == 0 & total_tokens == 0
     assert raw_rank(n_docs=0) == EZ_MAXSIM_ERR_INVALID_DIM
-    assert int(avx.lib.ez_maxsim_v2_quantize_corpus_lithe_keywi24(toks.ctypes.data_as(p_f32), p_f32(), 0, pairs.ctypes.data_as(p_u8), 0, 0, metas.ctypes.data_as(p_u8), ctypes.byref(ctypes.c_float()), 0)) == EZ_MAXSIM_ERR_INVALID_DIM
+    assert (
+        int(
+            avx.lib.ez_maxsim_v2_quantize_corpus_lithe_keywi24(
+                toks.ctypes.data_as(p_f32),
+                p_f32(),
+                0,
+                pairs.ctypes.data_as(p_u8),
+                0,
+                0,
+                metas.ctypes.data_as(p_u8),
+                ctypes.byref(ctypes.c_float()),
+                0,
+            )
+        )
+        == EZ_MAXSIM_ERR_INVALID_DIM
+    )
     probes_passed += 1
 
     # Probe 4: top_k == 0 and top_k > n_docs
@@ -785,11 +840,21 @@ def test_w74_adversarial_abi_and_numerical_probes(w74_runtime: dict[str, Any]) -
     probes_passed += 1
 
     # Probe 11: Mismatched centroids / doc_centroid_ids / n_centroids
-    assert raw_rank(cen_ptr=p_f32(), n_cen=N_CENTROIDS, cid_ptr="DEFAULT") == EZ_MAXSIM_ERR_CENTROID_MISMATCH
-    assert raw_rank(cen_ptr="DEFAULT", n_cen=N_CENTROIDS, cid_ptr=p_u16()) == EZ_MAXSIM_ERR_CENTROID_MISMATCH
-    assert raw_rank(cen_ptr="DEFAULT", n_cen=0, cid_ptr="DEFAULT") == EZ_MAXSIM_ERR_CENTROID_MISMATCH
+    assert (
+        raw_rank(cen_ptr=p_f32(), n_cen=N_CENTROIDS, cid_ptr="DEFAULT")
+        == EZ_MAXSIM_ERR_CENTROID_MISMATCH
+    )
+    assert (
+        raw_rank(cen_ptr="DEFAULT", n_cen=N_CENTROIDS, cid_ptr=p_u16())
+        == EZ_MAXSIM_ERR_CENTROID_MISMATCH
+    )
+    assert (
+        raw_rank(cen_ptr="DEFAULT", n_cen=0, cid_ptr="DEFAULT") == EZ_MAXSIM_ERR_CENTROID_MISMATCH
+    )
     with pytest.raises(ValueError, match="both"):
-        avx.rank_topk_lithe(q_valid, toks, metas, offs, pairs, top_k=TOP_K, centroids=cens, doc_centroid_ids=None)
+        avx.rank_topk_lithe(
+            q_valid, toks, metas, offs, pairs, top_k=TOP_K, centroids=cens, doc_centroid_ids=None
+        )
     probes_passed += 1
 
     # Probe 12: Out-of-range doc_centroid_ids (>= n_centroids, != 0xFFFF) + valid 0xFFFF kNoCentroid
@@ -797,7 +862,16 @@ def test_w74_adversarial_abi_and_numerical_probes(w74_runtime: dict[str, Any]) -
     bad_cids[42] = np.uint16(N_CENTROIDS)
     assert raw_rank(cid_ptr=bad_cids.ctypes.data_as(p_u16)) == EZ_MAXSIM_ERR_CENTROID_OOB
     with pytest.raises(ValueError, match="out-of-range"):
-        avx.rank_topk_lithe(q_valid, toks, metas, offs, pairs, top_k=TOP_K, centroids=cens, doc_centroid_ids=bad_cids)
+        avx.rank_topk_lithe(
+            q_valid,
+            toks,
+            metas,
+            offs,
+            pairs,
+            top_k=TOP_K,
+            centroids=cens,
+            doc_centroid_ids=bad_cids,
+        )
     # Valid mixed kNoCentroid (0xFFFF) on a subset of tokens MUST succeed with exact parity!
     mix_cids = cids.copy()
     mix_approx = ds["approx_tokens"].copy()
@@ -805,8 +879,15 @@ def test_w74_adversarial_abi_and_numerical_probes(w74_runtime: dict[str, Any]) -
     mix_approx[:N_DOC_TOKENS] = 0.0
     mix_metas, mix_gd = avx.quantize_corpus_keywi24(toks, pairs, approx_tokens=mix_approx)
     mix_ids, mix_scores, _ = avx.rank_topk_lithe(
-        q_valid, toks, mix_metas, offs, pairs, top_k=TOP_K, gamma_d_guard=mix_gd,
-        centroids=cens, doc_centroid_ids=mix_cids,
+        q_valid,
+        toks,
+        mix_metas,
+        offs,
+        pairs,
+        top_k=TOP_K,
+        gamma_d_guard=mix_gd,
+        centroids=cens,
+        doc_centroid_ids=mix_cids,
     )
     exh_ids, exh_scores = avx.rank_topk_exhaustive_f64(q_valid, toks, offs, top_k=TOP_K)
     assert np.array_equal(mix_ids, exh_ids)
@@ -815,10 +896,39 @@ def test_w74_adversarial_abi_and_numerical_probes(w74_runtime: dict[str, Any]) -
 
     # Probe 13: total_tokens / offset overflow (must fail-closed with EZ_MAXSIM_ERR_OVERFLOW, 0 crash!)
     huge_toks = 1 << 60
-    assert int(avx.lib.ez_maxsim_v2_fwht128_lithe_f32(q_valid.ctypes.data_as(p_f32), q_valid.ctypes.data_as(p_f32), ctypes.c_uint64(huge_toks), 0, 0, 0)) == EZ_MAXSIM_ERR_OVERFLOW
-    assert int(avx.lib.ez_maxsim_v2_quantize_corpus_lithe_keywi24(toks.ctypes.data_as(p_f32), p_f32(), ctypes.c_uint64(huge_toks), pairs.ctypes.data_as(p_u8), 0, 0, metas.ctypes.data_as(p_u8), ctypes.byref(ctypes.c_float()), 0)) == EZ_MAXSIM_ERR_OVERFLOW
+    assert (
+        int(
+            avx.lib.ez_maxsim_v2_fwht128_lithe_f32(
+                q_valid.ctypes.data_as(p_f32),
+                q_valid.ctypes.data_as(p_f32),
+                ctypes.c_uint64(huge_toks),
+                0,
+                0,
+                0,
+            )
+        )
+        == EZ_MAXSIM_ERR_OVERFLOW
+    )
+    assert (
+        int(
+            avx.lib.ez_maxsim_v2_quantize_corpus_lithe_keywi24(
+                toks.ctypes.data_as(p_f32),
+                p_f32(),
+                ctypes.c_uint64(huge_toks),
+                pairs.ctypes.data_as(p_u8),
+                0,
+                0,
+                metas.ctypes.data_as(p_u8),
+                ctypes.byref(ctypes.c_float()),
+                0,
+            )
+        )
+        == EZ_MAXSIM_ERR_OVERFLOW
+    )
     ov_offs = np.array([0, huge_toks], dtype=np.uint64)
-    assert raw_rank(off_ptr=ov_offs.ctypes.data_as(p_u64), n_docs=1, top_k=1) == EZ_MAXSIM_ERR_OVERFLOW
+    assert (
+        raw_rank(off_ptr=ov_offs.ctypes.data_as(p_u64), n_docs=1, top_k=1) == EZ_MAXSIM_ERR_OVERFLOW
+    )
     probes_passed += 1
 
     # Probe 14: NaN & Inf inside q_tokens -> fail-closed (had_fail_closed=1, 0 pruned, exact parity!)
@@ -826,12 +936,26 @@ def test_w74_adversarial_abi_and_numerical_probes(w74_runtime: dict[str, Any]) -
     q_nan[0, 5] = np.float32(np.nan)
     q_nan[3, 19] = np.float32(np.inf)
     qn_av_ids, qn_av_sc, qn_av_st = avx.rank_topk_lithe(
-        q_nan, toks, metas, offs, pairs, top_k=TOP_K, gamma_d_guard=ds["gamma_d_guard"],
-        centroids=cens, doc_centroid_ids=cids,
+        q_nan,
+        toks,
+        metas,
+        offs,
+        pairs,
+        top_k=TOP_K,
+        gamma_d_guard=ds["gamma_d_guard"],
+        centroids=cens,
+        doc_centroid_ids=cids,
     )
     qn_sc_ids, qn_sc_sc, qn_sc_st = sc.rank_topk_lithe(
-        q_nan, toks, metas, offs, pairs, top_k=TOP_K, gamma_d_guard=ds["gamma_d_guard"],
-        centroids=cens, doc_centroid_ids=cids,
+        q_nan,
+        toks,
+        metas,
+        offs,
+        pairs,
+        top_k=TOP_K,
+        gamma_d_guard=ds["gamma_d_guard"],
+        centroids=cens,
+        doc_centroid_ids=cids,
     )
     qn_ex_ids, qn_ex_sc = avx.rank_topk_exhaustive_f64(q_nan, toks, offs, top_k=TOP_K)
     assert qn_av_st.had_fail_closed == 1
@@ -863,12 +987,26 @@ def test_w74_adversarial_abi_and_numerical_probes(w74_runtime: dict[str, Any]) -
     assert clean_dl2 != 0x7C00
 
     pm_av_ids, pm_av_sc, pm_av_st = avx.rank_topk_lithe(
-        q_valid, p_toks, p_metas, offs, pairs, top_k=TOP_K, gamma_d_guard=p_gd,
-        centroids=cens, doc_centroid_ids=cids,
+        q_valid,
+        p_toks,
+        p_metas,
+        offs,
+        pairs,
+        top_k=TOP_K,
+        gamma_d_guard=p_gd,
+        centroids=cens,
+        doc_centroid_ids=cids,
     )
     pm_sc_ids, pm_sc_sc, pm_sc_st = sc.rank_topk_lithe(
-        q_valid, p_toks, p_metas, offs, pairs, top_k=TOP_K, gamma_d_guard=p_gd,
-        centroids=cens, doc_centroid_ids=cids,
+        q_valid,
+        p_toks,
+        p_metas,
+        offs,
+        pairs,
+        top_k=TOP_K,
+        gamma_d_guard=p_gd,
+        centroids=cens,
+        doc_centroid_ids=cids,
     )
     pm_ex_ids, pm_ex_sc = avx.rank_topk_exhaustive_f64(q_valid, p_toks, offs, top_k=TOP_K)
     assert pm_av_st.had_fail_closed == 1
@@ -890,12 +1028,26 @@ def test_w74_adversarial_abi_and_numerical_probes(w74_runtime: dict[str, Any]) -
             m_bad[t_idx, byte_off] = 0x00
             m_bad[t_idx, byte_off + 1] = 0x7C
         b_av_ids, b_av_sc, b_av_st = avx.rank_topk_lithe(
-            q_valid, toks, m_bad, offs, pairs, top_k=TOP_K, gamma_d_guard=ds["gamma_d_guard"],
-            centroids=cens, doc_centroid_ids=cids,
+            q_valid,
+            toks,
+            m_bad,
+            offs,
+            pairs,
+            top_k=TOP_K,
+            gamma_d_guard=ds["gamma_d_guard"],
+            centroids=cens,
+            doc_centroid_ids=cids,
         )
         b_sc_ids, b_sc_sc, b_sc_st = sc.rank_topk_lithe(
-            q_valid, toks, m_bad, offs, pairs, top_k=TOP_K, gamma_d_guard=ds["gamma_d_guard"],
-            centroids=cens, doc_centroid_ids=cids,
+            q_valid,
+            toks,
+            m_bad,
+            offs,
+            pairs,
+            top_k=TOP_K,
+            gamma_d_guard=ds["gamma_d_guard"],
+            centroids=cens,
+            doc_centroid_ids=cids,
         )
         assert b_av_st.had_fail_closed == 1
         assert b_sc_st.had_fail_closed == 1
@@ -921,7 +1073,14 @@ def test_w74_adversarial_abi_and_numerical_probes(w74_runtime: dict[str, Any]) -
         avx.rank_topk_lithe(q_valid, toks, metas, offs.astype(np.int64), pairs, top_k=TOP_K)
     with pytest.raises(ValueError, match="dtype"):
         avx.rank_topk_lithe(
-            q_valid, toks, metas, offs, pairs, top_k=TOP_K, centroids=cens, doc_centroid_ids=cids.astype(np.int32)
+            q_valid,
+            toks,
+            metas,
+            offs,
+            pairs,
+            top_k=TOP_K,
+            centroids=cens,
+            doc_centroid_ids=cids.astype(np.int32),
         )
     ro_out = np.empty_like(q_valid)
     ro_out.setflags(write=False)
@@ -955,12 +1114,26 @@ def test_w74_adversarial_abi_and_numerical_probes(w74_runtime: dict[str, Any]) -
             m_neg[top1_start : top1_start + N_DOC_TOKENS, byte_off] = lo_b
             m_neg[top1_start : top1_start + N_DOC_TOKENS, byte_off + 1] = hi_b
             n_av_ids, n_av_sc, n_av_st = avx.rank_topk_lithe(
-                q_valid, toks, m_neg, offs, pairs, top_k=TOP_K, gamma_d_guard=ds["gamma_d_guard"],
-                centroids=cens, doc_centroid_ids=cids,
+                q_valid,
+                toks,
+                m_neg,
+                offs,
+                pairs,
+                top_k=TOP_K,
+                gamma_d_guard=ds["gamma_d_guard"],
+                centroids=cens,
+                doc_centroid_ids=cids,
             )
             n_sc_ids, n_sc_sc, n_sc_st = sc.rank_topk_lithe(
-                q_valid, toks, m_neg, offs, pairs, top_k=TOP_K, gamma_d_guard=ds["gamma_d_guard"],
-                centroids=cens, doc_centroid_ids=cids,
+                q_valid,
+                toks,
+                m_neg,
+                offs,
+                pairs,
+                top_k=TOP_K,
+                gamma_d_guard=ds["gamma_d_guard"],
+                centroids=cens,
+                doc_centroid_ids=cids,
             )
             assert n_av_st.had_fail_closed == 1
             assert n_sc_st.had_fail_closed == 1
@@ -976,12 +1149,22 @@ def test_w74_adversarial_abi_and_numerical_probes(w74_runtime: dict[str, Any]) -
                 m_nc_neg[t1_nc : t1_nc + N_DOC_TOKENS, byte_off] = lo_b
                 m_nc_neg[t1_nc : t1_nc + N_DOC_TOKENS, byte_off + 1] = hi_b
                 nc_av_ids, nc_av_sc, nc_av_st = avx.rank_topk_lithe(
-                    q_nc, ds_nocen["doc_tokens"], m_nc_neg, ds_nocen["doc_offsets"],
-                    ds_nocen["pair_idx12"], top_k=TOP_K, gamma_d_guard=ds_nocen["gamma_d_guard"],
+                    q_nc,
+                    ds_nocen["doc_tokens"],
+                    m_nc_neg,
+                    ds_nocen["doc_offsets"],
+                    ds_nocen["pair_idx12"],
+                    top_k=TOP_K,
+                    gamma_d_guard=ds_nocen["gamma_d_guard"],
                 )
                 nc_sc_ids, nc_sc_sc, nc_sc_st = sc.rank_topk_lithe(
-                    q_nc, ds_nocen["doc_tokens"], m_nc_neg, ds_nocen["doc_offsets"],
-                    ds_nocen["pair_idx12"], top_k=TOP_K, gamma_d_guard=ds_nocen["gamma_d_guard"],
+                    q_nc,
+                    ds_nocen["doc_tokens"],
+                    m_nc_neg,
+                    ds_nocen["doc_offsets"],
+                    ds_nocen["pair_idx12"],
+                    top_k=TOP_K,
+                    gamma_d_guard=ds_nocen["gamma_d_guard"],
                 )
                 assert nc_av_st.had_fail_closed == 1
                 assert nc_sc_st.had_fail_closed == 1
@@ -1000,13 +1183,21 @@ def test_w74_adversarial_abi_and_numerical_probes(w74_runtime: dict[str, Any]) -
             )
     for overflow_gamma in (1e39, 1e308, float("inf"), float("nan"), -1e-9):
         with pytest.raises(ValueError, match="gamma_d_guard"):
-            avx.rank_topk_lithe(q_valid, toks, metas, offs, pairs, top_k=TOP_K, gamma_d_guard=overflow_gamma)
+            avx.rank_topk_lithe(
+                q_valid, toks, metas, offs, pairs, top_k=TOP_K, gamma_d_guard=overflow_gamma
+            )
     # Valid numeric types (int 0, np.float32, np.float64) MUST still succeed
     for ok_gamma in (0, np.int32(0), np.float32(1e-14), np.float64(1e-14)):
         ok_ids, ok_sc, _ = avx.rank_topk_lithe(
-            q_valid, toks, metas, offs, pairs, top_k=TOP_K,
+            q_valid,
+            toks,
+            metas,
+            offs,
+            pairs,
+            top_k=TOP_K,
             gamma_d_guard=ok_gamma,
-            centroids=cens, doc_centroid_ids=cids,
+            centroids=cens,
+            doc_centroid_ids=cids,
         )
         assert np.array_equal(ok_ids, exh_ids)
         assert float(np.max(np.abs(ok_sc - exh_scores))) == 0.0
@@ -1014,7 +1205,9 @@ def test_w74_adversarial_abi_and_numerical_probes(w74_runtime: dict[str, Any]) -
 
     # Probe 21: Partially overlapping / aliased buffers rejected in BOTH C ABI (-11) and Python bridge!
     # 21a. fwht128_lithe: exact in-place allowed; partial overlap rejected
-    fwht_backing = np.ascontiguousarray(np.arange(6 * HEAD_DIM, dtype=np.float32).reshape(6, HEAD_DIM))
+    fwht_backing = np.ascontiguousarray(
+        np.arange(6 * HEAD_DIM, dtype=np.float32).reshape(6, HEAD_DIM)
+    )
     fwht_a = fwht_backing[0:4]
     fwht_b = fwht_backing[2:6]
     with pytest.raises(ValueError, match="partially overlaps"):
@@ -1073,14 +1266,25 @@ def test_w74_adversarial_abi_and_numerical_probes(w74_runtime: dict[str, Any]) -
     scores_alias = np.frombuffer(shared_out, dtype=np.float64, count=TOP_K)
     with pytest.raises(ValueError, match="must not overlap"):
         avx.rank_topk_lithe(
-            q_valid, toks, metas, offs, pairs, top_k=TOP_K,
-            out_doc_ids=ids_alias, out_scores=scores_alias,
+            q_valid,
+            toks,
+            metas,
+            offs,
+            pairs,
+            top_k=TOP_K,
+            out_doc_ids=ids_alias,
+            out_scores=scores_alias,
         )
     # Output overlapping an input buffer (`out_doc_ids` aliasing `q_tokens` bytes)
     q_ids_alias = np.frombuffer(q_valid.data, dtype=np.uint32, count=TOP_K)
     with pytest.raises(ValueError, match="must not overlap"):
         avx.rank_topk_lithe(q_valid, toks, metas, offs, pairs, top_k=TOP_K, out_doc_ids=q_ids_alias)
-    assert raw_rank(ids_ptr=ids_alias.ctypes.data_as(p_u32), scores_ptr=scores_alias.ctypes.data_as(p_f64)) == EZ_MAXSIM_ERR_OVERLAP
+    assert (
+        raw_rank(
+            ids_ptr=ids_alias.ctypes.data_as(p_u32), scores_ptr=scores_alias.ctypes.data_as(p_f64)
+        )
+        == EZ_MAXSIM_ERR_OVERLAP
+    )
     assert raw_rank(ids_ptr=q_ids_alias.ctypes.data_as(p_u32)) == EZ_MAXSIM_ERR_OVERLAP
     stats_alias_buf = np.zeros((128,), dtype=np.uint8)
     scores_stats_alias = np.frombuffer(stats_alias_buf, dtype=np.float64, count=TOP_K)
@@ -1168,8 +1372,16 @@ def test_w74_abba_benchmark_and_emit_lf_receipt(w74_runtime: dict[str, Any]) -> 
             total = 0
             for qm in qs:
                 _, _, st = avx.rank_topk_lithe(
-                    qm, toks, metas, offs, pairs, top_k=TOP_K, gamma_d_guard=gd,
-                    centroids=cens, doc_centroid_ids=cids, force_scalar=False,
+                    qm,
+                    toks,
+                    metas,
+                    offs,
+                    pairs,
+                    top_k=TOP_K,
+                    gamma_d_guard=gd,
+                    centroids=cens,
+                    doc_centroid_ids=cids,
+                    force_scalar=False,
                 )
                 pruned += int(st.tokens_pruned)
                 total += int(st.total_token_pairs)
@@ -1185,8 +1397,16 @@ def test_w74_abba_benchmark_and_emit_lf_receipt(w74_runtime: dict[str, Any]) -> 
             t0 = time.perf_counter()
             for qm in qs:
                 sc.rank_topk_lithe(
-                    qm, toks, metas, offs, pairs, top_k=TOP_K, gamma_d_guard=gd,
-                    centroids=cens, doc_centroid_ids=cids, force_scalar=False,
+                    qm,
+                    toks,
+                    metas,
+                    offs,
+                    pairs,
+                    top_k=TOP_K,
+                    gamma_d_guard=gd,
+                    centroids=cens,
+                    doc_centroid_ids=cids,
+                    force_scalar=False,
                 )
             return (time.perf_counter() - t0) * 1000.0
 
@@ -1210,16 +1430,38 @@ def test_w74_abba_benchmark_and_emit_lf_receipt(w74_runtime: dict[str, Any]) -> 
         missed = 0
         for qm in qs:
             id_av, sc_av, _ = avx.rank_topk_lithe(
-                qm, toks, metas, offs, pairs, top_k=TOP_K, gamma_d_guard=gd,
-                centroids=cens, doc_centroid_ids=cids, force_scalar=False,
+                qm,
+                toks,
+                metas,
+                offs,
+                pairs,
+                top_k=TOP_K,
+                gamma_d_guard=gd,
+                centroids=cens,
+                doc_centroid_ids=cids,
+                force_scalar=False,
             )
-            id_ex, sc_ex = avx.rank_topk_exhaustive_f64(qm, toks, offs, top_k=TOP_K, force_scalar=False)
+            id_ex, sc_ex = avx.rank_topk_exhaustive_f64(
+                qm, toks, offs, top_k=TOP_K, force_scalar=False
+            )
             id_sc, sc_sc, _ = sc.rank_topk_lithe(
-                qm, toks, metas, offs, pairs, top_k=TOP_K, gamma_d_guard=gd,
-                centroids=cens, doc_centroid_ids=cids, force_scalar=False,
+                qm,
+                toks,
+                metas,
+                offs,
+                pairs,
+                top_k=TOP_K,
+                gamma_d_guard=gd,
+                centroids=cens,
+                doc_centroid_ids=cids,
+                force_scalar=False,
             )
             id_np, sc_np = _python_numpy_maxsim_topk(qm, toks, n_docs, n_doc_toks, TOP_K)
-            if not (np.array_equal(id_av, id_ex) and np.array_equal(id_av, id_sc) and np.array_equal(id_av, id_np)):
+            if not (
+                np.array_equal(id_av, id_ex)
+                and np.array_equal(id_av, id_sc)
+                and np.array_equal(id_av, id_np)
+            ):
                 missed += 1
             max_diff_exh = max(max_diff_exh, float(np.max(np.abs(sc_av - sc_ex))))
             max_diff_sc = max(max_diff_sc, float(np.max(np.abs(sc_av - sc_sc))))
