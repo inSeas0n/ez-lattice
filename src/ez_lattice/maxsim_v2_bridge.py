@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import math
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -101,10 +102,11 @@ if ctypes.sizeof(EzMaxSimV2Stats) != 72:
 
 
 def default_dll_path(*, scalar: bool = False) -> Path:
-    """Return the default build path for the AVX-512 (or scalar) MaxSim v2 DLL."""
+    """Return the default build path for the AVX-512 (or scalar) MaxSim v2 shared library."""
     repo_root = Path(__file__).resolve().parent.parent.parent
-    name = "ez_lattice_maxsim_v2_scalar.dll" if scalar else "ez_lattice_maxsim_v2_avx512.dll"
-    return repo_root / "build" / name
+    ext = ".dll" if sys.platform == "win32" else (".dylib" if sys.platform == "darwin" else ".so")
+    stem = "ez_lattice_maxsim_v2_scalar" if scalar else "ez_lattice_maxsim_v2_avx512"
+    return repo_root / "build" / f"{stem}{ext}"
 
 
 def _require_array(

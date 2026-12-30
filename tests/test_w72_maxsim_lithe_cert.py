@@ -1169,6 +1169,22 @@ def _find_vcvars64() -> Path | None:
     return None
 
 
+def _host_supports_avx512f() -> bool:
+    if os.environ.get("EZLATTICE_FORCE_NO_AVX512") == "1":
+        return False
+    if sys.platform.startswith("linux"):
+        try:
+            txt = Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="ignore").lower()
+        except OSError:
+            return False
+        flags: set[str] = set()
+        for line in txt.splitlines():
+            if line.startswith("flags") and ":" in line:
+                flags.update(line.split(":", 1)[1].split())
+        return {"avx512f", "f16c"}.issubset(flags)
+    return True
+
+
 def _compile_avx512_harness(work_dir: Path) -> tuple[Path, str]:
     src_path = work_dir / "w72_maxsim_lithe_harness.cpp"
     src_path.write_text(_HARNESS_CPP, encoding="utf-8", newline="\n")
@@ -1176,8 +1192,11 @@ def _compile_avx512_harness(work_dir: Path) -> tuple[Path, str]:
         "w72_maxsim_lithe_harness.exe" if sys.platform == "win32" else "w72_maxsim_lithe_harness"
     )
     env = _cpu_only_env()
+    use_avx512 = _host_supports_avx512f()
 
     if sys.platform == "win32":
+        arch_flags = ["/arch:AVX512"] if use_avx512 else []
+        arch_str = " /arch:AVX512" if use_avx512 else ""
         cl_bin = shutil.which("cl.exe") or shutil.which("cl")
         if cl_bin:
             cmd = [
@@ -1185,7 +1204,7 @@ def _compile_avx512_harness(work_dir: Path) -> tuple[Path, str]:
                 "/nologo",
                 "/std:c++20",
                 "/O2",
-                "/arch:AVX512",
+                *arch_flags,
                 "/W4",
                 "/WX",
                 "/EHsc",
@@ -1208,7 +1227,7 @@ def _compile_avx512_harness(work_dir: Path) -> tuple[Path, str]:
                 f"MSVC /W4 /WX compilation failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
             )
             assert out_bin.is_file(), f"MSVC did not produce output binary: {out_bin}"
-            return out_bin, "MSVC /O2 /arch:AVX512 /std:c++20 /W4 /WX"
+            return out_bin, f"MSVC /O2{arch_str} /std:c++20 /W4 /WX"
 
         vcvars = _find_vcvars64()
         assert vcvars is not None, "MSVC cl.exe / vcvars64.bat not found on Windows"
@@ -1216,7 +1235,7 @@ def _compile_avx512_harness(work_dir: Path) -> tuple[Path, str]:
         bat_path.write_text(
             f"@echo off\r\n"
             f'call "{vcvars}" >nul || exit /b %errorlevel%\r\n'
-            f'cl /nologo /std:c++20 /O2 /arch:AVX512 /W4 /WX /EHsc /I"{INCLUDE_DIR}" '
+            f'cl /nologo /std:c++20 /O2{arch_str} /W4 /WX /EHsc /I"{INCLUDE_DIR}" '
             f'"{src_path}" /Fo"{work_dir / "w72_maxsim_lithe_harness.obj"}" /Fe"{out_bin}"\r\n',
             encoding="utf-8",
         )
@@ -1234,17 +1253,50 @@ def _compile_avx512_harness(work_dir: Path) -> tuple[Path, str]:
             f"MSVC vcvars64 /W4 /WX compilation failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
         )
         assert out_bin.is_file(), f"MSVC vcvars64 did not produce output binary: {out_bin}"
-        return out_bin, "MSVC /O2 /arch:AVX512 /std:c++20 /W4 /WX"
+        return out_bin, f"MSVC /O2{arch_str} /std:c++20 /W4 /WX"
 
     cxx_bin = shutil.which("g++") or shutil.which("clang++") or shutil.which("c++")
     assert cxx_bin is not None, "No C++20 compiler found"
+    if not use_avx512:
+        # Still compile-verify the AVX-512 path warning-free on non-AVX-512 runners.
+        avx_check_bin = work_dir / "w72_maxsim_lithe_harness_avx512_compilecheck"
+        avx_proc = subprocess.run(
+            [
+                cxx_bin,
+                "-std=c++20",
+                "-O2",
+                "-ffp-contract=off",
+                "-mavx512f",
+                "-mf16c",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                f"-I{INCLUDE_DIR}",
+                str(src_path),
+                "-o",
+                str(avx_check_bin),
+            ],
+            cwd=work_dir,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+        assert avx_proc.returncode == 0, (
+            f"C++20 AVX-512 compile-check failed:\nSTDOUT:\n{avx_proc.stdout}\nSTDERR:\n{avx_proc.stderr}"
+        )
+        assert avx_check_bin.is_file()
+
+    simd_flags = ["-mavx512f", "-mf16c"] if use_avx512 else []
     proc = subprocess.run(
         [
             cxx_bin,
             "-std=c++20",
             "-O2",
-            "-mavx512f",
-            "-mf16c",
+            "-ffp-contract=off",
+            *simd_flags,
             "-Wall",
             "-Wextra",
             "-Werror",
@@ -1265,7 +1317,19 @@ def _compile_avx512_harness(work_dir: Path) -> tuple[Path, str]:
         f"C++20 compilation failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
     )
     assert out_bin.is_file(), f"C++20 compiler did not produce output binary: {out_bin}"
-    return out_bin, f"{Path(cxx_bin).name} -std=c++20 -O2 -mavx512f -mf16c -Wall -Wextra -Werror"
+    flag_str = " ".join(
+        [
+            Path(cxx_bin).name,
+            "-std=c++20",
+            "-O2",
+            "-ffp-contract=off",
+            *simd_flags,
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+        ]
+    )
+    return out_bin, flag_str
 
 
 @pytest.fixture(scope="module")
@@ -1423,7 +1487,7 @@ def test_w72_lean_maxsim_cert_and_neg_controls(lean_verification_report: dict[st
 
 def test_w72_cpp_avx512_parity_exact_topk_and_skip_rate(cpp_harness_report: dict[str, Any]) -> None:
     r = cpp_harness_report
-    assert r["has_avx512"] is True
+    assert r["has_avx512"] is _host_supports_avx512f()
     assert r["sizeof_keywi_meta24"] == 17
     assert r["alignof_keywi_meta24"] == 1
     assert abs(float(r["kFp32UlpGuard"]) - 1.6e-5) < 1e-11

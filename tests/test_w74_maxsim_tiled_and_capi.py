@@ -62,8 +62,10 @@ HEADER_PATH = INCLUDE_DIR / "ez_lattice" / "maxsim_capcover_v2.hpp"
 CAPI_SRC_PATH = REPO_ROOT / "src" / "ez_lattice_maxsim_capi.cpp"
 BRIDGE_PATH = REPO_ROOT / "src" / "ez_lattice" / "maxsim_v2_bridge.py"
 BUILD_DIR = REPO_ROOT / "build"
-AVX512_DLL_PATH = BUILD_DIR / "ez_lattice_maxsim_v2_avx512.dll"
-SCALAR_DLL_PATH = BUILD_DIR / "ez_lattice_maxsim_v2_scalar.dll"
+_LIB_EXT = ".dll" if sys.platform == "win32" else (".dylib" if sys.platform == "darwin" else ".so")
+_EXE_EXT = ".exe" if sys.platform == "win32" else ""
+AVX512_DLL_PATH = BUILD_DIR / f"ez_lattice_maxsim_v2_avx512{_LIB_EXT}"
+SCALAR_DLL_PATH = BUILD_DIR / f"ez_lattice_maxsim_v2_scalar{_LIB_EXT}"
 RECEIPT_PATH = REPO_ROOT / "out" / "w74_maxsim_tiled_capi_receipt.json"
 
 NQ_SWEEP = (1, 7, 8, 13, 16, 32)
@@ -323,41 +325,132 @@ def _run_msvc_compile(cmd_body: str, cwd: Path, label: str) -> str:
     return combined
 
 
+def _host_supports_avx512f() -> bool:
+    if os.environ.get("EZLATTICE_FORCE_NO_AVX512") == "1":
+        return False
+    if sys.platform.startswith("linux"):
+        try:
+            txt = Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="ignore").lower()
+        except OSError:
+            return False
+        flags: set[str] = set()
+        for line in txt.splitlines():
+            if line.startswith("flags") and ":" in line:
+                flags.update(line.split(":", 1)[1].split())
+        return {"avx512f", "f16c"}.issubset(flags)
+    return True
+
+
+def _find_posix_cxx() -> str:
+    cxx = shutil.which("g++") or shutil.which("clang++") or shutil.which("c++")
+    assert cxx is not None, "No C++20 compiler (g++/clang++/c++) found on POSIX"
+    return cxx
+
+
+def _run_posix_compile(cmd: list[str], cwd: Path, label: str) -> str:
+    proc = subprocess.run(
+        cmd,
+        cwd=cwd,
+        env=_cpu_only_env(),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    combined = f"{proc.stdout}\n{proc.stderr}"
+    assert proc.returncode == 0, f"POSIX {label} build failed (rc={proc.returncode}):\n{combined}"
+    return combined
+
+
 def _ensure_dlls_built() -> dict[str, Any]:
     BUILD_DIR.mkdir(parents=True, exist_ok=True)
     src_mtime = max(HEADER_PATH.stat().st_mtime, CAPI_SRC_PATH.stat().st_mtime)
 
-    info: dict[str, Any] = {
-        "avx512_dll": str(AVX512_DLL_PATH),
-        "scalar_dll": str(SCALAR_DLL_PATH),
-        "avx512_flags": "MSVC /nologo /std:c++20 /O2 /arch:AVX512 /W4 /WX /EHsc /LD",
-        "scalar_flags": "MSVC /nologo /std:c++20 /O2 /W4 /WX /EHsc /LD",
-        "avx512_rebuilt": False,
-        "scalar_rebuilt": False,
-        "warnings": 0,
-    }
+    if sys.platform == "win32":
+        info: dict[str, Any] = {
+            "avx512_dll": str(AVX512_DLL_PATH),
+            "scalar_dll": str(SCALAR_DLL_PATH),
+            "avx512_flags": "MSVC /nologo /std:c++20 /O2 /arch:AVX512 /W4 /WX /EHsc /LD",
+            "scalar_flags": "MSVC /nologo /std:c++20 /O2 /W4 /WX /EHsc /LD",
+            "avx512_rebuilt": False,
+            "scalar_rebuilt": False,
+            "warnings": 0,
+            "host_has_avx512": _host_supports_avx512f(),
+        }
 
-    if not AVX512_DLL_PATH.is_file() or AVX512_DLL_PATH.stat().st_mtime < src_mtime:
-        cmd = (
-            f"cl /nologo /std:c++20 /O2 /arch:AVX512 /W4 /WX /EHsc /LD "
-            f'/I"{INCLUDE_DIR}" "{CAPI_SRC_PATH}" '
-            f'/Fo"{BUILD_DIR / "ez_lattice_maxsim_v2_avx512.obj"}" '
-            f'/Fe"{AVX512_DLL_PATH}" '
-            f'/link /IMPLIB:"{BUILD_DIR / "ez_lattice_maxsim_v2_avx512.lib"}"'
-        )
-        _run_msvc_compile(cmd, BUILD_DIR, "w74_avx512_dll")
-        info["avx512_rebuilt"] = True
+        if not AVX512_DLL_PATH.is_file() or AVX512_DLL_PATH.stat().st_mtime < src_mtime:
+            cmd = (
+                f"cl /nologo /std:c++20 /O2 /arch:AVX512 /W4 /WX /EHsc /LD "
+                f'/I"{INCLUDE_DIR}" "{CAPI_SRC_PATH}" '
+                f'/Fo"{BUILD_DIR / "ez_lattice_maxsim_v2_avx512.obj"}" '
+                f'/Fe"{AVX512_DLL_PATH}" '
+                f'/link /IMPLIB:"{BUILD_DIR / "ez_lattice_maxsim_v2_avx512.lib"}"'
+            )
+            _run_msvc_compile(cmd, BUILD_DIR, "w74_avx512_dll")
+            info["avx512_rebuilt"] = True
 
-    if not SCALAR_DLL_PATH.is_file() or SCALAR_DLL_PATH.stat().st_mtime < src_mtime:
-        cmd = (
-            f"cl /nologo /std:c++20 /O2 /W4 /WX /EHsc /LD "
-            f'/I"{INCLUDE_DIR}" "{CAPI_SRC_PATH}" '
-            f'/Fo"{BUILD_DIR / "ez_lattice_maxsim_v2_scalar.obj"}" '
-            f'/Fe"{SCALAR_DLL_PATH}" '
-            f'/link /IMPLIB:"{BUILD_DIR / "ez_lattice_maxsim_v2_scalar.lib"}"'
-        )
-        _run_msvc_compile(cmd, BUILD_DIR, "w74_scalar_dll")
-        info["scalar_rebuilt"] = True
+        if not SCALAR_DLL_PATH.is_file() or SCALAR_DLL_PATH.stat().st_mtime < src_mtime:
+            cmd = (
+                f"cl /nologo /std:c++20 /O2 /W4 /WX /EHsc /LD "
+                f'/I"{INCLUDE_DIR}" "{CAPI_SRC_PATH}" '
+                f'/Fo"{BUILD_DIR / "ez_lattice_maxsim_v2_scalar.obj"}" '
+                f'/Fe"{SCALAR_DLL_PATH}" '
+                f'/link /IMPLIB:"{BUILD_DIR / "ez_lattice_maxsim_v2_scalar.lib"}"'
+            )
+            _run_msvc_compile(cmd, BUILD_DIR, "w74_scalar_dll")
+            info["scalar_rebuilt"] = True
+    else:
+        cxx = _find_posix_cxx()
+        cxx_name = Path(cxx).name
+        avx_cmd = [
+            cxx,
+            "-std=c++20",
+            "-O2",
+            "-ffp-contract=off",
+            "-mavx512f",
+            "-mf16c",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-shared",
+            "-fPIC",
+            f"-I{INCLUDE_DIR}",
+            str(CAPI_SRC_PATH),
+            "-o",
+            str(AVX512_DLL_PATH),
+        ]
+        sc_cmd = [
+            cxx,
+            "-std=c++20",
+            "-O2",
+            "-ffp-contract=off",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-shared",
+            "-fPIC",
+            f"-I{INCLUDE_DIR}",
+            str(CAPI_SRC_PATH),
+            "-o",
+            str(SCALAR_DLL_PATH),
+        ]
+        info = {
+            "avx512_dll": str(AVX512_DLL_PATH),
+            "scalar_dll": str(SCALAR_DLL_PATH),
+            "avx512_flags": f"{cxx_name} -std=c++20 -O2 -ffp-contract=off -mavx512f -mf16c -Wall -Wextra -Werror -shared -fPIC",
+            "scalar_flags": f"{cxx_name} -std=c++20 -O2 -ffp-contract=off -Wall -Wextra -Werror -shared -fPIC",
+            "avx512_rebuilt": False,
+            "scalar_rebuilt": False,
+            "warnings": 0,
+            "host_has_avx512": _host_supports_avx512f(),
+        }
+        if not AVX512_DLL_PATH.is_file() or AVX512_DLL_PATH.stat().st_mtime < src_mtime:
+            _run_posix_compile(avx_cmd, BUILD_DIR, "w74_avx512_so")
+            info["avx512_rebuilt"] = True
+        if not SCALAR_DLL_PATH.is_file() or SCALAR_DLL_PATH.stat().st_mtime < src_mtime:
+            _run_posix_compile(sc_cmd, BUILD_DIR, "w74_scalar_so")
+            info["scalar_rebuilt"] = True
 
     assert AVX512_DLL_PATH.is_file()
     assert AVX512_DLL_PATH.stat().st_size > 0
@@ -487,17 +580,19 @@ def _python_numpy_maxsim_topk(
 @pytest.fixture(scope="module")
 def w74_runtime() -> dict[str, Any]:
     build_info = _ensure_dlls_built()
-    avx_bridge = MaxSimV2Bridge(AVX512_DLL_PATH)
+    host_has_avx512 = _host_supports_avx512f()
     sc_bridge = MaxSimV2Bridge(SCALAR_DLL_PATH)
+    avx_bridge = MaxSimV2Bridge(AVX512_DLL_PATH) if host_has_avx512 else sc_bridge
     assert avx_bridge.abi_version == EZ_MAXSIM_V2_ABI_VERSION
     assert sc_bridge.abi_version == EZ_MAXSIM_V2_ABI_VERSION
-    assert avx_bridge.has_avx512 is True
+    assert avx_bridge.has_avx512 is host_has_avx512
     assert sc_bridge.has_avx512 is False
 
     ds_cen = _make_colbert_corpus(avx_bridge, with_centroids=True, seed=20260741)
     ds_nocen = _make_colbert_corpus(avx_bridge, with_centroids=False, seed=20260742)
     return {
         "build_info": build_info,
+        "host_has_avx512": host_has_avx512,
         "avx_bridge": avx_bridge,
         "sc_bridge": sc_bridge,
         "ds_cen": ds_cen,
@@ -509,23 +604,66 @@ def test_w74_cpp_direct_kernel_parity_zero_diff(tmp_path: Path) -> None:
     """Compile & run direct C++20 check: `bound_doc_token_8q_avx512` vs scalar & `dot128_f64_preq` vs `dot128_f64`."""
     src_path = tmp_path / "w74_direct_parity.cpp"
     src_path.write_text(_CPP_DIRECT_PARITY_SRC, encoding="utf-8", newline="\n")
-    exe_avx = tmp_path / "w74_direct_parity_avx512.exe"
-    exe_sc = tmp_path / "w74_direct_parity_scalar.exe"
+    exe_avx = tmp_path / f"w74_direct_parity_avx512{_EXE_EXT}"
+    exe_sc = tmp_path / f"w74_direct_parity_scalar{_EXE_EXT}"
+    host_has_avx512 = _host_supports_avx512f()
 
-    _run_msvc_compile(
-        f'cl /nologo /std:c++20 /O2 /arch:AVX512 /W4 /WX /EHsc /I"{INCLUDE_DIR}" '
-        f'"{src_path}" /Fo"{tmp_path / "p_avx.obj"}" /Fe"{exe_avx}"',
-        tmp_path,
-        "w74_direct_avx512",
-    )
-    _run_msvc_compile(
-        f'cl /nologo /std:c++20 /O2 /W4 /WX /EHsc /I"{INCLUDE_DIR}" '
-        f'"{src_path}" /Fo"{tmp_path / "p_sc.obj"}" /Fe"{exe_sc}"',
-        tmp_path,
-        "w74_direct_scalar",
-    )
+    if sys.platform == "win32":
+        _run_msvc_compile(
+            f'cl /nologo /std:c++20 /O2 /arch:AVX512 /W4 /WX /EHsc /I"{INCLUDE_DIR}" '
+            f'"{src_path}" /Fo"{tmp_path / "p_avx.obj"}" /Fe"{exe_avx}"',
+            tmp_path,
+            "w74_direct_avx512",
+        )
+        _run_msvc_compile(
+            f'cl /nologo /std:c++20 /O2 /W4 /WX /EHsc /I"{INCLUDE_DIR}" '
+            f'"{src_path}" /Fo"{tmp_path / "p_sc.obj"}" /Fe"{exe_sc}"',
+            tmp_path,
+            "w74_direct_scalar",
+        )
+    else:
+        cxx = _find_posix_cxx()
+        _run_posix_compile(
+            [
+                cxx,
+                "-std=c++20",
+                "-O2",
+                "-ffp-contract=off",
+                "-mavx512f",
+                "-mf16c",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                f"-I{INCLUDE_DIR}",
+                str(src_path),
+                "-o",
+                str(exe_avx),
+            ],
+            tmp_path,
+            "w74_direct_avx512",
+        )
+        _run_posix_compile(
+            [
+                cxx,
+                "-std=c++20",
+                "-O2",
+                "-ffp-contract=off",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                f"-I{INCLUDE_DIR}",
+                str(src_path),
+                "-o",
+                str(exe_sc),
+            ],
+            tmp_path,
+            "w74_direct_scalar",
+        )
 
-    for exe in (exe_avx, exe_sc):
+    assert exe_avx.is_file()
+    assert exe_sc.is_file()
+    exes_to_run = (exe_avx, exe_sc) if host_has_avx512 else (exe_sc,)
+    for exe in exes_to_run:
         proc = subprocess.run(
             [str(exe)],
             cwd=tmp_path,
@@ -645,7 +783,8 @@ def test_w74_nq_sweep_exact_zero_diff_and_topk_identity(
         assert float(np.max(np.abs(avx_scores - dll_sc_scores))) == 0.0
 
         # Exact prune / eval count parity and AVX-512 telemetry flags
-        assert avx_st.used_avx512 == 1
+        expected_avx = 1 if bool(w74_runtime["host_has_avx512"]) else 0
+        assert avx_st.used_avx512 == expected_avx
         assert ref_sc_st.used_avx512 == 0
         assert dll_sc_st.used_avx512 == 0
         assert avx_st.had_fail_closed == 0
@@ -1532,12 +1671,15 @@ def test_w74_abba_benchmark_and_emit_lf_receipt(w74_runtime: dict[str, Any]) -> 
 
     bench_cen = run_abba_suite(w74_runtime["ds_cen"], n_q=16, n_blocks=4)
     bench_nocen = run_abba_suite(w74_runtime["ds_nocen"], n_q=16, n_blocks=4)
+    host_has_avx512 = bool(w74_runtime["host_has_avx512"])
+    min_exh_speedup = 1.5 if host_has_avx512 else 1.1
 
     assert bench_cen["token_skip_rate"] >= 0.40
     assert bench_nocen["token_skip_rate"] >= 0.40
-    assert bench_cen["speedup_vs_exhaustive_f64"] > 1.5
-    assert bench_nocen["speedup_vs_exhaustive_f64"] > 1.5
-    assert bench_nocen["speedup_vs_scalar_dll"] > 1.2
+    assert bench_cen["speedup_vs_exhaustive_f64"] > min_exh_speedup
+    assert bench_nocen["speedup_vs_exhaustive_f64"] > min_exh_speedup
+    if host_has_avx512:
+        assert bench_nocen["speedup_vs_scalar_dll"] > 1.2
 
     receipt = {
         "track": "74-E",

@@ -88,6 +88,35 @@ int main(int argc, char** argv) {
 """
 
 
+def _cpuinfo_flags_linux() -> set[str]:
+    if not sys.platform.startswith("linux"):
+        return set()
+    try:
+        txt = Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="ignore").lower()
+    except OSError:
+        return set()
+    flags: set[str] = set()
+    for line in txt.splitlines():
+        if line.startswith("flags") and ":" in line:
+            flags.update(line.split(":", 1)[1].split())
+    return flags
+
+
+def _host_supports_avx512_gfni() -> bool:
+    if os.environ.get("EZLATTICE_FORCE_NO_AVX512") == "1":
+        return False
+    if sys.platform.startswith("linux"):
+        flags = _cpuinfo_flags_linux()
+        return {"avx512f", "avx512bw", "avx512vl", "avx512vbmi", "gfni"}.issubset(flags)
+    return True
+
+
+def _host_supports_avx2() -> bool:
+    if sys.platform.startswith("linux"):
+        return "avx2" in _cpuinfo_flags_linux()
+    return True
+
+
 def _supports_verify_ezkv(cand: Path) -> bool:
     if not cand.is_file():
         return False
@@ -110,7 +139,7 @@ def _supports_verify_ezkv(cand: Path) -> bool:
         timeout=5,
         check=False,
     )
-    return proc.returncode != 0 and "--verify-ezkv" in proc.stderr
+    return proc.returncode > 0 and "--verify-ezkv" in proc.stderr
 
 
 def _find_prebuilt_cpp_binary() -> Path | None:
@@ -120,11 +149,14 @@ def _find_prebuilt_cpp_binary() -> Path | None:
         if _supports_verify_ezkv(p):
             return p
 
-    exe_names = (
-        ("test_ez_lattice_avx512.exe", "test_ez_lattice_avx2.exe", "test_ez_lattice_scalar.exe")
-        if sys.platform == "win32"
-        else ("test_ez_lattice_avx512", "test_ez_lattice_avx2", "test_ez_lattice_scalar")
-    )
+    ext = ".exe" if sys.platform == "win32" else ""
+    exe_names_list: list[str] = []
+    if _host_supports_avx512_gfni():
+        exe_names_list.append(f"test_ez_lattice_avx512{ext}")
+    if _host_supports_avx2():
+        exe_names_list.append(f"test_ez_lattice_avx2{ext}")
+    exe_names_list.append(f"test_ez_lattice_scalar{ext}")
+    exe_names = tuple(exe_names_list)
     search_dirs = (
         REPO_ROOT / "build" / "cpp_w70",
         REPO_ROOT / "build" / "cpp_w70" / "Release",
