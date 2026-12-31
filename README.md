@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://github.com/inSeas0n/ez-lattice/releases"><img src="https://img.shields.io/badge/Version-v2.3.0-1a73e8?style=flat-square" alt="Version v2.3.0"></a>
-  <a href="https://doi.org/10.5281/zenodo.25270857"><img src="https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25270857-1a73e8?style=flat-square" alt="Zenodo Concept DOI"></a>
+  <a href="https://doi.org/10.5281/zenodo.25817804"><img src="https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25817804-1a73e8?style=flat-square" alt="Zenodo v2.3.0 DOI"></a>
   <a href="https://github.com/inSeas0n/ez-lattice/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/inSeas0n/ez-lattice/ci.yml?branch=main&style=flat-square&label=CI" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT_%2F_CC0--1.0-188038?style=flat-square" alt="Licenses: MIT and CC0-1.0"></a>
   <a href="https://jordanendres.com/ez-lattice"><img src="https://img.shields.io/badge/Explorer-jordanendres.com-7472fe?style=flat-square" alt="Interactive Explorer"></a>
